@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import app_cache
 import app_engines
+import app_logs
 import app_settings
 import app_speech_models
 import app_voices
@@ -147,6 +148,8 @@ async def load_model(file: str, context_length: int, gpu_layers: int,
             cmd = build_command(path, name, port, context_length, gpu_layers, threads, cache)
         logfile = app_speech_models._log_path(name)
         logfile.parent.mkdir(parents=True, exist_ok=True)
+        started = time.monotonic()
+        log.info("loading %s with %s on port %s: %s", path.name, engine, port, " ".join(cmd))
         with open(logfile, "wb") as fh:
             try:
                 env = None
@@ -160,6 +163,7 @@ async def load_model(file: str, context_length: int, gpu_layers: int,
                 proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT,
                                         stdin=subprocess.DEVNULL, env=env)
             except FileNotFoundError:
+                log.warning("loading %s failed: %s is not there to start", path.name, cmd[0])
                 if engine in app_speech_models.ENGINE_VENVS:
                     raise HTTPException(status_code=409, detail=f"the {engine} engine is not installed in "
                                                                 "this runtime; install it on the Models page")
@@ -175,7 +179,8 @@ async def load_model(file: str, context_length: int, gpu_layers: int,
                                                    else app_settings.LOAD_TIMEOUT_SECONDS))
         except Exception as exc:  # noqa: BLE001 - any health-check failure is returned to the caller as an HTTP error
             await asyncio.to_thread(_stop, app_speech_models.Loaded(name, path.name, port, proc, ctx, engine, kind))
-            raise HTTPException(status_code=502, detail=f"{exc}. Log tail: {app_speech_models._log_tail(name)}")
+            detail = _load_failed(name, path.name, engine, exc)
+            raise HTTPException(status_code=502, detail=detail)
         m = app_speech_models.Loaded(name=name, file=path.name, port=port, proc=proc, context_length=ctx,
                    engine=engine, kind=kind, harmony=harmony, gpu_layers=gpu_layers, threads=threads,
                    cache_flags=cache if kind == "chat" else ())
@@ -184,11 +189,32 @@ async def load_model(file: str, context_length: int, gpu_layers: int,
             m.slots = await app_cache._slot_count(m)
             await app_cache.restore_slots(m)
         app_speech_models.state.loaded[name] = m
+        app_logs.forget_failure(name)
+        log.info("loaded %s in %.1f s", path.name, time.monotonic() - started)
     if kind == "chat":
         app_cache.start_warm_up(m)
     return {"ok": True, "name": name, "file": path.name, "port": port,
             "context_length": ctx or None, "engine": engine, "kind": kind,
             "already_loaded": False, "evicted": evicted, "restored": m.restored or None}
+
+
+def _load_failed(name: str, file: str, engine: str, exc: Exception) -> str:
+    """Record why ``file`` did not load and return the words for it: the
+    reason its server's log names, else how the wait ended with the end of
+    that log."""
+    version = app_engines._llama_record().get("tag") if engine == "llama" and Path(app_engines.llama_bin()).is_file() else None
+    why = app_logs.failure(app_speech_models._log_tail(name, 16000), engine=engine, engine_version=version)
+    if why is None:
+        timed_out = "did not become healthy" in str(exc)
+        tail = app_speech_models._log_tail(name)
+        why = {"code": "timeout" if timed_out else "exited",
+               "message": f"{exc}" + (f". Log tail: {tail}" if tail else "")}
+        detail = why["message"]
+    else:
+        detail = f"{file} did not load: {why['message']}"
+    app_logs.remember_failure(name, why)
+    log.warning("loading %s failed (%s): %s", file, exc, why["message"])
+    return detail
 
 
 async def unload_model(file: str) -> Dict[str, Any]:
@@ -199,6 +225,7 @@ async def unload_model(file: str) -> Dict[str, Any]:
         app_speech_models.state.loaded.pop(m.name, None)
         saved = await app_cache.save_slots(m)
         await asyncio.to_thread(_stop, m)
+    log.info("unloaded %s", m.file)
     return {"ok": True, "unloaded": True, "name": m.name, "engine": m.engine, "kind": m.kind,
             "saved": saved if saved.get("saved") else None}
 

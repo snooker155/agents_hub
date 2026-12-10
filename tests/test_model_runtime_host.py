@@ -176,6 +176,54 @@ def test_start_stop_restart_routes(api, managed):
     assert host.status()["state"] == "running"
 
 
+def test_the_log_route_reads_the_file_when_the_runtime_does_not_answer(api, managed, monkeypatch):
+    host.HOME.mkdir(parents=True, exist_ok=True)
+    host.LOG_FILE.write_text("".join(f"line {i}\n" for i in range(20)))
+    asked = []
+
+    def logs(self, model=None, lines=500):
+        asked.append((model, lines))
+        raise lm.LocalModelError("The model runtime at http://127.0.0.1:8200 is unreachable")
+
+    monkeypatch.setattr(lm.RuntimeClient, "logs", logs)
+    body = api.get("/api/models/local/runtime/logs?lines=3").json()
+    assert body["offline"] is True and body["source"] == "runtime" and body["path"] == str(host.LOG_FILE)
+    assert body["text"] == "line 17\nline 18\nline 19" and body["truncated"] is True and body["models"] == []
+    assert asked == [(None, 3)]
+    # A model's log is the runtime's to give: without it, the reason it is not there.
+    r = api.get("/api/models/local/runtime/logs?model=a")
+    assert r.status_code == 502 and "unreachable" in r.json()["detail"]
+
+
+def test_the_log_route_passes_the_runtimes_answer_through(api, managed, monkeypatch):
+    monkeypatch.setattr(lm.RuntimeClient, "logs", lambda self, model=None, lines=500: {
+        "source": model or "runtime", "text": "ok", "models": [{"name": "a"}]})
+    assert api.get("/api/models/local/runtime/logs?model=a").json() == {
+        "source": "a", "text": "ok", "models": [{"name": "a"}]}
+
+
+def test_the_runtime_is_told_where_its_output_is_kept(managed, monkeypatch):
+    monkeypatch.undo()  # the real _spawn, with the process itself replaced below
+    seen = {}
+
+    class Proc:
+        pid, returncode = 7, None
+
+        def __init__(self, cmd, **kwargs):
+            seen.update(kwargs["env"])
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(host, "HOME", managed_home := host.LOG_FILE.parent)
+    managed_home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(subprocess, "Popen", Proc)
+    monkeypatch.setattr(host, "probe", lambda timeout=1.5: {"ok": True, "max_loaded": 2})
+    monkeypatch.setattr(host, "models_dir", lambda: managed_home / "models")
+    host._spawn()
+    assert seen["MODELS_LOG_FILE"] == str(host.LOG_FILE)
+
+
 def test_control_routes_refuse_when_the_hub_does_not_run_it(api, managed, monkeypatch):
     monkeypatch.setattr(settings, "models_url", "http://models:8200", raising=False)
     r = api.post("/api/models/local/runtime/start")
@@ -243,6 +291,51 @@ def test_llama_installs_from_the_newest_release_for_this_platform(svc, monkeypat
     assert svc.app_engines.llama_installed() is True
     assert json.loads((svc.app_settings.MODELS_DIR / ".engines" / "llama.json").read_text())["tag"] == "b200"
     assert not list((svc.app_settings.MODELS_DIR / ".engines").glob("*.tar.gz"))
+    assert done["meta"] == {"engine": "llama", "tag": "b200", "previous": None, "updated": True}
+    assert svc.app_engines.llama_info() == {"version": "b200", "updatable": True}
+
+
+def test_the_same_install_updates_llama_and_says_when_it_is_the_newest(svc, monkeypatch):
+    monkeypatch.setattr(svc.app_engines, "llama_asset_suffix", lambda: "macos-arm64")
+    monkeypatch.setattr(svc.app_settings, "_LLAMA_BIN_PINNED", False)
+    newest = {"tag": "b200"}
+    fetched = []
+
+    def handler(request):
+        if "releases" in request.url.path:
+            tag = newest["tag"]
+            return httpx.Response(200, json=[{"tag_name": tag, "assets": [
+                {"name": f"llama-{tag}-bin-macos-arm64.tar.gz", "browser_download_url": f"https://dl/{tag}", "size": 1}]}])
+        fetched.append(str(request.url))
+        return httpx.Response(200, content=_llama_archive(newest["tag"]))
+
+    monkeypatch.setattr(svc.app_core, "http_client", lambda **kw: httpx.Client(transport=httpx.MockTransport(handler)))
+
+    def install():
+        job = svc.app_core.jobs.create("engine_install", "llama engine", meta={"engine": "llama"})
+        svc.app_engines.run_llama_install(job["id"])
+        return svc.app_core.jobs.get(job["id"])
+
+    assert install()["meta"]["updated"] is True
+    # Nothing newer: the job ends at once, with nothing downloaded again.
+    again = install()
+    assert again["status"] == "done" and again["message"] == "llama.cpp b200 is already the newest build"
+    assert again["meta"] == {"engine": "llama", "tag": "b200", "previous": "b200", "updated": False}
+    assert fetched == ["https://dl/b200"]
+    # A newer build replaces it, and the old one goes while no model runs on it.
+    newest["tag"] = "b201"
+    later = install()
+    assert later["message"] == "llama.cpp b201 installed (was b200)"
+    assert later["meta"] == {"engine": "llama", "tag": "b201", "previous": "b200", "updated": True}
+    assert svc.app_engines.llama_bin().endswith("llama.cpp/b201/llama-b201/llama-server")
+    assert [p.name for p in (svc.app_settings.MODELS_DIR / ".engines" / "llama.cpp").iterdir()] == ["b201"]
+    monkeypatch.setattr(svc.app_settings, "TOKEN", "tok")
+    with TestClient(svc.app) as c:
+        listing = c.get("/models", headers={"Authorization": "Bearer tok"}).json()
+    assert listing["llama"] == {"version": "b201", "updatable": True}
+    # A pinned llama-server (the docker image's own) is not the page's to update.
+    monkeypatch.setattr(svc.app_settings, "_LLAMA_BIN_PINNED", True)
+    assert svc.app_engines.llama_info() == {"version": None, "updatable": False}
 
 
 def test_llama_install_says_when_no_build_fits(svc, monkeypatch):

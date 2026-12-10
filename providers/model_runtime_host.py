@@ -10,7 +10,7 @@ to start. Everything it needs lives under ``AGENTS_HUB_ROOT/models-runtime``:
   interpreter with deploy/models/requirements.txt. Speech engines installed
   from the Models page go here too, never into the backend's environment.
 * ``token``: the shared token, made on first use (mode 0600).
-* ``runtime.log``, ``runtime.pid``.
+* ``runtime.log`` (everything the runtime writes; the Models page shows it), ``runtime.pid``.
 * ``stopped``: present after a person pressed Stop; the hub then leaves the
   runtime off until someone starts it again, across restarts of the hub.
 
@@ -138,6 +138,26 @@ def log_tail(chars: int = 2000) -> str:
         return ""
 
 
+def read_log(lines: int = 500) -> Dict[str, Any]:
+    """The end of the runtime's log in the shape of the runtime's own
+    ``GET /logs``, read off the file: what the Models page shows when the
+    runtime does not answer (it never started, or it is stopped)."""
+    chars = 512 * 1024
+    text = log_tail(chars)
+    try:
+        stat = LOG_FILE.stat()
+        size, modified = stat.st_size, time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(stat.st_mtime))
+    except OSError:
+        size, modified = 0, None
+    rows = text.splitlines()
+    cut = size > chars
+    if cut and rows:
+        rows = rows[1:]  # the read began inside this line
+    return {"source": "runtime", "path": str(LOG_FILE), "text": "\n".join(rows[-lines:]),
+            "size_bytes": size, "modified_at": modified, "truncated": cut or len(rows) > lines,
+            "models": []}
+
+
 # ── state ────────────────────────────────────────────────────────────────────
 
 class _State:
@@ -230,6 +250,9 @@ def _spawn() -> int:
     env.update({
         "MODELS_TOKEN": token(), "MODELS_DIR": str(models_dir()), "MODELS_PORT": str(port()),
         "MODELS_HOST": "127.0.0.1", "PYTHONUNBUFFERED": "1",
+        # Its output goes to this file (below): the runtime serves it as its
+        # log (GET /logs) and writes no second one.
+        "MODELS_LOG_FILE": str(LOG_FILE),
     })
     for k, v in os.environ.items():  # the runtime's own knobs pass through
         if k.startswith("MODELS_") and k not in env:
@@ -458,4 +481,4 @@ def start_watchdog() -> None:
     _watchdog.start()
 
 
-__all__ = ["active", "ensure", "restart", "start_watchdog", "status", "stop", "token", "url"]
+__all__ = ["active", "ensure", "read_log", "restart", "start_watchdog", "status", "stop", "token", "url"]

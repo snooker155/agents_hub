@@ -371,8 +371,8 @@ def package_name(engine: str, stem: str) -> str:
     ``piper-ru_RU-irina-medium``), so the hub can tell what it is from the id
     alone."""
     slug = re.sub(r"[^\w.-]+", "-", stem).strip("-.") or engine
-    if engine == "mflux":
-        return slug  # a Qwen-Image repo's name says what it is
+    if engine in ("mflux", "mlx"):
+        return slug  # a Qwen-Image repo's name says what it is; a chat model is served under its own
     family = engine.split("_", 1)[0]  # chatterbox_mlx is a chatterbox
     return slug if family in slug.lower() else f"{engine}-{slug}"
 
@@ -383,8 +383,46 @@ S3_TOKENIZER_REPO = "mlx-community/S3TokenizerV2"
 S3_TOKENIZER_FILES = {"model.safetensors": 494868984, "config.json": 126}
 
 
-def speech_packages(repo: str, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The speech models a Hugging Face tree holds, each with the files to
+#: Files of a repo an MLX chat model does not need: the card and its
+#: pictures, and weights in other formats when a repo holds several.
+_MLX_SKIP_SUFFIXES = (".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".gguf", ".bin", ".pt", ".pth",
+                      ".onnx", ".h5", ".msgpack", ".ot", ".ckpt")
+_MLX_TOKENIZER_FILES = {"tokenizer.json", "tokenizer.model", "tokenizer_config.json", "vocab.json"}
+#: How an MLX repo's name says its quantization: ``-4bit``, ``-8bit-DWQ``,
+#: ``-MXFP4-Q8``, ``-bf16``.
+_MLX_QUANT_RE = re.compile(r"(?i)(?:^|[-_.])(\d{1,2}[-_]?bit|mxfp\d|bf16|fp16|fp32)(?=$|[-_.])")
+
+
+def mlx_quantization(repo: str) -> Optional[str]:
+    m = _MLX_QUANT_RE.search(repo.rsplit("/", 1)[-1])
+    return m.group(1).lower().replace("-", "").replace("_", "") if m else None
+
+
+#: Text models that do not chat, whatever task their card names.
+_MLX_NOT_CHAT_RE = re.compile(r"(?i)embed|rerank")
+#: The weights mlx-lm loads: ``model.safetensors`` or its numbered shards.
+#: A repo tagged mlx with weights laid out another way is another runtime's.
+_MLX_WEIGHTS_RE = re.compile(r"^model(-\d+-of-\d+)?\.safetensors$")
+
+
+def mlx_chat_repo(repo: str, tags: List[str], pipeline_tag: Optional[str]) -> bool:
+    """Whether the Hub describes a repo as a chat model in MLX format: the
+    ``mlx`` tag, a task that is text generation or not said, and a name that
+    is not an embedding model's. Its files decide the rest
+    (:func:`speech_packages`)."""
+    return ("mlx" in tags and (pipeline_tag or "text-generation") == "text-generation"
+            and not _MLX_NOT_CHAT_RE.search(repo.rsplit("/", 1)[-1]))
+
+
+def speech_packages(repo: str, items: List[Dict[str, Any]], *, mlx_chat: bool = False) -> List[Dict[str, Any]]:
+    """The models a Hugging Face tree holds that are fetched as a folder,
+    each with the files to fetch. With ``mlx_chat`` (the Hub says the repo is
+    one, :func:`mlx_chat_repo`), on Apple silicon, a chat model in MLX format:
+    ``config.json``, the weights as mlx-lm reads them (``model.safetensors``
+    or its shards) and a tokenizer at the top, taken whole without the card
+    and weights in other formats, engine ``mlx``, kind ``chat``, when
+    nothing below claims the repo. Else
+    the speech models a Hugging Face tree holds, each with the files to
     fetch: a faster-whisper directory, a Piper voice (``x.onnx`` with
     ``x.onnx.json``, or a repackaged one: ``model.onnx`` with ``config.json``
     in a repo or folder named piper, the config saved as ``model.onnx.json``
@@ -493,6 +531,12 @@ def speech_packages(repo: str, items: List[Dict[str, Any]]) -> List[Dict[str, An
             for n in onnx:
                 add("kitten", stem if len(onnx) == 1 else n[:-5], [where + n, where + npz[0], where + "config.json"],
                     "en_US")
+    if (mlx_chat and not out and mlx_platform() and "config.json" in top
+            and any(_MLX_WEIGHTS_RE.match(n) for n in top) and top & _MLX_TOKENIZER_FILES):
+        files = sorted(p for p in sizes if not any(part.startswith(".") for part in p.split("/"))
+                       and not p.lower().endswith(_MLX_SKIP_SUFFIXES))
+        add("mlx", repo_name, files, save_as={f: f for f in files if "/" in f})
+        out[-1]["quantization"] = mlx_quantization(repo)
     out.sort(key=lambda p: (p["kind"], p["engine"], p["name"]))
     return out
 
@@ -535,6 +579,10 @@ class Loaded:
 class _State:
     loaded: Dict[str, Loaded] = {}
     lock: Optional[asyncio.Lock] = None
+    #: Why the last load of a model failed, by model name: ``at``, ``code``
+    #: and ``message`` (app_logs.failure). Kept in a file across restarts
+    #: (app_logs.remember_failure); gone once the model loads or is deleted.
+    load_errors: Dict[str, Dict[str, Any]] = {}
 
 
 state = _State()
@@ -683,7 +731,8 @@ def list_models() -> List[Dict[str, Any]]:
                      "loaded": loaded is not None, "port": loaded.port if loaded else None,
                      "context_length": loaded.context_length if loaded else None,
                      "loaded_at": loaded.loaded_at if loaded else None,
-                     "architecture": cfg.get("model_type"), "source": _marker(p).get("source")}
+                     "architecture": cfg.get("model_type"),
+                     "source": _marker(p).get("repo") or _marker(p).get("source")}
             if not mlx_platform():
                 entry["note"] = "an MLX model: MLX runs on Apple silicon only"
             elif not entry["loadable"]:
@@ -696,6 +745,12 @@ def list_models() -> List[Dict[str, Any]]:
                         "context_length": None, "loaded_at": None,
                         "note": "llama-server loads GGUF only; convert this directory with "
                                 "llama.cpp's convert_hf_to_gguf.py to serve it."})
+    for entry in out:
+        # What its server wrote the last time it was loaded, or tried.
+        entry["has_log"] = _log_path(entry["name"]).is_file()
+        error = state.load_errors.get(entry["name"])
+        if error is not None and not entry["loaded"]:
+            entry["load_error"] = error
     return out
 
 

@@ -199,7 +199,8 @@ async def get_engines() -> Dict[str, Any]:
     found = await asyncio.to_thread(app_speech_models.engines)
     llama = {"id": "llama", "kind": "chat", "installed": found.get("llama", False),
              "packages": [f"llama.cpp release build ({app_engines.llama_asset_suffix() or 'none for this platform'})"],
-             "version": app_engines._llama_record().get("tag"), "bin": app_engines.llama_bin()}
+             "version": app_engines._llama_record().get("tag"), "bin": app_engines.llama_bin(),
+             "updatable": app_engines.llama_info()["updatable"]}
     return {"python": app_settings.SPEECH_PYTHON, "engines": [llama] + [
         {"id": e, "kind": app_speech_models.ENGINE_KIND[e], "installed": found.get(e, False),
          "packages": app_speech_models.ENGINE_PACKAGES[e] + app_speech_models.ENGINE_NO_DEPS.get(e, []),

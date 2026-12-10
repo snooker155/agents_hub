@@ -174,6 +174,9 @@ def runtime_status() -> Dict[str, Any]:
         out["models"] = list(listing.get("models") or [])
         # Which speech engines run there; absent from a runtime older than them.
         out["engines"] = listing.get("engines")
+        # The llama.cpp build installed there and whether an install updates
+        # it ({version, updatable}); absent from a runtime older than that.
+        out["llama"] = listing.get("llama")
         out["memory"] = client.memory()
         out["ok"] = True
     except lm.LocalModelError as exc:
@@ -343,6 +346,33 @@ def runtime_load(body: LoadBody) -> Dict[str, Any]:
     return result
 
 
+@router.get("/runtime/logs")
+def runtime_logs(request: Request, model: str = "",
+                 lines: int = Query(default=500, ge=1, le=5000)) -> Dict[str, Any]:
+    """The end of the runtime's own log, or with ``model`` of that model's
+    server (what it wrote the last time it was loaded, or tried):
+    ``source``, ``text``, ``path``, ``size_bytes``, ``modified_at``,
+    ``truncated``, and ``models`` that have a log.
+
+    A runtime the hub runs itself keeps its log in a file here, so its own
+    log is still answered when it is not running (``offline``): that is when
+    the log says why. An administrator's: a log carries paths and whatever a
+    server printed, more than the page shows."""
+    _admin(request)
+    model = model.strip()
+    try:
+        return lm.RuntimeClient().logs(model or None, lines)
+    except lm.LocalModelError as exc:
+        # Not reachable, or a runtime older than its /logs.
+        from providers import model_runtime_host as host
+        if not model and exc.status_code in (None, 404) and host.active():
+            return {**host.read_log(lines), "offline": True}
+        if exc.status_code == 404 and not model:
+            raise HTTPException(status_code=409, detail="this model runtime is older than its log view; "
+                                                        "restart it to read its log here")
+        _raise(exc)
+
+
 @router.post("/runtime/unload")
 def runtime_unload(body: UnloadBody) -> Dict[str, Any]:
     try:
@@ -376,13 +406,15 @@ def runtime_structure(file: str) -> Dict[str, Any]:
 
 @router.get("/runtime/hf/search")
 def runtime_hf_search(q: str = "", purpose: str = "chat", license: str = "any",
-                      sort: str = "downloads", limit: int = 20) -> Dict[str, Any]:
-    """Models on Hugging Face by text, purpose and license: GGUF models
-    (chat, code, embeddings), each with whether it fits this machine and how
-    fast it would write per quantization; or speech models (speech,
+                      sort: str = "downloads", limit: int = 20, format: str = "any") -> Dict[str, Any]:
+    """Models on Hugging Face by text, purpose, license and format: GGUF
+    models (chat, code, embeddings), each with whether it fits this machine
+    and how fast it would write per quantization; on Apple silicon chat
+    models in MLX format too (``format``: ``any``, ``gguf``, ``mlx``), each
+    with the same for the one quantization it is; or speech models (speech,
     transcription) that the runtime's engines run, with their packages."""
     try:
-        return lm.RuntimeClient().hf_search(q, purpose, license, sort, limit)
+        return lm.RuntimeClient().hf_search(q, purpose, license, sort, limit, format)
     except lm.LocalModelError as exc:
         _raise(exc)
 

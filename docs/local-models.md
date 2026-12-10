@@ -133,6 +133,22 @@ whole answer and in a stream.
 an installed build is used, else `llama-server` on PATH. The docker image has
 llama-server and the speech engines built in.
 
+**Updating llama.cpp.** An installed llama.cpp shows its build (`b13077`)
+and an **Update** button: the same install job, which asks GitHub for the
+newest release build. With that build already here the job ends at once
+(`llama.cpp b13077 is already the newest build`) and nothing is downloaded;
+otherwise the new build is unpacked beside the old one, checked to run
+(`llama-server --version`) and only then made the one every later load
+uses, so an update that fails leaves the engine as it was. Models that are
+loaded keep the build they were started with until they are loaded again,
+and the old build's folder goes at the first install with no chat model
+loaded. The page says how the update ended; the job's `meta` carries `tag`,
+`previous` and `updated`. There is no button where an install would change
+nothing: under a pinned `LLAMA_SERVER_BIN`, which the docker image sets (its
+build comes with the image), and on a platform llama.cpp publishes no build
+for. llama.cpp gains model architectures with nearly every build, so a model
+it refuses as unknown ([Logs](#logs)) may only need this.
+
 ### Docker details
 
 The `models` service keeps its files in the `models_data` volume and
@@ -216,6 +232,30 @@ do not), shown with their engine, how many packages and their sizes. The
 repos the presets use come first when the word matches them. A Piper voice
 repackaged as `model.onnx` with `config.json` (speaches-ai and others) is a
 package too: its config is saved as `model.onnx.json`, the name Piper reads.
+
+**Chat models in MLX format** (Apple silicon, where the runtime runs them
+with mlx-lm) are searched beside the GGUF ones for the purposes chat, code
+and any: the same words, licenses and order with the Hub's `mlx` tag in
+place of `gguf`. A **Format** filter (any, GGUF, MLX) narrows it to one;
+with both, each format keeps up to half the page, since GGUF repos are
+downloaded far more and would otherwise fill it. An MLX repo is one folder
+of one quantization, so its row shows that (`4bit`, `8bit`, read from the
+name), its size and a single estimate. Only repos mlx-lm can be given stay:
+the task is text generation (or not said), the name is not an embedding or
+reranking model's, and the tree holds `config.json`, a tokenizer and weights
+as mlx-lm reads them (`model.safetensors` or its numbered shards; a repo
+tagged `mlx` with weights laid out for another runtime does not show).
+
+**Pick** lists such a repo as one package, the folder whole without its card
+and pictures, with whether it fits. Its `config.json` is read too and its
+`model_type` checked against the model types the installed mlx-lm has code
+for: when there is none, a warning says so before anything is fetched
+(`supported: false`), because the model would download and then not load. A
+model newer than the released mlx-lm is the usual case; its page says which
+mlx-lm it was made with. **Download** fetches the folder as a job, resumable
+like a speech model's, into `MODELS_DIR/<repo name>`, and the model then
+loads like an MLX folder brought in from LM Studio. Off Apple silicon none of
+this is offered.
 
 ### Will it fit, how fast
 
@@ -550,8 +590,8 @@ the first two minutes.
 
 **Load** starts `llama-server -m <file> --port <p> -c <context> -ngl <layers>
 --alias <name>` plus the [prompt cache](#prompt-cache) flags and waits up to 120 s for its `/health` to answer; a server
-that exits or never answers fails the load with the tail of its log
-(`MODELS_DIR/.logs/<name>.log`). `gpu_layers: -1` offloads every layer. At
+that exits or never answers fails the load with the reason, see
+[Logs](#logs). `gpu_layers: -1` offloads every layer. At
 most `MODELS_MAX_LOADED` models run at once: loading one more first stops the
 least recently used (the last one the gateway served), and the load's answer
 lists what was evicted. Loading a loaded file again with the same context is a
@@ -562,6 +602,49 @@ model's prompt cache slots and stops the process. A loaded file cannot be delete
 `sysctl` and `vm_stat` on macOS), the resident size of each llama-server, and
 the GPU memory `nvidia-smi` reports when it exists (`gpu: null` otherwise).
 Every number is best effort and missing ones are `null`.
+
+## Logs
+
+**Why a model did not load.** A load that fails answers 502 with the reason
+read off the model server's log, not with the log's last lines: `<file> did
+not load: llama.cpp b13077 does not know the model architecture 'strata-ple'.
+The file is not a model this engine runs: ...`. The same reason stays on the
+model's row of the Local tab (`load_error` in the listing: `code`, `message`,
+`at`, and `architecture` and `engine_version` where they apply) until the
+model loads or is deleted, across restarts of the runtime
+(`MODELS_DIR/.logs/.load-errors.json`). The reasons the page has its own
+words for, by `code`:
+
+| Code | What the log said | What to do |
+|---|---|---|
+| `unknown_architecture` | `unknown model architecture: '<name>'` (llama.cpp), `Model type <name> not supported` (mlx-lm) | The file is not a model llama.cpp runs. A GGUF file is a container: one made for another engine, or holding only a part of a model (a lookup table, a projector, an adapter), loads nowhere but there. A model newer than the installed llama.cpp needs a newer build: **Update** beside llama.cpp in the engines row ([Engines](#engines)) |
+| `out_of_memory` | an allocation failed | A shorter context, fewer GPU layers, or unload another model first |
+| `bad_file` | not a GGUF, or cut short | Delete the file and download it again |
+| `port_in_use` | the server could not bind | Load again |
+| `load_error` | another error line | The line itself, as the server wrote it |
+| `exited`, `timeout` | nothing the runtime recognises | How the wait ended and the last 800 characters of the log |
+
+**The Log button** of the Local tab (administrators) opens the runtime's
+logs, read again every few seconds:
+
+- **Runtime**: what the service itself did, a line with its time for each
+  start and stop, job (a download, an engine install, an import: started,
+  done, failed with the error), load (with the full command line of the
+  server it started), unload, eviction and failure. Under a hub that runs the
+  runtime itself this is `AGENTS_HUB_ROOT/models-runtime/runtime.log`, which
+  also holds the making of its Python environment and anything the process
+  printed, so it is still shown when the runtime does not start or is stopped.
+  A runtime run another way (docker, by hand) writes
+  `MODELS_DIR/.logs/.runtime.log` itself, 2 MB with one earlier file kept.
+- **A model** (the scroll icon on its row, or the picker in the window): the
+  output of its own server, llama-server or a speech worker, from the last
+  time it was loaded or tried: `MODELS_DIR/.logs/<name>.log`. Each load
+  starts the file again; deleting the model deletes it.
+
+The window shows the last 1000 lines, lines that report an error in red and
+warnings in amber, and the file's path. httpx's line per request is off in
+the runtime: a download's address is signed, and its result is in the job.
+`MODELS_LOG_LEVEL=DEBUG` gives more.
 
 ## Runtime load
 
@@ -675,16 +758,17 @@ On the hub, under `/api/models/local`:
 | `DELETE /ollama/{name}` | `{ok: true}`, 404 when Ollama has no such model |
 | `GET /ollama/{name}/show` | Ollama's `/api/show` |
 | `GET /jobs`, `GET /jobs/{id}` | `{jobs: [...]}`, one job: `{id, kind, name, status, completed, total, percent, message, error, started_at, finished_at}` |
-| `GET /runtime` | `{configured, ok, url, provider, models, engines, memory, error, managed, usage, usage_outdated}`, always 200; `usage` is the call counts below, null with `usage_outdated: true` from a runtime too old to count; each model has `engine` and `kind` (`chat`, `speech`, `transcription`, `image`); `managed` is the state of the runtime the hub runs itself (`state`: preparing, starting, running, stopped, failed; `message`, `stale`, `log_tail`), null for one run elsewhere |
+| `GET /runtime` | `{configured, ok, url, provider, models, engines, memory, error, managed, usage, usage_outdated}`, always 200; `usage` is the call counts below, null with `usage_outdated: true` from a runtime too old to count; each model has `engine` and `kind` (`chat`, `speech`, `transcription`, `image`); a model has `has_log`, and `load_error` when its last load failed ([Logs](#logs)); `llama` is `{version, updatable}`, the llama.cpp build installed there and whether the page may update it; `managed` is the state of the runtime the hub runs itself (`state`: preparing, starting, running, stopped, failed; `message`, `stale`, `log_tail`), null for one run elsewhere |
 | `POST /runtime/start`, `/runtime/stop`, `/runtime/restart` | the new `managed` state; 409 when the hub does not run the runtime itself |
 | `POST /runtime/download` `{repo, file, revision}` or `{repo, package, revision}` | `{job_id, file}`; `package` is a speech model the listing named |
-| `GET /runtime/hf/files?repo=&revision=` | `{repo, revision, files: [{file, size_bytes, quantization, fit}], packages: [{name, engine, kind, files, size_bytes, language, downloaded}], model: {params, architecture, context_length, license, moe, active_share}, hardware}`; `fit` is `{verdict, need_bytes, budget_bytes, tokens_per_second, context}`, a split model's parts counted together |
-| `GET /runtime/hf/search?q=&purpose=&license=&sort=` | `{results: [{repo, task, license, downloads, likes, updated, gated, params, architecture, context_length, moe, estimates: [{quant, size_bytes, ...fit}], best}], hardware}`; purpose `chat`, `code`, `embeddings`, `speech`, `transcription`, `image`, `any` (a speech or image result has `engine`, `kind`, `packages`, `size_min`, `size_max` in place of the estimates); license `any`, `permissive`, `apache-2.0`, `mit`, `llama`, `gemma`; sort `downloads`, `likes`, `trending`, `updated` |
+| `GET /runtime/hf/files?repo=&revision=` | `{repo, revision, files: [{file, size_bytes, quantization, fit}], packages: [{name, engine, kind, files, size_bytes, language, downloaded}] (an MLX chat model: `engine: mlx`, `kind: chat`, with `quantization`, `fit`, `model_type`, `supported`, `engine_version`), model: {params, architecture, context_length, license, moe, active_share}, hardware}`; `fit` is `{verdict, need_bytes, budget_bytes, tokens_per_second, context}`, a split model's parts counted together |
+| `GET /runtime/hf/search?q=&purpose=&license=&sort=&format=` | `format` is `any`, `gguf` or `mlx`; an MLX chat result has `engine: mlx`, `format: mlx`, `quantization`, `size_max` and one `fit` in place of the estimates. `{results: [{repo, task, license, downloads, likes, updated, gated, params, architecture, context_length, moe, estimates: [{quant, size_bytes, ...fit}], best}], hardware}`; purpose `chat`, `code`, `embeddings`, `speech`, `transcription`, `image`, `any` (a speech or image result has `engine`, `kind`, `packages`, `size_min`, `size_max` in place of the estimates); license `any`, `permissive`, `apache-2.0`, `mit`, `llama`, `gemma`; sort `downloads`, `likes`, `trending`, `updated` |
 | `GET /runtime/hardware` | `{kind, name, ram_bytes, gpu_bytes, gpu_count, bandwidth_gbps, known, efficiency, calibrated, measured}` |
 | `GET /runtime/engines` | `{python, engines: [{id, kind, installed, packages, python, python_source}]}`, llama first; `kind` is `chat`, `speech`, `transcription`, `image` or `cleanup`; `python_source` is `runtime`, `own`, `pinned` or `found` |
-| `POST /runtime/engines/{engine}/install` | `{job_id, engine}`; llama: the release build, others: `pip install` in the runtime's Python |
-| `POST /runtime/load` `{file, context_length, gpu_layers, threads}` | `{ok, name, file, port, context_length, engine, kind, already_loaded, evicted, catalog}`; a speech or image model stays out of the catalog |
+| `POST /runtime/engines/{engine}/install` | `{job_id, engine}`; llama: the newest release build, which also updates an installed one (the job's `meta`: `tag`, `previous`, `updated`); others: `pip install` in the runtime's Python |
+| `POST /runtime/load` `{file, context_length, gpu_layers, threads}` | `{ok, name, file, port, context_length, engine, kind, already_loaded, evicted, catalog}`; a speech or image model stays out of the catalog; 502 with the reason when the model's server does not come up ([Logs](#logs)) |
 | `POST /runtime/unload` `{file}` | `{ok, unloaded, kind}` |
+| `GET /runtime/logs?model=&lines=` | `{source, path, text, size_bytes, modified_at, truncated, models: [{name, size_bytes, modified_at, loaded, failed}]}`: the last `lines` (500, at most 5000) of the runtime's own log, or of `model`'s server; `offline: true` when the runtime does not answer and the hub read the file of the runtime it runs itself; 404 for a model without a log; administrators |
 | `DELETE /runtime/models/{file}` | `{ok, deleted}`, 409 while loaded |
 | `GET /runtime/models/{file}/structure` | the GGUF structure ([model structure](model-structure.md)) |
 | `GET /runtime/jobs`, `GET /runtime/jobs/{id}` | the runtime's download jobs, same shape |

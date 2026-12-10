@@ -453,6 +453,11 @@ SEARCH_SORTS = {"downloads": "downloads", "likes": "likes", "trending": "trendin
 _SEARCH_EXPAND = ("gguf", "downloads", "likes", "lastModified", "pipeline_tag", "tags", "gated",
                   "trendingScore")
 SEARCH_LIMIT = 30
+#: The format of a chat model: GGUF for llama.cpp, MLX for mlx-lm (Apple
+#: silicon only; asked for anywhere else it finds nothing), or both.
+SEARCH_FORMATS = ("any", "gguf", "mlx")
+#: Purposes an MLX model serves here: text generation through mlx-lm.
+MLX_PURPOSES = ("any", "chat", "code")
 
 
 def _license_of(tags: List[str]) -> Optional[str]:
@@ -462,6 +467,21 @@ def _license_of(tags: List[str]) -> Optional[str]:
 def _search_item(raw: Dict[str, Any], hw: Dict[str, Any]) -> Dict[str, Any]:
     gguf = raw.get("gguf") if isinstance(raw.get("gguf"), dict) else {}
     tags = [str(t) for t in raw.get("tags") or []]
+    if raw.get("_engine") == "mlx":
+        # A chat model in MLX format: one folder of one quantization, so one
+        # size and one estimate where a GGUF repo has a row of them.
+        size = sum(p["size_bytes"] for p in raw.get("_packages") or [])
+        share = active_share_of(raw["id"], None)
+        quant = app_speech_models.mlx_quantization(raw["id"])
+        item = {"repo": raw["id"], "task": raw.get("pipeline_tag"), "license": _license_of(tags),
+                "downloads": int(raw.get("downloads") or 0), "likes": int(raw.get("likes") or 0),
+                "updated": raw.get("lastModified"), "gated": bool(raw.get("gated")),
+                "engine": "mlx", "kind": "chat", "format": "mlx", "quantization": quant,
+                "packages": len(raw.get("_packages") or []), "size_min": size, "size_max": size,
+                "params": None, "moe": bool(share), "active_share": share, "trending": raw.get("trendingScore")}
+        if size:
+            item["fit"] = {**estimate_fit(size, hw, active_share=share), "quant": quant or "MLX"}
+        return item
     if raw.get("_engine"):
         # A speech model: no parameter count or quantizations to estimate;
         # its packages, sizes and voices show once its files are listed.
@@ -490,13 +510,19 @@ def _search_item(raw: Dict[str, Any], hw: Dict[str, Any]) -> Dict[str, Any]:
     return item
 
 
-def hf_search(q: str, purpose: str, license: str, sort: str, limit: int) -> List[Dict[str, Any]]:
+def hf_search(q: str, purpose: str, license: str, sort: str, limit: int, format: str = "any") -> List[Dict[str, Any]]:
     """GGUF repos on the Hub matching ``q``, each query of the purpose and
     license combined, merged and sorted again (a query per combination: the
-    Hub ANDs its filters, these are ORs)."""
+    Hub ANDs its filters, these are ORs). On Apple silicon chat models in
+    MLX format are searched the same way (the ``mlx`` tag in place of
+    ``gguf``) and merged in, each checked to hold a model mlx-lm can be
+    given; ``format`` narrows it to one of the two."""
     sort_key = SEARCH_SORTS.get(sort, "downloads")
     found: Dict[str, Dict[str, Any]] = {}
     speech = purpose in SPEECH_PURPOSES
+    gguf = speech or format != "mlx"
+    mlx = (not speech and format != "gguf" and purpose in MLX_PURPOSES and app_speech_models.mlx_platform())
+    mlx_found: Dict[str, Dict[str, Any]] = {}
     queries: List[Tuple[List[str], str]] = [(tags, q) for tags in SEARCH_PURPOSES.get(purpose, SEARCH_PURPOSES["any"])]
     if speech:
         queries += [(tags, q or word) for tags, word in SPEECH_NAME_QUERIES.get(purpose, [])]
@@ -512,7 +538,22 @@ def hf_search(q: str, purpose: str, license: str, sort: str, limit: int) -> List
             if (isinstance(raw, dict) and engine
                     and ("" in allowed or _license_of(raw.get("tags") or []) in allowed)):
                 found[repo] = {**raw, "id": repo, "_engine": engine}
-        for tags, search in queries:
+        for tags, search in (queries if mlx else []):
+            for lic in SEARCH_LICENSES.get(license, SEARCH_LICENSES["any"]):
+                params = [("filter", f) for f in ["mlx", *tags] + ([f"license:{lic}"] if lic else [])]
+                params += [("sort", sort_key), ("direction", "-1"), ("limit", str(min(100, limit * 2)))]
+                params += [("expand[]", e) for e in _SEARCH_EXPAND]
+                if search:
+                    params.append(("search", search))
+                resp = client.get(f"{app_settings.HF_BASE}/api/models", params=params, headers=app_core._hf_headers())
+                if resp.status_code >= 400:
+                    raise HTTPException(status_code=502, detail=f"Hugging Face answered HTTP {resp.status_code}")
+                for raw in resp.json() or []:
+                    if (isinstance(raw, dict) and raw.get("id") and not raw.get("gguf")
+                            and app_speech_models.mlx_chat_repo(raw["id"], [str(t) for t in raw.get("tags") or []],
+                                                                raw.get("pipeline_tag"))):
+                        mlx_found.setdefault(raw["id"], {**raw, "_engine": "mlx"})
+        for tags, search in (queries if gguf else []):
             for lic in SEARCH_LICENSES.get(license, SEARCH_LICENSES["any"]):
                 filters = ([] if speech else ["gguf"]) + [*tags] + ([f"license:{lic}"] if lic else [])
                 params: List[Tuple[str, str]] = [("filter", f) for f in filters]
@@ -534,24 +575,36 @@ def hf_search(q: str, purpose: str, license: str, sort: str, limit: int) -> List
                             continue
                         raw = {**raw, "_engine": engine}
                     found.setdefault(raw["id"], raw)
-    rows = sorted(found.values(), key=lambda r: r.get(sort_key) or (0 if sort_key != "lastModified" else ""),
-                  reverse=True)
+    def order(values: Any) -> List[Dict[str, Any]]:
+        return sorted(values, key=lambda r: r.get(sort_key) or (0 if sort_key != "lastModified" else ""), reverse=True)
+
+    if mlx_found:
+        # Only those that hold a model to fetch, with its size: read from each tree.
+        kept = _with_packages(order(r for r in mlx_found.values() if r["id"] not in found), limit, mlx_chat=True)
+        # GGUF repos are downloaded far more: sorted together they would
+        # fill the page, so each format keeps up to half of it.
+        ours = order(found.values())[:limit]
+        n_mlx = min(len(kept), max(limit // 2, limit - len(ours)))
+        found = {r["id"]: r for r in ours[:limit - n_mlx] + kept[:n_mlx]}
+    rows = order(found.values())
     rows = [found[r] for r in featured if r in found] + [r for r in rows if r["id"] not in featured]
     if speech:
         rows = _with_packages(rows, limit)
     return rows[:limit]
 
 
-def _with_packages(rows: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]:
+def _with_packages(rows: List[Dict[str, Any]], limit: int, *, mlx_chat: bool = False) -> List[Dict[str, Any]]:
     """The speech repos among ``rows`` that hold a package an engine runs,
     each with them listed (``_packages``): a name says little about the
     layout (Kokoro split into a file per voice, Piper forks), so each tree
-    is read, several at a time, until ``limit`` are found."""
+    is read, several at a time, until ``limit`` are found. With ``mlx_chat``
+    the rows are MLX chat repos, kept when they hold the model's folder."""
     from concurrent.futures import ThreadPoolExecutor
 
     def packages(raw: Dict[str, Any]) -> List[Dict[str, Any]]:
         try:
-            return app_speech_models.speech_packages(raw["id"], app_routes_models.hf_tree(raw["id"], "main"))
+            return app_speech_models.speech_packages(raw["id"], app_routes_models.hf_tree(raw["id"], "main"),
+                                                     mlx_chat=mlx_chat)
         except (HTTPException, httpx.HTTPError):
             return []
 
@@ -587,24 +640,30 @@ def hf_model_info(repo: str) -> Dict[str, Any]:
     params = float(gguf.get("total") or 0) or None
     share = active_share_of(repo, params)
     arch = str(gguf.get("architecture") or "") or None
+    tags = [str(t) for t in raw.get("tags") or []]
     return {"params": params, "architecture": arch,
             "context_length": int(gguf.get("context_length") or 0) or None,
-            "license": _license_of([str(t) for t in raw.get("tags") or []]),
+            "license": _license_of(tags),
             "task": raw.get("pipeline_tag"), "active_share": share,
-            "moe": bool(share) or bool(arch and "moe" in arch)}
+            "moe": bool(share) or bool(arch and "moe" in arch),
+            # A chat model in MLX format, by what the Hub says of the repo.
+            "mlx_chat": not gguf and app_speech_models.mlx_chat_repo(repo, tags, raw.get("pipeline_tag"))}
 
 
 @router.get("/hf/search", dependencies=app_core.auth)
 async def hf_search_route(q: str = "", purpose: str = "chat", license: str = "any",
-                          sort: str = "downloads", limit: int = 20) -> Dict[str, Any]:
-    """GGUF models on Hugging Face by text, purpose and license, each with
-    what it takes to run here (:func:`estimate_quants`, :func:`best_quant`)."""
+                          sort: str = "downloads", limit: int = 20, format: str = "any") -> Dict[str, Any]:
+    """Models on Hugging Face by text, purpose, license and format, each
+    with what it takes to run here: a GGUF repo per quantization
+    (:func:`estimate_quants`, :func:`best_quant`), an MLX one for the
+    quantization it is (``fit``)."""
     q = q.strip()[:100]
-    if purpose not in SEARCH_PURPOSES or license not in SEARCH_LICENSES or sort not in SEARCH_SORTS:
-        raise HTTPException(status_code=400, detail="unknown purpose, license or sort")
+    if (purpose not in SEARCH_PURPOSES or license not in SEARCH_LICENSES or sort not in SEARCH_SORTS
+            or format not in SEARCH_FORMATS):
+        raise HTTPException(status_code=400, detail="unknown purpose, license, sort or format")
     limit = max(1, min(int(limit), SEARCH_LIMIT))
     try:
-        raws = await asyncio.to_thread(hf_search, q, purpose, license, sort, limit)
+        raws = await asyncio.to_thread(hf_search, q, purpose, license, sort, limit, format)
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"Hugging Face is unreachable: {exc}")
     hw = await asyncio.to_thread(hardware)

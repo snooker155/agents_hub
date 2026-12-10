@@ -63,3 +63,5 @@ Then set `AGENTS_HUB_MODELS_URL=http://127.0.0.1:8200` and
 | `MODELS_OLLAMA_DIR` | `~/.ollama/models` | Ollama's folder, for the import |
 | `MODELS_LMSTUDIO_DIR` | LM Studio's downloads folder | LM Studio's folder, for the import |
 | `MODELS_BANDWIDTH_GBPS` | from the chip or card | memory bandwidth the fit and speed estimates assume |
+| `MODELS_LOG_LEVEL` | `INFO` | how much the runtime logs |
+| `MODELS_LOG_FILE` | none | a file the runtime's output already goes to (the hub that starts the runtime sets it): `GET /logs` serves it. Without it the runtime writes `MODELS_DIR/.logs/.runtime.log` itself |

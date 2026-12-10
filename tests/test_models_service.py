@@ -73,6 +73,10 @@ def svc(tmp_path, monkeypatch):
     monkeypatch.setattr(mod.app_serving, "wait_healthy", healthy)
     # A fixed machine for the fit estimates: no system_profiler, no nvidia-smi.
     monkeypatch.setattr(mod.app_hardware_search, "detect_hardware", lambda: dict(HW_M1_MAX))
+    # MLX is searched and offered on Apple silicon only: off unless a test turns it on.
+    monkeypatch.setattr(mod.app_speech_models, "mlx_platform", lambda: False)
+    # No mlx-lm to ask what it runs; a test that needs an answer gives one.
+    monkeypatch.setattr(mod.app_engines, "mlx_model_types", lambda: None)
     mod.app_speech_models.state.loaded = {}
     mod.app_speech_models.state.lock = None
     yield mod
@@ -370,6 +374,118 @@ def test_a_failed_health_wait_is_a_502_and_nothing_stays_loaded(client, svc, tmp
     assert svc.app_speech_models.state.loaded == {}
 
 
+# ── why a load failed, and the logs ──────────────────────────────────────────
+
+LLAMA_UNKNOWN_ARCH = """0.00.046.472 I srv  llama_server: initializing ...
+0.00.048.301 I srv    load_model: loading model '/models/a.gguf'
+0.00.048.465 E llama_model_load: error loading model: unknown model architecture: 'strata-ple'
+0.00.048.527 E llama_model_load_from_file_impl: failed to load model
+0.00.048.839 E srv  server_run_i: exiting due to model loading error
+"""
+
+
+def _exits_writing(svc, monkeypatch, text):
+    """The model server writes ``text`` to its log and exits."""
+    async def exits(port, proc, timeout=0):
+        svc.app_speech_models._log_path("a").write_text(text)
+        raise RuntimeError("the model server exited with code 1")
+
+    monkeypatch.setattr(svc.app_serving, "wait_healthy", exits)
+
+
+def test_a_failed_load_says_why_in_the_answer_and_on_the_models_row(client, svc, tmp_path, monkeypatch):
+    _gguf(tmp_path, "a.gguf")
+    _exits_writing(svc, monkeypatch, LLAMA_UNKNOWN_ARCH)
+    r = client.post("/load", headers=AUTH, json={"file": "a.gguf"})
+    assert r.status_code == 502
+    detail = r.json()["detail"]
+    assert detail.startswith("a.gguf did not load: llama.cpp does not know the model architecture 'strata-ple'")
+    assert "Log tail" not in detail
+    row = client.get("/models", headers=AUTH).json()["models"][0]
+    assert row["has_log"] is True and row["loaded"] is False
+    assert row["load_error"]["code"] == "unknown_architecture" and row["load_error"]["architecture"] == "strata-ple"
+    assert row["load_error"]["at"]
+    # It is still there after a restart of the runtime...
+    svc.app_speech_models.state.load_errors = {}
+    svc.app_logs.load_failures()
+    assert client.get("/models", headers=AUTH).json()["models"][0]["load_error"]["code"] == "unknown_architecture"
+
+    # ... and gone once the model loads.
+    async def healthy(port, proc, timeout=0):
+        return None
+
+    monkeypatch.setattr(svc.app_serving, "wait_healthy", healthy)
+    assert client.post("/load", headers=AUTH, json={"file": "a.gguf"}).status_code == 200
+    assert "load_error" not in client.get("/models", headers=AUTH).json()["models"][0]
+    svc.app_logs.load_failures()
+    assert svc.app_speech_models.state.load_errors == {}
+
+
+def test_a_failure_the_log_does_not_explain_keeps_how_it_ended_and_the_log_tail(client, svc, tmp_path, monkeypatch):
+    _gguf(tmp_path, "a.gguf")
+    _exits_writing(svc, monkeypatch, "0.00.01 I srv  llama_server: initializing ...\n")
+    detail = client.post("/load", headers=AUTH, json={"file": "a.gguf"}).json()["detail"]
+    assert detail.startswith("the model server exited with code 1. Log tail: ") and "initializing" in detail
+    assert client.get("/models", headers=AUTH).json()["models"][0]["load_error"]["code"] == "exited"
+
+
+def test_the_reason_is_read_off_a_servers_log(svc):
+    failure = svc.app_logs.failure
+    assert failure(LLAMA_UNKNOWN_ARCH, engine_version="b100")["message"].startswith("llama.cpp b100 does not know")
+    assert failure("E ggml_metal: error: failed to allocate buffer, size = 30000 MiB")["code"] == "out_of_memory"
+    assert failure("0.1 E gguf_init_from_file: invalid magic characters: 'PK\\x03'")["code"] == "bad_file"
+    assert failure("0.1 E llama_model_load: error loading model: missing tensor 'blk.0.attn_q.weight'") == {
+        "code": "load_error", "message": "missing tensor 'blk.0.attn_q.weight'"}
+    worker = "Traceback (most recent call last):\n  File \"w.py\", line 3\nModuleNotFoundError: No module named 'kokoro_onnx'\n"
+    assert failure(worker, engine="kokoro") == {
+        "code": "load_error", "message": "ModuleNotFoundError: No module named 'kokoro_onnx'"}
+    mlx = failure("ERROR:root:Model type qwen9_moe not supported.\nValueError: Model type qwen9_moe not supported.\n",
+                  engine="mlx")
+    assert (mlx["code"], mlx["architecture"], mlx["engine_label"]) == ("unknown_architecture", "qwen9_moe", "mlx-lm")
+    assert failure("0.1 I srv  main: server is listening") is None and failure("") is None
+
+
+def test_logs_gives_the_end_of_the_runtimes_log_and_of_a_models(client, svc, tmp_path, monkeypatch):
+    import logging
+    monkeypatch.delenv("MODELS_LOG_FILE", raising=False)
+    assert client.get("/logs").status_code == 401
+    for i in range(30):
+        logging.getLogger("models_service").warning("line %d", i)
+    body = client.get("/logs?lines=5", headers=AUTH).json()
+    assert body["source"] == "runtime" and body["path"] == str(tmp_path / ".logs" / ".runtime.log")
+    rows = body["text"].splitlines()
+    assert len(rows) == 5 and rows[-1].endswith("WARNING models_service: line 29") and body["truncated"] is True
+    assert body["models"] == []
+
+    _gguf(tmp_path, "a.gguf")
+    _exits_writing(svc, monkeypatch, LLAMA_UNKNOWN_ARCH)
+    client.post("/load", headers=AUTH, json={"file": "a.gguf"})
+    for asked in ("a", "a.gguf"):
+        log = client.get(f"/logs?model={asked}", headers=AUTH).json()
+        assert log["source"] == "a" and "unknown model architecture" in log["text"] and log["truncated"] is False
+    assert [(m["name"], m["loaded"], m["failed"]) for m in log["models"]] == [("a", False, True)]
+    # The runtime's own log says what was tried and how it went.
+    text = client.get("/logs", headers=AUTH).json()["text"]
+    assert "loading a.gguf with llama" in text and "loading a.gguf failed" in text
+    assert client.get("/logs?model=b", headers=AUTH).status_code == 404
+    assert client.get("/logs?model=../x", headers=AUTH).status_code == 400
+    # Deleting the model takes its log and its failure along.
+    client.delete("/models/a.gguf", headers=AUTH)
+    assert client.get("/logs?model=a", headers=AUTH).status_code == 404
+    assert svc.app_speech_models.state.load_errors == {}
+
+
+def test_a_runtime_whose_output_is_kept_serves_that_file_and_writes_no_other(svc, tmp_path, monkeypatch):
+    kept = tmp_path / "home" / "runtime.log"
+    kept.parent.mkdir()
+    kept.write_text("--- starting the model runtime on port 8200 ---\nup\n")
+    monkeypatch.setenv("MODELS_LOG_FILE", str(kept))
+    with TestClient(svc.app) as c:
+        body = c.get("/logs", headers=AUTH).json()
+    assert body["path"] == str(kept) and body["text"].endswith("up")
+    assert not (tmp_path / ".logs" / ".runtime.log").exists()
+
+
 # ── gateway, memory, structure ───────────────────────────────────────────────
 
 def test_gateway_answers_404_for_a_model_that_is_not_loaded(client):
@@ -602,6 +718,151 @@ def test_hf_files_carry_a_fit_per_file_and_split_parts_count_whole(client, svc, 
     assert fits["mmproj-F16.gguf"] is None
     assert body["model"]["params"] == 8e9 and body["model"]["license"] == "mit"
     assert body["hardware"]["name"].startswith("Apple M1 Max")
+
+
+# ── MLX chat models: search, listing, download ───────────────────────────────
+
+MLX_FILES = {"config.json": b'{"architectures": ["Qwen3ForCausalLM"], "model_type": "qwen3", "quantization": {"bits": 4},'
+                            b' "max_position_embeddings": 40960}',
+             "model.safetensors": b"w" * 4000, "model.safetensors.index.json": b"{}",
+             "tokenizer.json": b"t" * 30, "tokenizer_config.json": b"{}", "chat_template.jinja": b"{{x}}",
+             "README.md": b"# card", ".gitattributes": b"lfs", "banner.png": b"png"}
+
+
+def _mlx_hub(svc, monkeypatch, seen=None):
+    """A Hub with one GGUF repo, an MLX chat repo, an MLX speech repo and an
+    MLX-tagged repo that holds no model."""
+    mlx_rows = [
+        {"id": "mlx-community/Qwen3-30B-A3B-4bit", "downloads": 500, "likes": 9, "pipeline_tag": "text-generation",
+         "tags": ["mlx", "safetensors", "text-generation", "license:apache-2.0"]},
+        {"id": "mlx-community/Kokoro-82M-4bit", "downloads": 900, "pipeline_tag": "text-to-speech", "tags": ["mlx"]},
+        {"id": "someone/notes-mlx", "downloads": 700, "pipeline_tag": "text-generation", "tags": ["mlx"]},
+        # Weights laid out for another runtime, and an embedding model: neither is mlx-lm's to chat with.
+        {"id": "someone/Qwen3-packed-layers", "downloads": 800, "pipeline_tag": "text-generation", "tags": ["mlx"]},
+        {"id": "mlx-community/Qwen3-Embedding-0.6B-4bit", "downloads": 850, "pipeline_tag": "text-generation", "tags": ["mlx"]},
+    ]
+    packed = {"config.json": b"{}", "tokenizer.json": b"t", "layer_00_packed.safetensors": b"w" * 99}
+    gguf_row = {"id": "org/Qwen3-4B-GGUF", "downloads": 100, "likes": 1, "pipeline_tag": "text-generation",
+                "tags": ["gguf"], "gguf": {"total": 4e9, "architecture": "qwen3", "context_length": 32768}}
+
+    def handler(request):
+        path = request.url.path
+        if path == "/api/models":
+            filters = request.url.params.get_list("filter")
+            if seen is not None:
+                seen.append(filters)
+            return httpx.Response(200, json=mlx_rows if "mlx" in filters else [gguf_row])
+        if path.endswith("/tree/main"):
+            repo = path.split("/api/models/", 1)[1].rsplit("/tree/", 1)[0]
+            files = (MLX_FILES if repo.startswith("mlx-community/") else packed if "packed" in repo
+                     else {"README.md": b"x", "notes.txt": b"y"})
+            return httpx.Response(200, json=[{"type": "file", "path": p, "size": len(b)} for p, b in files.items()])
+        if "/api/models/" in path:
+            repo = path.split("/api/models/", 1)[1]
+            return httpx.Response(200, json=next(r for r in mlx_rows + [gguf_row] if r["id"] == repo))
+        return httpx.Response(200, content=MLX_FILES[path.split("/resolve/main/", 1)[1]])
+
+    monkeypatch.setattr(svc.app_core, "http_client", _hub(handler))
+
+
+def test_search_finds_mlx_chat_models_on_apple_silicon(client, svc, monkeypatch):
+    seen = []
+    _mlx_hub(svc, monkeypatch, seen)
+    monkeypatch.setattr(svc.app_speech_models, "mlx_platform", lambda: True)
+    body = client.get("/hf/search", headers=AUTH, params={"q": "qwen", "purpose": "chat"}).json()
+    # The MLX chat repo beside the GGUF one, by downloads; the speech repo
+    # and the one without a model stay out.
+    assert [r["repo"] for r in body["results"]] == ["mlx-community/Qwen3-30B-A3B-4bit", "org/Qwen3-4B-GGUF"]
+    assert sorted(seen) == [["gguf", "text-generation"], ["mlx", "text-generation"]]
+    mlx = body["results"][0]
+    assert (mlx["engine"], mlx["kind"], mlx["format"], mlx["quantization"]) == ("mlx", "chat", "mlx", "4bit")
+    size = sum(len(b) for p, b in MLX_FILES.items() if p not in ("README.md", ".gitattributes", "banner.png"))
+    assert mlx["size_max"] == size and mlx["packages"] == 1 and mlx["license"] == "apache-2.0"
+    assert mlx["moe"] is True and mlx["fit"]["verdict"] == "fits" and mlx["fit"]["quant"] == "4bit"
+    assert "estimates" not in mlx and body["results"][1]["estimates"]
+
+    only = lambda fmt: [r["repo"] for r in client.get(  # noqa: E731
+        "/hf/search", headers=AUTH, params={"q": "qwen", "format": fmt}).json()["results"]]
+    assert only("mlx") == ["mlx-community/Qwen3-30B-A3B-4bit"] and only("gguf") == ["org/Qwen3-4B-GGUF"]
+    assert client.get("/hf/search", headers=AUTH, params={"format": "onnx"}).status_code == 400
+    # Embeddings are llama.cpp's here: MLX is not asked.
+    seen.clear()
+    client.get("/hf/search", headers=AUTH, params={"purpose": "embeddings"})
+    assert not any("mlx" in fs for fs in seen)
+
+
+def test_each_format_keeps_half_the_page_when_both_are_searched(client, svc, monkeypatch):
+    """GGUF repos are downloaded far more than MLX ones: by downloads alone
+    they would fill the page."""
+    def handler(request):
+        path = request.url.path
+        if path == "/api/models":
+            mlx = "mlx" in request.url.params.get_list("filter")
+            return httpx.Response(200, json=[
+                {"id": f"mlx-community/M{i}-4bit" if mlx else f"org/G{i}-GGUF", "downloads": (10 if mlx else 1000) - i,
+                 "pipeline_tag": "text-generation", "tags": ["mlx"] if mlx else ["gguf"],
+                 **({} if mlx else {"gguf": {"total": 4e9}})} for i in range(8)])
+        return httpx.Response(200, json=[{"type": "file", "path": p, "size": len(b)} for p, b in MLX_FILES.items()])
+
+    monkeypatch.setattr(svc.app_core, "http_client", _hub(handler))
+    monkeypatch.setattr(svc.app_speech_models, "mlx_platform", lambda: True)
+    repos = [r["repo"] for r in client.get("/hf/search", headers=AUTH, params={"limit": 6}).json()["results"]]
+    assert repos == ["org/G0-GGUF", "org/G1-GGUF", "org/G2-GGUF",
+                     "mlx-community/M0-4bit", "mlx-community/M1-4bit", "mlx-community/M2-4bit"]
+
+
+def test_mlx_is_not_searched_off_apple_silicon(client, svc, monkeypatch):
+    seen = []
+    _mlx_hub(svc, monkeypatch, seen)
+    body = client.get("/hf/search", headers=AUTH, params={"q": "qwen"}).json()
+    assert [r["repo"] for r in body["results"]] == ["org/Qwen3-4B-GGUF"] and seen == [["gguf", "text-generation"]]
+    assert client.get("/hf/search", headers=AUTH, params={"q": "qwen", "format": "mlx"}).json()["results"] == []
+    listing = client.get("/hf/files", headers=AUTH, params={"repo": "mlx-community/Qwen3-30B-A3B-4bit"}).json()
+    assert listing["packages"] == []
+
+
+def test_an_mlx_chat_model_lists_as_one_package_and_downloads_as_a_folder(client, svc, tmp_path, monkeypatch):
+    _mlx_hub(svc, monkeypatch)
+    monkeypatch.setattr(svc.app_speech_models, "mlx_platform", lambda: True)
+    monkeypatch.setattr(svc.app_speech_models, "speech_engines", lambda: {"mlx": True})
+    repo = "mlx-community/Qwen3-30B-A3B-4bit"
+    listing = client.get("/hf/files", headers=AUTH, params={"repo": repo}).json()
+    assert listing["files"] == [] and listing["model"]["mlx_chat"] is True
+    (pkg,) = listing["packages"]
+    assert (pkg["name"], pkg["engine"], pkg["kind"], pkg["quantization"]) == ("Qwen3-30B-A3B-4bit", "mlx", "chat", "4bit")
+    assert pkg["files"] == ["chat_template.jinja", "config.json", "model.safetensors", "model.safetensors.index.json",
+                            "tokenizer.json", "tokenizer_config.json"]
+    assert pkg["fit"]["verdict"] == "fits" and pkg["downloaded"] is False
+    # Without an mlx-lm to ask, nothing is claimed about the model's type.
+    assert (pkg["model_type"], pkg["supported"], pkg["engine_version"]) == ("qwen3", None, None)
+    # An mlx-lm that has code for the type, one that knows it under another name, one that has none.
+    types = {"version": "0.32.2", "types": ["llama", "qwen3"], "remap": {}}
+    monkeypatch.setattr(svc.app_engines, "mlx_model_types", lambda: types)
+    files = lambda: client.get("/hf/files", headers=AUTH, params={"repo": repo}).json()["packages"][0]  # noqa: E731
+    assert (files()["supported"], files()["engine_version"]) == (True, "0.32.2")
+    types.update(types=["llama"], remap={"qwen3": "llama"})
+    assert files()["supported"] is True
+    types.update(remap={})
+    assert files()["supported"] is False and files()["model_type"] == "qwen3"
+    monkeypatch.setattr(svc.app_engines, "mlx_model_types", lambda: None)
+    # A repo the Hub does not call an MLX chat model offers nothing to fetch as a folder.
+    assert client.get("/hf/files", headers=AUTH, params={"repo": "someone/notes-mlx"}).json()["packages"] == []
+    assert client.post("/download", headers=AUTH, json={"repo": "org/Qwen3-4B-GGUF", "package": "x"}).status_code == 404
+
+    r = client.post("/download", headers=AUTH, json={"repo": repo, "package": pkg["name"]})
+    assert r.status_code == 200, r.text
+    job = _drive(client, r.json()["job_id"])
+    assert job["status"] == "done" and job["kind"] == "hf_package", job
+    folder = tmp_path / "Qwen3-30B-A3B-4bit"
+    assert sorted(p.name for p in folder.iterdir()) == [".hub-model.json", *pkg["files"]]
+    (model,) = client.get("/models", headers=AUTH).json()["models"]
+    assert (model["name"], model["engine"], model["format"], model["kind"]) == ("Qwen3-30B-A3B-4bit", "mlx", "mlx", "chat")
+    assert model["loadable"] is True and model["source"] == repo
+    assert client.get("/hf/files", headers=AUTH, params={"repo": repo}).json()["packages"][0]["downloaded"] is True
+    # It loads with mlx-lm's server, like an MLX folder brought in from LM Studio.
+    loaded = client.post("/load", headers=AUTH, json={"file": "Qwen3-30B-A3B-4bit"}).json()
+    assert loaded["engine"] == "mlx" and loaded["context_length"] == 40960
+    assert FakeProc.started[-1].cmd[1:5] == ["-m", "mlx_lm.server", "--model", str(folder)]
 
 
 # ── prompt cache ─────────────────────────────────────────────────────────────

@@ -58,6 +58,7 @@ Endpoints
     POST   /load            {file, context_length, gpu_layers, threads}
     POST   /unload          {file}
     GET    /memory
+    GET    /logs?model=&lines=                         (the end of the runtime's log, or of a model server's)
     GET    /usage, DELETE /usage                       (calls through the gateway, per model and caller)
     GET    /cache, PUT /cache/settings, POST /cache/apply, /cache/save, /cache/warmup {model},
     DELETE /cache?model=                              (the prompt cache, see "Prompt cache" below)
@@ -85,6 +86,7 @@ import app_core
 import app_engines
 import app_gateway
 import app_hardware_search
+import app_logs
 import app_routes_engines
 import app_routes_models
 import app_serving
@@ -92,7 +94,7 @@ import app_settings
 import app_speech_models
 import app_voices
 
-logging.basicConfig(level=os.environ.get("MODELS_LOG_LEVEL", "INFO"))
+app_logs.setup()
 log = logging.getLogger("models_service")
 
 
@@ -103,6 +105,9 @@ async def lifespan(_app: FastAPI):
     if not app_settings.TOKEN:
         raise RuntimeError("MODELS_TOKEN is not set; the model runtime refuses to run without one")
     app_settings.MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    app_logs.install()
+    app_logs.load_failures()
+    log.info("the model runtime is up: models in %s, llama-server %s", app_settings.MODELS_DIR, app_engines.llama_bin())
     interrupted = app_core.jobs.load()
     if interrupted:
         log.info("%d job(s) were interrupted by the last restart", interrupted)
@@ -122,6 +127,8 @@ async def lifespan(_app: FastAPI):
                 log.warning("saving the slots of %s at shutdown failed", m.name, exc_info=True)
             app_serving._stop(m)
         app_speech_models.state.loaded.clear()
+        log.info("the model runtime is stopping")
+        app_logs.uninstall()
 
 
 #: Every module of the service, so a caller holding ``app`` reaches the one that owns a name.
@@ -132,6 +139,7 @@ MODULES = (
     app_engines,
     app_gateway,
     app_hardware_search,
+    app_logs,
     app_routes_engines,
     app_routes_models,
     app_serving,
@@ -142,7 +150,7 @@ MODULES = (
 
 
 app = FastAPI(title="Agents Hub model runtime", lifespan=lifespan)
-for _module in (app_routes_models, app_hardware_search, app_routes_engines, app_voices, app_gateway):
+for _module in (app_routes_models, app_hardware_search, app_routes_engines, app_logs, app_voices, app_gateway):
     app.include_router(_module.router)
 
 
@@ -150,4 +158,6 @@ if __name__ == "__main__":
     import uvicorn
     # No line per request: the hub checks /healthz every half minute.
     uvicorn.run(app, host=os.environ.get("MODELS_HOST") or ("0.0.0.0" if app_settings.in_docker() else "127.0.0.1"),
-                port=app_settings.PORT, access_log=False)
+                port=app_settings.PORT, access_log=False,
+                # uvicorn's lines go through this service's logging, with the time (app_logs.setup).
+                log_config=None)

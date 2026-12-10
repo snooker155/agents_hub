@@ -10,6 +10,9 @@ import { humanBytes } from './jobs';
 const PURPOSES = ['chat', 'code', 'embeddings', 'speech', 'transcription', 'image', 'any'];
 const LICENSES = ['any', 'permissive', 'apache-2.0', 'mit', 'llama', 'gemma'];
 const SORTS = ['downloads', 'likes', 'trending', 'updated'];
+const FORMATS = ['any', 'gguf', 'mlx'];
+// The purposes an MLX model serves here (mlx-lm writes text): the format filter shows for these.
+const MLX_PURPOSES = ['chat', 'code', 'any'];
 
 const inputCls = 'border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none';
 // The filters show no focus ring: Chrome counts a click on a <select> as
@@ -31,14 +34,21 @@ function fmtCount(n) {
  * quantization. `onPick(repo)` hands a repo to the download form, which
  * lists its real files with their own estimates. `onShown(bool)` tells it
  * whether the hardware line is on screen here, so it is not shown twice.
+ *
+ * With `mlx` (the runtime runs MLX: Apple silicon) chat models in MLX format
+ * are searched too, and a Format filter narrows the results to one of the
+ * two. An MLX repo is one folder of one quantization: its row shows that
+ * quantization, its size and one estimate.
  */
-export default function ModelSearch({ onPick, onShown, disabled }) {
+export default function ModelSearch({ onPick, onShown, disabled, mlx = false }) {
   const { t } = useI18n();
   const toast = useToast();
   const [q, setQ] = useState('');
   const [purpose, setPurpose] = useState('chat');
   const [license, setLicense] = useState('any');
   const [sort, setSort] = useState('downloads');
+  const [format, setFormat] = useState('any');
+  const formatShown = mlx && MLX_PURPOSES.includes(purpose);
   const [results, setResults] = useState(null);
   const [hardware, setHardware] = useState(null);
   const [searching, setSearching] = useState(false);
@@ -47,10 +57,12 @@ export default function ModelSearch({ onPick, onShown, disabled }) {
     e?.preventDefault();
     setSearching(true);
     try {
-      const { data } = await searchRuntimeHf({ q: q.trim(), purpose, license, sort });
+      const { data } = await searchRuntimeHf({
+        q: q.trim(), purpose, license, sort, format: formatShown && format !== 'any' ? format : undefined,
+      });
       const found = data?.results || [];
       // Speech results carry no estimates: nothing for the hardware line to explain.
-      const estimated = found.some((r) => r.estimates);
+      const estimated = found.some((r) => r.estimates || r.fit);
       setResults(found);
       setHardware(estimated ? data?.hardware || null : null);
       onShown?.(Boolean(estimated && data?.hardware));
@@ -115,6 +127,7 @@ export default function ModelSearch({ onPick, onShown, disabled }) {
         {select(purpose, setPurpose, PURPOSES, 'purpose')}
         {select(license, setLicense, LICENSES, 'license')}
         {select(sort, setSort, SORTS, 'sort')}
+        {formatShown && select(format, setFormat, FORMATS, 'format')}
       </div>
 
       {results && (
@@ -141,7 +154,14 @@ export default function ModelSearch({ onPick, onShown, disabled }) {
                       </a>
                     </div>
                     <div className="flex items-center gap-x-2.5 gap-y-0.5 flex-wrap text-xs text-gray-500">
-                      {r.engine ? (
+                      {r.format === 'mlx' ? (
+                        // A chat model in MLX format: one folder of one quantization.
+                        <>
+                          <span className="px-1.5 py-0.5 rounded border text-[10px] font-medium text-indigo-700 bg-indigo-50 border-indigo-200">MLX</span>
+                          {r.quantization && <span className="font-mono text-gray-700">{r.quantization}</span>}
+                          <span className="font-medium text-gray-700">{r.size_max ? humanBytes(r.size_max) : t('localModels.modelSearch.noParams')}</span>
+                        </>
+                      ) : r.engine ? (
                         // A speech model: its engine and packages, sized; no quantizations.
                         <>
                           <span className="px-1.5 py-0.5 rounded border text-[10px] font-medium text-indigo-700 bg-indigo-50 border-indigo-200">
@@ -177,6 +197,7 @@ export default function ModelSearch({ onPick, onShown, disabled }) {
                         <FitBadge fit={r.best} label={r.best.quant} testId={`model-best-${r.repo}`} />
                       </span>
                     )}
+                    {!r.best && r.fit && <FitBadge fit={r.fit} label={r.fit.quant} testId={`model-fit-${r.repo}`} />}
                     <button
                       type="button"
                       onClick={() => onPick(r.repo)}

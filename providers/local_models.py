@@ -606,6 +606,15 @@ class RuntimeClient:
                              json={"file": file, "context_length": context_length,
                                    "gpu_layers": gpu_layers, "threads": threads})
 
+    def logs(self, model: Optional[str] = None, lines: int = 500) -> Dict[str, Any]:
+        """The end of the runtime's own log, or of ``model``'s server
+        (what it wrote the last time it was loaded, or tried): ``source``,
+        ``text``, ``path``, ``truncated``, and ``models`` that have a log."""
+        params: Dict[str, Any] = {"lines": lines}
+        if model:
+            params["model"] = model
+        return self._request("GET", "/logs", params=params) or {}
+
     def unload(self, file: str) -> Dict[str, Any]:
         # An unload first saves the model's prompt cache slots to disk.
         return self._request("POST", "/unload", timeout=max(self.timeout, self.LOAD_TIMEOUT),
@@ -637,12 +646,13 @@ class RuntimeClient:
         return self._request("GET", "/hf/files", params={"repo": repo, "revision": revision})
 
     def hf_search(self, q: str = "", purpose: str = "chat", license: str = "any",
-                  sort: str = "downloads", limit: int = 20) -> Dict[str, Any]:
-        """GGUF models on the Hub with what each needs here: ``results`` and
-        the ``hardware`` the estimates assume."""
+                  sort: str = "downloads", limit: int = 20, format: str = "any") -> Dict[str, Any]:
+        """Models on the Hub with what each needs here: ``results`` and the
+        ``hardware`` the estimates assume. ``format`` is ``gguf``, ``mlx``
+        (chat models for mlx-lm, Apple silicon) or ``any``."""
         return self._request("GET", "/hf/search", timeout=max(self.timeout, 60.0),
                              params={"q": q, "purpose": purpose, "license": license,
-                                     "sort": sort, "limit": limit})
+                                     "sort": sort, "limit": limit, "format": format})
 
     def hardware(self) -> Dict[str, Any]:
         return self._request("GET", "/hardware")

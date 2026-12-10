@@ -12,7 +12,9 @@ from typing import Any, Dict, List, Optional
 
 import app_bodies
 import app_core
+import app_engines
 import app_hardware_search
+import app_logs
 import app_serving
 import app_settings
 import app_speech_models
@@ -61,7 +63,9 @@ async def get_models() -> Dict[str, Any]:
     app_serving._drop_dead()
     models, found = await asyncio.to_thread(lambda: (app_speech_models.list_models(), app_speech_models.engines()))
     return {"models_dir": str(app_settings.MODELS_DIR), "max_loaded": app_settings.MAX_LOADED,
-            "max_speech_loaded": app_settings.MAX_SPEECH_LOADED, "models": models, "engines": found}
+            "max_speech_loaded": app_settings.MAX_SPEECH_LOADED, "models": models, "engines": found,
+            # The llama.cpp build installed here and whether the page may update it.
+            "llama": app_engines.llama_info()}
 
 
 @router.delete("/models/{file}", dependencies=app_core.auth)
@@ -77,6 +81,10 @@ async def delete_model(file: str) -> Dict[str, Any]:
         for part in app_speech_models.split_parts(path):
             part.unlink()
             deleted.append(part.name)
+    name = app_speech_models.model_name(path.name)
+    app_logs.forget_failure(name)
+    app_speech_models._log_path(name).unlink(missing_ok=True)
+    log.info("deleted %s", path.name)
     return {"ok": True, "deleted": path.name, "files": deleted}
 
 
@@ -166,10 +174,12 @@ async def _download_package(repo: str, revision: str, name: str) -> Dict[str, An
     files fetched are the ones the listing showed and nothing a caller
     picked by hand."""
     app_speech_models._safe_file(name)
-    packages = app_speech_models.speech_packages(repo, await _hf_tree_or_error(repo, revision))
+    tree = await _hf_tree_or_error(repo, revision)
+    info = await asyncio.to_thread(app_hardware_search.hf_model_info, repo)
+    packages = app_speech_models.speech_packages(repo, tree, mlx_chat=bool(info.get("mlx_chat")))
     package = next((p for p in packages if p["name"] == name), None)
     if package is None:
-        raise HTTPException(status_code=404, detail=f"no speech model {name!r} in {repo} at {revision}")
+        raise HTTPException(status_code=404, detail=f"no model {name!r} to fetch as a folder in {repo} at {revision}")
     running = app_core.jobs.running_for(name)
     if running is not None:
         raise HTTPException(status_code=409, detail=f"{name} is already downloading (job {running['id']})")
@@ -251,12 +261,18 @@ async def hf_files(repo: str, revision: str = "main") -> Dict[str, Any]:
         size = (item.get("lfs") or {}).get("size") or item.get("size") or 0
         files.append({"file": p, "size_bytes": int(size), "quantization": quantization_of(p)})
     files.sort(key=lambda f: f["file"])
-    packages = [{k: v for k, v in p.items() if k not in ("sizes", "save_as")}
-                for p in app_speech_models.speech_packages(repo, items)]
-    for p in packages:
-        p["downloaded"] = (app_settings.MODELS_DIR / p["name"]).exists()
     info = await asyncio.to_thread(app_hardware_search.hf_model_info, repo)
     hw = await asyncio.to_thread(app_hardware_search.hardware)
+    packages = [{k: v for k, v in p.items() if k not in ("sizes", "save_as")}
+                for p in app_speech_models.speech_packages(repo, items, mlx_chat=bool(info.get("mlx_chat")))]
+    for p in packages:
+        p["downloaded"] = (app_settings.MODELS_DIR / p["name"]).exists()
+        if p["engine"] == "mlx" and p["size_bytes"]:
+            p["fit"] = app_hardware_search.estimate_fit(p["size_bytes"], hw, active_share=info.get("active_share")
+                                                        or app_hardware_search.active_share_of(repo, None))
+        if p["engine"] == "mlx":
+            # Whether the mlx-lm installed here has code for this model, before tens of gigabytes are fetched.
+            p.update(await asyncio.to_thread(app_engines.mlx_support, repo, revision))
     split_total: Dict[str, int] = {}
     for f in files:
         m = app_speech_models._SPLIT_RE.match(f["file"].rsplit("/", 1)[-1])

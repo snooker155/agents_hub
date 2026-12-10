@@ -66,6 +66,17 @@ def llama_asset_suffix() -> Optional[str]:
     return _LLAMA_ASSETS.get((platform.system(), platform.machine()))
 
 
+def llama_info() -> Dict[str, Any]:
+    """What the Models page shows beside llama.cpp: the build installed here
+    (None for a llama-server that came another way) and whether an install
+    would change what runs: not with ``LLAMA_SERVER_BIN`` pinned (the docker
+    image carries its own build), not on a platform llama.cpp has no build for."""
+    record = _llama_record()
+    ours = bool(record.get("bin")) and llama_bin() == str(record.get("bin"))
+    return {"version": record.get("tag") if ours else None,
+            "updatable": not app_settings._LLAMA_BIN_PINNED and llama_asset_suffix() is not None}
+
+
 def find_llama_release(client: httpx.Client) -> Tuple[str, str, int]:
     """The newest llama.cpp build with an archive for this platform: its tag,
     the archive's URL and size."""
@@ -86,14 +97,23 @@ def find_llama_release(client: httpx.Client) -> Tuple[str, str, int]:
 
 
 def run_llama_install(job_id: str) -> None:
-    """Download llama.cpp's release archive for this platform, unpack it
-    under ``MODELS_DIR/.engines/llama.cpp/<tag>`` and record its
-    llama-server, which every later load uses."""
+    """Download llama.cpp's newest release archive for this platform, unpack
+    it under ``MODELS_DIR/.engines/llama.cpp/<tag>`` and record its
+    llama-server, which every later load uses. The same job is the update:
+    with the newest build already here it ends at once and says so, and its
+    ``meta`` carries ``tag``, ``previous`` and ``updated`` either way. Models
+    that are loaded keep the build they were started with."""
     import tarfile
     app_core.jobs.update(job_id, status="running", message="looking for the latest llama.cpp build")
+    previous = llama_info()["version"]
     try:
         with app_core.http_client(timeout=httpx.Timeout(30.0, read=300.0)) as client:
             tag, url, size = find_llama_release(client)
+            if tag == previous:
+                app_core.jobs.update(job_id, status="done", percent=100.0, finished_at=app_core._now(),
+                                     message=f"llama.cpp {tag} is already the newest build",
+                                     meta={"engine": "llama", "tag": tag, "previous": previous, "updated": False})
+                return
             target = _engines_dir() / "llama.cpp" / tag
             archive = _engines_dir() / f"llama-{tag}.tar.gz"
             archive.parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +153,9 @@ def run_llama_install(job_id: str) -> None:
     except Exception as exc:  # noqa: BLE001 - the job records why
         app_core.jobs.update(job_id, status="error", error=f"{type(exc).__name__}: {exc}"[:500], finished_at=app_core._now())
         return
-    app_core.jobs.update(job_id, status="done", percent=100.0, message=f"llama.cpp {tag} installed", finished_at=app_core._now())
+    app_core.jobs.update(job_id, status="done", percent=100.0, finished_at=app_core._now(),
+                         message=f"llama.cpp {tag} installed" + (f" (was {previous})" if previous else ""),
+                         meta={"engine": "llama", "tag": tag, "previous": previous, "updated": True})
 
 
 # ── Import from Ollama ───────────────────────────────────────────────────────
@@ -427,6 +449,64 @@ def mlx_config(path: Path) -> Optional[Dict[str, Any]]:
     if not isinstance(archs, list) or not any(str(a).endswith(_CHAT_ARCH_SUFFIXES) for a in archs):
         return None
     return config
+
+
+#: What the installed mlx-lm said of itself, and when it was asked.
+_mlx_types: Dict[str, Any] = {}
+_MLX_TYPES_TTL = 300.0
+_MLX_TYPES_CODE = (
+    "import json, pathlib, mlx_lm\n"
+    "from mlx_lm import utils\n"
+    "d = pathlib.Path(mlx_lm.__file__).parent / 'models'\n"
+    "print(json.dumps({'version': mlx_lm.__version__,"
+    " 'types': sorted(p.stem for p in d.glob('*.py') if not p.stem.startswith('_')),"
+    " 'remap': dict(getattr(utils, 'MODEL_REMAPPING', {}))}))\n")
+
+
+def mlx_model_types() -> Optional[Dict[str, Any]]:
+    """The installed mlx-lm's ``version`` and the model ``types`` it has
+    code for (a module per type, with its own ``remap`` of names); None when
+    mlx-lm is not installed or does not say. Asked of the Python the MLX
+    server runs under, and kept for a few minutes."""
+    now = time.monotonic()
+    if _mlx_types and now - _mlx_types["at"] < _MLX_TYPES_TTL and _mlx_types["python"] == app_settings.SPEECH_PYTHON:
+        return _mlx_types["value"]
+    value: Optional[Dict[str, Any]] = None
+    try:
+        out = subprocess.run([app_settings.SPEECH_PYTHON, "-c", _MLX_TYPES_CODE], capture_output=True, text=True,
+                             timeout=90, stdin=subprocess.DEVNULL)
+        data = json.loads(out.stdout.strip().splitlines()[-1]) if out.returncode == 0 and out.stdout.strip() else None
+        if isinstance(data, dict) and isinstance(data.get("types"), list):
+            value = data
+    except (OSError, ValueError, subprocess.SubprocessError):
+        value = None
+    _mlx_types.update({"at": now, "python": app_settings.SPEECH_PYTHON, "value": value})
+    return value
+
+
+def mlx_support(repo: str, revision: str) -> Dict[str, Any]:
+    """Whether the installed mlx-lm can run the MLX chat model in ``repo``,
+    asked before anything is fetched: its ``model_type`` (the repo's
+    ``config.json``) against the types mlx-lm has code for. ``supported`` is
+    None when either is not known (no mlx-lm here, a config that cannot be
+    read): the load then says."""
+    out: Dict[str, Any] = {"model_type": None, "supported": None, "engine_version": None}
+    try:
+        with app_core.http_client(timeout=15.0) as client:
+            resp = client.get(f"{app_settings.HF_BASE}/{repo}/resolve/{revision}/config.json",
+                              headers=app_core._hf_headers())
+        config = resp.json() if resp.status_code < 400 else None
+    except (httpx.HTTPError, ValueError):
+        config = None
+    if isinstance(config, dict) and config.get("model_type"):
+        out["model_type"] = str(config["model_type"])
+    known = mlx_model_types()
+    if known is not None:
+        out["engine_version"] = known.get("version")
+        if out["model_type"]:
+            remap = known.get("remap") if isinstance(known.get("remap"), dict) else {}
+            out["supported"] = remap.get(out["model_type"], out["model_type"]) in known["types"]
+    return out
 
 
 def mlx_context(config: Dict[str, Any]) -> int:

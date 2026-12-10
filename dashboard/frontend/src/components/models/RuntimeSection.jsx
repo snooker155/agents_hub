@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw, Loader, Trash2, AlertCircle, Download, Search, Power, PowerOff, X } from 'lucide-react';
+import { RefreshCw, Loader, Trash2, AlertCircle, Download, Search, Power, PowerOff, ScrollText, X } from 'lucide-react';
 import {
   getRuntimeStatus, getRuntimeHfFiles, downloadRuntimeModel, downloadRuntimeSpeechModel,
   loadRuntimeModel, unloadRuntimeModel, deleteRuntimeModel,
@@ -13,6 +13,8 @@ import { FitBadge, HardwareLine } from './FitBadge';
 import { useFitText, fmtParams, fmtContext } from './fit';
 import { MODEL_PRESETS, PRESET_KINDS, isSpecialKind } from './speechPresets';
 import { RuntimeButtons, RuntimeState } from './RuntimeControl';
+import RuntimeLogModal from './RuntimeLogModal';
+import { useAuth, canAdminister } from '../auth';
 import { useI18n } from '../../i18n';
 import { useToast, errorDetail } from '../toast';
 
@@ -78,6 +80,10 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
   }), []);
   const [loadForm, setLoadForm] = useState({}); // file -> { context_length, gpu_layers }
   const [openLoadFor, setOpenLoadFor] = useState('');
+  // The log window: null when closed, '' for the runtime's own log, a
+  // model's name for its server's. An administrator's (the route says so too).
+  const [logFor, setLogFor] = useState(null);
+  const canReadLogs = canAdminister(useAuth());
 
   const [repo, setRepo] = useState('');
   const [revision, setRevision] = useState('');
@@ -247,10 +253,20 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
       load(true);
     } catch (e) {
       toast.error(t('localModels.runtime.loadFailed'), errorDetail(e));
+      // The row keeps why (load_error) after the toast is gone.
+      load(true);
     } finally {
       markBusy(file, false);
     }
   };
+
+  // Why a model did not load, in the page's language for the reasons the
+  // runtime names by code, else in the runtime's own words.
+  const loadErrorText = (err) => t(`localModels.runtime.loadErrors.${err.code}`, {
+    architecture: err.architecture || '',
+    engine: err.engine_label || (err.engine_version ? `llama.cpp ${err.engine_version}` : 'llama.cpp'),
+    defaultValue: err.message || '',
+  });
 
   const handleUnload = async (file) => {
     markBusy(file, true);
@@ -299,6 +315,17 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
         {configured && (
           <div className="flex items-center gap-1.5 shrink-0">
           {managedState === 'running' && <RuntimeButtons managed={managed} onChanged={() => load(true)} />}
+          {canReadLogs && (
+            <button
+              type="button"
+              onClick={() => setLogFor('')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 text-xs font-medium transition-colors shrink-0"
+              data-testid="runtime-log-open"
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              {t('localModels.logs.button')}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => load(false)}
@@ -334,7 +361,7 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
                 <span>{t('localModels.runtime.stale')}</span>
               </div>
             )}
-            <SpeechEngines engines={state?.engines} jobs={jobs} onJobStarted={onJobStarted} />
+            <SpeechEngines engines={state?.engines} llama={state?.llama} jobs={jobs} onJobStarted={onJobStarted} />
 
             {(memory.ram_total_bytes || memory.gpu) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 pb-3 border-b border-gray-50">
@@ -386,6 +413,22 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
                               )}
                             </div>
                             {m.note && <p className="text-[11px] text-amber-700 mt-0.5 max-w-md">{m.note}</p>}
+                            {m.load_error && (
+                              <p className="flex items-start gap-1 text-[11px] text-red-700 mt-0.5 max-w-md" data-testid={`runtime-load-error-${m.file}`}>
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" />
+                                <span>
+                                  <span className="font-medium">{t('localModels.runtime.lastLoadFailed')}.</span> {loadErrorText(m.load_error)}
+                                  {canReadLogs && m.has_log && (
+                                    <>
+                                      {' '}
+                                      <button type="button" onClick={() => setLogFor(m.name || m.file)} className="underline hover:text-red-900">
+                                        {t('localModels.logs.button')}
+                                      </button>
+                                    </>
+                                  )}
+                                </span>
+                              </p>
+                            )}
                           </td>
                           <td className="px-2 py-1.5 text-gray-500">
                             {m.format || <span className="text-gray-300">{t('common.none')}</span>}
@@ -411,6 +454,17 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
                                   >
                                     {t('localModels.structureShort')}
                                   </Link>
+                                )}
+                                {canReadLogs && m.has_log && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLogFor(m.name || m.file)}
+                                    title={t('localModels.logs.modelLog')}
+                                    data-testid={`runtime-log-${m.file}`}
+                                    className="text-gray-400 hover:text-indigo-600"
+                                  >
+                                    <ScrollText className="w-4 h-4" />
+                                  </button>
                                 )}
                                 {m.loaded ? (
                                   <button
@@ -483,7 +537,7 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
 
             <div className="border-t border-gray-100 pt-3">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{t('localModels.runtime.downloadTitle')}</p>
-              <ModelSearch onPick={handlePick} onShown={setSearchShowsHardware} disabled={listing} />
+              <ModelSearch onPick={handlePick} onShown={setSearchShowsHardware} disabled={listing} mlx={'mlx' in (state?.engines || {})} />
               <div className="space-y-1.5 mb-2 text-xs" data-testid="speech-presets">
                 {PRESET_KINDS.map((kind) => (
                   <div key={kind} className="flex items-center gap-1.5 flex-wrap">
@@ -586,10 +640,14 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
                   downloading={downloading}
                 />
               )}
+              {hfPackages.some((p) => p.engine === 'mlx') && state?.engines && state.engines.mlx === false && (
+                <p className="mt-1.5 text-xs text-amber-700" data-testid="mlx-engine-missing">{t('localModels.speech.mlxEngineMissing')}</p>
+              )}
             </div>
           </>
         )}
       </div>
+      {logFor !== null && <RuntimeLogModal initialModel={logFor} onClose={() => setLogFor(null)} />}
     </div>
   );
 }

@@ -51,8 +51,10 @@ export const getRuntimeJobs = () => api.get('/models/local/runtime/jobs');
 
 // GGUF models on Hugging Face by text, purpose, license and order, each with
 // whether it fits this machine and how fast it would write.
-export const searchRuntimeHf = ({ q, purpose, license, sort }) =>
-  api.get('/models/local/runtime/hf/search', { params: { q, purpose, license, sort } });
+// `format` narrows chat models to 'gguf' (llama.cpp) or 'mlx' (mlx-lm, Apple
+// silicon); without it both are searched where both run.
+export const searchRuntimeHf = ({ q, purpose, license, sort, format }) =>
+  api.get('/models/local/runtime/hf/search', { params: { q, purpose, license, sort, ...(format ? { format } : {}) } });
 export const getRuntimeHardware = () => api.get('/models/local/runtime/hardware');
 
 // The ready local set (engine, a chat model sized to this machine, Whisper,
@@ -70,6 +72,13 @@ export const getRuntimeJob = (id) => api.get(`/models/local/runtime/jobs/${encod
 
 export const loadRuntimeModel = (file, contextLength, gpuLayers) =>
   api.post('/models/local/runtime/load', { file, context_length: contextLength, gpu_layers: gpuLayers });
+
+// The end of the runtime's own log, or with `model` of that model's server
+// (what it wrote the last time it was loaded, or tried): { source, text, path,
+// size_bytes, modified_at, truncated, offline, models: [{ name, loaded,
+// failed }] }. An administrator's.
+export const getRuntimeLogs = (model, lines) =>
+  api.get('/models/local/runtime/logs', { params: { ...(model ? { model } : {}), ...(lines ? { lines } : {}) } });
 
 export const unloadRuntimeModel = (file) => api.post('/models/local/runtime/unload', { file });
 

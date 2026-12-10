@@ -75,6 +75,7 @@ class Jobs:
                     break
                 self._jobs.pop(victim)
             self._write(force=True)
+        log.info("job %s started: %s %s", job["id"], kind, name)
         return dict(job)
 
     def update(self, job_id: str, **fields: Any) -> None:
@@ -85,6 +86,12 @@ class Jobs:
             status_changed = "status" in fields and fields["status"] != job.get("status")
             job.update(fields)
             self._write(force=status_changed or job.get("status") in ("done", "error"))
+            ended = status_changed and job.get("status") in ("done", "error")
+            line = (job["id"], job["kind"], job["name"], job.get("error") or job.get("message") or "")
+        if ended and job.get("status") == "error":
+            log.warning("job %s failed: %s %s: %s", *line)
+        elif ended:
+            log.info("job %s done: %s %s: %s", *line)
 
     def get(self, job_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
