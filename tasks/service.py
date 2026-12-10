@@ -37,6 +37,7 @@ from tasks.storage import (
     get_activity_log as _get_activity_log,
     append_activity_log as _append_activity_log,
     delete_activity_log as _delete_activity_log,
+    delete_activity_entry as _delete_activity_entry,
     get_task_results as _get_task_results,
     get_task_result as _get_task_result,
     get_task_result_files as _get_task_result_files,
@@ -1576,6 +1577,53 @@ def delete_task_activity_log(task_id: UUID) -> None:
     _delete_activity_log(_tasks_path(), str(task_id))
 
 
+# -------------------- Comments --------------------
+#
+# What a person writes on a task: a change to make, a thing to keep in mind.
+# A comment is an entry of the task's activity log (type ``comment``), so the
+# task page shows it in the same history as the results and the status
+# changes, and the next run reads it (tasks.context.comments_section).
+
+COMMENT_TYPE = "comment"
+#: The longest comment kept, in characters.
+MAX_COMMENT_CHARS = 20_000
+
+
+def add_task_comment(task_id: UUID, text: str, *, author: str = "", author_id: str = "") -> dict:
+    """Add a person's comment to a task and return its entry.
+
+    Raises ``ValueError`` for an empty text. Not callable from a remote agent
+    process: a comment is a person's word, written through the API.
+    """
+    body = str(text or "").strip()
+    if not body:
+        raise ValueError("A comment needs some text")
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "type": COMMENT_TYPE,
+        "id": uuid4().hex,
+        "message": body[:MAX_COMMENT_CHARS],
+        "author": str(author or ""),
+        "author_id": str(author_id or ""),
+    }
+    _append_activity_log(_tasks_path(), str(task_id), entry)
+    notify_change("tasks", task_id=str(task_id))
+    return entry
+
+
+def delete_task_comment(task_id: UUID, comment_id: str) -> bool:
+    """Delete one comment of a task. True when there was one."""
+    removed = _delete_activity_entry(_tasks_path(), str(task_id), str(comment_id), COMMENT_TYPE)
+    if removed:
+        notify_change("tasks", task_id=str(task_id))
+    return removed
+
+
+def get_task_comments(task_id: UUID) -> list:
+    """A task's comments, oldest first."""
+    return [e for e in get_task_activity_log(task_id) if e.get("type") == COMMENT_TYPE]
+
+
 # -------------------- Routing log --------------------
 
 @remote_state.hub_call("workspace")
@@ -1842,6 +1890,9 @@ __all__ = [
     "get_task_activity_log",
     "append_task_activity_log",
     "delete_task_activity_log",
+    "add_task_comment",
+    "delete_task_comment",
+    "get_task_comments",
     "get_routing_log",
     "append_routing_log_entry",
     "get_task_runs",

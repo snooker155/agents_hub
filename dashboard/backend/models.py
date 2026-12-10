@@ -315,6 +315,15 @@ class AgentAssign(BaseModel):
     params: Optional[Dict[str, Any]] = None
     require_approval: bool = False
     executor: Optional[ExecutorSpec] = None
+    # What the person assigning wants done or changed: saved as a comment on
+    # the task before the run starts, so the run reads it and the task's
+    # history keeps it (tasks.service.add_task_comment).
+    comment: Optional[str] = None
+
+
+class TaskComment(BaseModel):
+    # A person's comment on a task.
+    text: str
 
 
 class TaskAnswer(BaseModel):

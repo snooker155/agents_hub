@@ -7,6 +7,9 @@
  * assignment mode: with "nodes only" an agent without a running node is shown
  * but cannot be picked. Every kind is assigned through the task's assign route
  * (an agent by id, the others as an executor).
+ *
+ * A comment may go with the assignment: what to do, or what to change in the
+ * work already done. It is saved on the task and the run that starts reads it.
  */
 import { useEffect, useState } from 'react';
 import { RotateCw, User, Users, Workflow, X } from 'lucide-react';
@@ -46,6 +49,7 @@ export default function AssignExecutorModal({ task, onClose, onAssigned }) {
   const [mode, setMode] = useState('any');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [comment, setComment] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -100,6 +104,7 @@ export default function AssignExecutorModal({ task, onClose, onAssigned }) {
     setError('');
     try {
       const body = kind === 'agent' ? { agent_id: selection } : { executor: { kind, id: selection } };
+      if (comment.trim()) body.comment = comment.trim();
       const resp = await assignAgent(task.id, body);
       onAssigned(resp.data || {});
       onClose();
@@ -154,6 +159,22 @@ export default function AssignExecutorModal({ task, onClose, onAssigned }) {
           {kind === 'flow' && catalogs && catalogs.flow.length === 0 && (
             <p className="text-xs text-gray-400 mt-1">{t('taskBoard.noFlowsAuthorizedForThis')}</p>
           )}
+        </div>
+
+        <div className="mb-4">
+          <label htmlFor="assign-comment" className="block text-sm font-medium text-gray-700 mb-1">
+            {t('taskBoard.assignComment')}
+          </label>
+          <textarea
+            id="assign-comment"
+            data-testid="assign-comment"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            rows={3}
+            placeholder={t('taskBoard.assignCommentPlaceholder')}
+            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:border-indigo-400 resize-y"
+          />
+          <p className="text-xs text-gray-400 mt-1">{t('taskBoard.assignCommentHint')}</p>
         </div>
 
         {error && <p className="text-sm text-red-600 mb-3">{error}</p>}

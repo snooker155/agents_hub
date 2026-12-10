@@ -334,6 +334,28 @@ toggle is then disabled and the server drops the flag. The flag is checked per
 turn on the server, and written on the run record (`auto_approve`) so a run on
 a service instance or a run container reads the same answer.
 
+### On a task
+
+A task has the same switch: the **Auto** toggle at the top of the task page, or
+`PUT /api/tasks/{id}/auto-approve` with `{"on": true}`. Without it a task parks
+at every gated call: the run ends, a person answers, and a new run starts with
+the approval. A coding agent that runs its tests, reads a diff and commits
+stops three times. While the switch is on (`auto_approve` on the task), a call
+that would park the task runs instead, with the same record a chat's auto mode
+leaves (`auto_mode_approved` on the trail and in the audit log), for the task
+and its subtasks. The approval card offers it too: **Approve and stop asking**
+approves the waiting call and switches the task's auto mode on
+(`POST /api/tasks/{id}/approve` with `"auto_approve": true`).
+
+Only a person sets it: no agent tool takes the field. A denied call stays
+denied, a run at its money cap still pauses, and `ask_user` still waits for an
+answer. A workspace that turned auto mode off refuses the switch with 403, and
+a task that already had it parks again. A run that is going reads the switch
+at its next gated call, so turning it off takes effect at once.
+
+For a standing rule instead of a per-task one, give the agent a
+[tool policy](tool-policy.md): `always_allow` or `auto` for `run_shell`.
+
 ## What stays advisory
 
 `tools/service_ops.py` and the entity run tools have always refused destructive

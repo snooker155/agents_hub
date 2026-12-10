@@ -1,7 +1,7 @@
 /**
  * Cards shown while a task waits: an answer, a tool call approval or a budget decision.
  */
-import { DollarSign, HelpCircle, ShieldQuestion } from 'lucide-react';
+import { DollarSign, HelpCircle, ShieldQuestion, Zap } from 'lucide-react';
 import { fmtUsd } from './taskUtils';
 import { useI18n } from '../../i18n';
 
@@ -105,7 +105,9 @@ export function BudgetPauseCard({ approvalSubmitting, budgetCapDraft, handleBudg
   );
 }
 
-export function ToolApprovalCard({ approvalNote, approvalSubmitting, handleApprovalDecision, setApprovalNote, task }) {
+export function ToolApprovalCard({
+  approvalNote, approvalSubmitting, autoAllowed = false, handleApprovalDecision, setApprovalNote, task,
+}) {
   const { t } = useI18n();
   return (
     <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
@@ -123,7 +125,7 @@ export function ToolApprovalCard({ approvalNote, approvalSubmitting, handleAppro
       <pre className="mt-2 p-2 bg-white border border-amber-200 rounded text-xs text-gray-800 overflow-x-auto">
         {JSON.stringify(task.pending_approval?.input ?? {}, null, 2)}
       </pre>
-      <div className="flex items-center gap-2 mt-3">
+      <div className="flex flex-wrap items-center gap-2 mt-3">
         <input
           type="text"
           value={approvalNote}
@@ -139,6 +141,20 @@ export function ToolApprovalCard({ approvalNote, approvalSubmitting, handleAppro
         >
           {approvalSubmitting ? t('taskDetails.sending') : t('taskDetails.approveCall')}
         </button>
+        {/* Approve this call and switch the task's auto mode on: the agent's
+            next calls run without stopping here again. */}
+        {autoAllowed && (
+          <button
+            type="button"
+            disabled={approvalSubmitting}
+            onClick={() => handleApprovalDecision(true, { stopAsking: true })}
+            title={t('taskDetails.autoModeHint')}
+            data-testid="approve-and-stop-asking"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-amber-400 bg-amber-100 text-amber-900 text-sm font-semibold hover:bg-amber-200 disabled:opacity-50"
+          >
+            <Zap className="w-4 h-4" /> {t('taskDetails.approveAndStopAsking')}
+          </button>
+        )}
         <button
           type="button"
           disabled={approvalSubmitting}

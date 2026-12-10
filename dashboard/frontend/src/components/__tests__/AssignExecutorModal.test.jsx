@@ -38,6 +38,17 @@ describe('AssignExecutorModal', () => {
     expect(onAssigned).toHaveBeenCalledWith({ run_id: 'run-9' });
   });
 
+  it('sends the comment written for the executor with the assignment', async () => {
+    open();
+    await waitFor(() => expect(screen.getByTestId('assign-agent-picker')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('assign-agent-picker'));
+    fireEvent.click(screen.getByRole('option', { name: /SWE Agent/ }));
+    fireEvent.change(screen.getByTestId('assign-comment'), { target: { value: '  Make the logo bigger ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    await waitFor(() => expect(assignAgent).toHaveBeenCalledWith(
+      't1', { agent_id: 'swe_agent', comment: 'Make the logo bigger' }));
+  });
+
   it.each([
     ['Team', 'team', 'Site team', 'tm_1'],
     ['Loop', 'loop', 'Polish loop', 'lp_1'],

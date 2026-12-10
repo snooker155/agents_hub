@@ -40,7 +40,7 @@ import { toolOutcome, toolStatus } from './toolStatus';
 
 // Keep a bounded amount of streamed text per run: a long agent run can emit
 // hundreds of KB, and this view is a live tail, not the archive (the run log
-// and the Execution tab hold the full record).
+// and the Runs tab hold the full record).
 const MAX_TEXT = 40000;
 
 const clip = (text) => (text.length > MAX_TEXT ? text.slice(text.length - MAX_TEXT) : text);
@@ -371,7 +371,10 @@ function useCatalogModels(active) {
   return models || [];
 }
 
-function RunSteer({ runId, done }) {
+// `flush`: the box as a strip of the panel that holds it (the docked panel's
+// foot), with no frame of its own: it runs to the panel's sides and bottom
+// edge and keeps only the padding inside it.
+function RunSteer({ runId, done, flush = false }) {
   const { t } = useI18n();
   const { messages, refresh } = useRunSteering(runId, done);
   const [text, setText] = useState('');
@@ -426,9 +429,9 @@ function RunSteer({ runId, done }) {
   };
 
   return (
-    <div className="space-y-1.5" data-testid="run-steer">
+    <div className={flush ? '' : 'space-y-1.5'} data-testid="run-steer">
       {messages.length > 0 && (
-        <div className="space-y-1">
+        <div className={`space-y-1 ${flush ? `${DOCK_STEER_PAD} pt-2` : ''}`}>
           <div className="text-[10px] uppercase tracking-wide text-gray-400">{t('steering.history')}</div>
           {messages.map((m) => {
             const caption = steerCaption({ state: m.status, after_step: m.delivered_step });
@@ -448,7 +451,7 @@ function RunSteer({ runId, done }) {
         </div>
       )}
       {!done && (
-        <div className="rounded-md border border-gray-200 bg-white p-2 space-y-1.5">
+        <div className={`bg-white space-y-1.5 ${flush ? `${DOCK_STEER_PAD} py-3` : 'rounded-md border border-gray-200 p-2'}`} data-testid="run-steer-form">
           <div className="flex items-center gap-2 text-[11px] text-gray-500">
             <MessageSquarePlus className="h-3 w-3 text-indigo-500" />
             <span className="font-medium">{t('steering.runTitle')}</span>
@@ -506,8 +509,8 @@ function RunSteer({ runId, done }) {
           </div>
         </div>
       )}
-      {note && <p className="text-[11px] text-gray-500">{note}</p>}
-      {error && <p className="text-[11px] text-red-600">{error}</p>}
+      {note && <p className={`text-[11px] text-gray-500 ${flush ? `${DOCK_STEER_PAD} pb-2` : ''}`}>{note}</p>}
+      {error && <p className={`text-[11px] text-red-600 ${flush ? `${DOCK_STEER_PAD} pb-2` : ''}`}>{error}</p>}
     </div>
   );
 }
@@ -552,6 +555,12 @@ function RunTimeline({ run, plain = false }) {
 // A run as one stream in the order it happened, with no frame or colour
 // around it: thoughts, tool calls and text are added at the bottom as they
 // come, so the panel reads as output going down, not a box growing.
+// The docked panel fills its card to the edges, so it carries the card's
+// padding itself: at its sides for the heading and the output, and inside the
+// strip at its foot that talks to the run.
+const DOCK_PAD = 'px-6 phone:px-3';
+const DOCK_STEER_PAD = 'px-4 phone:px-3';
+
 // Who is running: the agent and the run's id. On the docked panel it stays
 // above the scrolling output.
 function RunHeading({ run }) {
@@ -662,7 +671,10 @@ function RunBlock({ run, timeline = false, browserSession = false }) {
  * `docked` is the panel as a tab of its own (the task page's Live output): it
  * is always there and fills the height it is given, shows only the runs still
  * going, scrolls their output inside, and keeps the box that talks to the
- * running run pinned at the bottom. With nothing running it says so
+ * running run pinned at the bottom: a strip across the card's foot, under a
+ * line, with no space at its sides or below it. The card that holds it has no
+ * padding of its own for that; the panel pads its heading and output itself.
+ * With nothing running it says so
  * (`emptyText`, or `waitingText` while `working` says a run has started but
  * nothing has streamed yet).
  */
@@ -695,7 +707,7 @@ export default function LiveRunStream({ sessionId, runId = null, seed = null,
     const current = live[live.length - 1];
     return (
       <div className={`flex flex-col min-h-0 ${className}`} data-testid="live-run-docked">
-        <div className="shrink-0 flex items-center gap-2 mb-3">
+        <div className={`shrink-0 flex items-center gap-2 mb-3 pt-6 phone:pt-3 ${DOCK_PAD}`}>
           <Radio className={`w-4 h-4 ${live.length ? 'text-indigo-500 animate-pulse' : 'text-gray-400'}`} />
           <h3 className="text-sm font-semibold text-gray-800 truncate">{heading}</h3>
           {live.length > 0 && (
@@ -707,10 +719,10 @@ export default function LiveRunStream({ sessionId, runId = null, seed = null,
         {/* The current run's agent and id stay put; only its output scrolls.
             Runs going at the same time each get their line in the stream. */}
         {current && live.length === 1 && (
-          <div className="shrink-0 mb-2"><RunHeading run={current} /></div>
+          <div className={`shrink-0 mb-2 ${DOCK_PAD}`}><RunHeading run={current} /></div>
         )}
         <div ref={boxRef} onScroll={onScroll} data-testid="live-run-box"
-          className="flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain">
+          className={`flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain ${DOCK_PAD} ${current ? 'pb-3' : 'pb-6 phone:pb-3'}`}>
           {live.length === 0 ? (
             <p className="h-full flex items-center justify-center text-sm text-gray-400 text-center px-4">
               {working ? waitingText : emptyText}
@@ -718,8 +730,8 @@ export default function LiveRunStream({ sessionId, runId = null, seed = null,
           ) : live.map((r) => <RunStream key={r.run_id} run={r} heading={live.length > 1} />)}
         </div>
         {current && (
-          <div className="shrink-0 pt-2" data-testid="live-run-steer">
-            <RunSteer key={current.run_id} runId={current.run_id} done={current.done} />
+          <div className="shrink-0 border-t border-gray-200" data-testid="live-run-steer">
+            <RunSteer key={current.run_id} runId={current.run_id} done={current.done} flush />
           </div>
         )}
       </div>

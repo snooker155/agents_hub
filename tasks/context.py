@@ -7,6 +7,7 @@ imported back out of it by ``runtime.flow_run`` and the other entry points:
 - :func:`collect_changed_files` — list workspace/project files a run touched.
 - :func:`build_task_instruction` — enrich a base instruction with parent-task,
   dependency-result, and previous-run context pulled from the task store.
+- :func:`comments_section` — the comments people wrote on a task, for a run.
 - :func:`task_context_header` — the canonical "Task ID: / Task:" prompt scaffold.
 - :func:`persist_task_result` — save a run's output + changed files as the task
   result (shared by single-agent and flow runs).
@@ -193,6 +194,120 @@ def task_files_section(file_ids, work_dir=None) -> str:
     )
 
 
+def project_repo_note(task, work_dir=None) -> str:
+    """One sentence for a worker's run note: where the project's repository
+    is inside its working folder. Empty when there is nothing to say.
+
+    A run works in the project folder and the repository is a folder inside
+    it (``<project folder>/<repository name>``, workspace/storage.py
+    ``project_repo_path``). A model told only "your working folder is the
+    project" looks at its top level, sees no source file and starts a new
+    project beside the code. Nothing is said when the task has no project,
+    the project has no repository, the repository is the project folder
+    itself (an attached directory), or it is not there (not cloned yet, or
+    still outside the project folder).
+    """
+    project_id = getattr(task, "project_id", None)
+    if not project_id:
+        return ""
+    try:
+        from pathlib import Path
+        from projects.storage import ProjectStore
+        from workspace import project_folder_name, project_repo_path, repo_inside_project
+        project = ProjectStore(PROJECTS_FILE).get(str(project_id))
+        repo = getattr(project, "repo", None) if project else None
+        if not repo or not (getattr(repo, "url", None) or getattr(repo, "local_path", None)):
+            return ""
+        rel = project_repo_path(project)
+        if not repo_inside_project(project, rel):
+            return ""
+        inside = rel[len(project_folder_name(project.name)):].strip("/")
+        if not inside or (work_dir and not (Path(str(work_dir)) / inside).is_dir()):
+            return ""
+        return (f" The project's code is the repository in the folder `{inside}/` inside it: "
+                f"the files to read and change are there, and every path you give a tool "
+                f"starts with `{inside}/`.")
+    except Exception:  # noqa: BLE001 - a hint; the note stands without it
+        _log.debug("repository note failed for project %s", project_id, exc_info=True)
+        return ""
+
+
+#: How many of a task's comments a run reads (the latest ones), and how much
+#: of each.
+_MAX_COMMENTS = 20
+_MAX_COMMENT_CHARS = 4_000
+
+
+def comments_section(task_id) -> str:
+    """The comments people wrote on a task, as a block for a run's instruction.
+
+    A comment (``tasks.service.add_task_comment``) is how a person says what to
+    change after a run, or what to keep in mind before one. The block lists
+    them oldest first, each with its time and author, and marks the ones
+    written after the last work result: those are what this run is asked to
+    act on. Comments from before the task was last reset to todo are left
+    out, with the history that reset cleared. Empty when there are none.
+
+    Unlike another agent's output these are a person's instructions, written
+    by someone who could as well have edited the task's description, so they
+    are not fenced as untrusted.
+    """
+    from uuid import UUID
+    from tasks import service as tasks_service
+
+    tid = task_id if isinstance(task_id, UUID) else UUID(str(task_id))
+    entries = tasks_service.get_task_activity_log(tid) or []
+    for i in range(len(entries) - 1, -1, -1):
+        if entries[i].get("type") == "history_cleared":
+            entries = entries[i + 1:]
+            break
+    comments = [e for e in entries
+                if e.get("type") == "comment" and str(e.get("message") or "").strip()]
+    if not comments:
+        return ""
+    comments = comments[-_MAX_COMMENTS:]
+
+    # When the last piece of work was saved: a comment after it is new to
+    # the run that starts now.
+    last_work = ""
+    try:
+        results = [e for e in tasks_service.get_task_results(tid)
+                   if e.get("agent_id") not in _ROUTING_AGENTS]
+        last_work = str((results[-1] if results else {}).get("updated_at") or "")
+    except Exception:  # noqa: BLE001 - without it no comment is marked new, they are all still listed
+        _log.debug("last result time failed for task %s", task_id, exc_info=True)
+
+    lines = []
+    any_new = False
+    for c in comments:
+        when = str(c.get("timestamp") or "")
+        is_new = bool(last_work) and when > last_work
+        any_new = any_new or is_new
+        text = str(c.get("message") or "").strip()
+        if len(text) > _MAX_COMMENT_CHARS:
+            text = text[:_MAX_COMMENT_CHARS] + "\n...[truncated]"
+        head = f"[{when[:16].replace('T', ' ')} UTC] {c.get('author') or 'user'}"
+        if is_new:
+            head += " (NEW, written after the previous run)"
+        lines.append(f"{head}:\n{text}")
+    if any_new:
+        closing = ("These are instructions from the people this task belongs to. The comments "
+                   "marked NEW were written after the previous run: do what they ask in this "
+                   "run, changing the earlier work where they say so. The older ones were "
+                   "already seen by an earlier run.")
+    else:
+        closing = ("These are instructions from the people this task belongs to: follow them "
+                   "together with the task's description.")
+    return (
+        f"{'=' * 60}\n"
+        f"COMMENTS FROM PEOPLE ON THIS TASK (oldest first)\n"
+        f"{'=' * 60}\n"
+        + "\n\n".join(lines)
+        + f"\n{'=' * 60}\n"
+        + closing
+    )
+
+
 def build_task_instruction(task_id: str, base_instruction: str, work_dir=None, *, worker: bool = True) -> str:
     """Enrich ``base_instruction`` with context drawn from the task store.
 
@@ -200,6 +315,7 @@ def build_task_instruction(task_id: str, base_instruction: str, work_dir=None, *
     ``base_instruction`` itself, then the parent task's goal (for subtasks),
     result excerpts from the tasks this task ``depends`` on, the most
     recent prior agent output on this same task (re-run scenario), the
+    comments people wrote on the task (:func:`comments_section`), the
     task's workspace files (copied into ``work_dir`` when given, see
     :func:`task_files_section`), and the task's outcome: its rubric as the
     definition of done, plus the grader's feedback when the previous attempt
@@ -321,6 +437,15 @@ def build_task_instruction(task_id: str, base_instruction: str, work_dir=None, *
         except Exception:  # noqa: BLE001 - the previous-output layer is optional, the instruction stands without it
             _log.debug("previous output failed", exc_info=True)
 
+        # What people wrote on the task (tasks.service.add_task_comment): the
+        # change a person asks for after reading the previous run's result.
+        try:
+            comments_block = comments_section(task.id)
+            if comments_block:
+                instruction = f"{instruction}\n\n{comments_block}"
+        except Exception:  # noqa: BLE001 - the comments layer is optional, the instruction stands without it
+            _log.debug("task comments failed", exc_info=True)
+
         # A run on a parent whose work was split (its container agent fixing
         # an unmet outcome, say) reads what each subtask produced.
         try:
@@ -359,7 +484,7 @@ def build_task_instruction(task_id: str, base_instruction: str, work_dir=None, *
                 "Nobody reads your answer before the next step: do the work now, do not ask "
                 "for confirmation or offer options. Your working folder" + where + " is the "
                 "project, even when it is empty: create the files the task needs there, and "
-                "change existing ones in place.\n"
+                "change existing ones in place." + project_repo_note(task, work_dir) + "\n"
                 "Before you finish, check your own work: read back every file you created or "
                 "changed and go through the task's requirements one by one against what is "
                 "actually in them. Fix what falls short. Then finish with what you did and "

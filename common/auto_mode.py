@@ -1,6 +1,6 @@
 """
-Auto mode: a chat whose person said yes in advance to every confirmation
-(docs/hooks.md, "Auto mode").
+Auto mode: a chat, or a task, whose person said yes in advance to every
+confirmation (docs/hooks.md, "Auto mode").
 
 A person switches it on in a conversation (the Chat page's Auto toggle); every
 turn of that conversation then carries ``auto_approve`` on its request. While
@@ -20,6 +20,13 @@ that blocks, a guardrail, the capability guard) is refused as before, since a
 refusal is not a confirmation; and a card that needs the person to type
 something (``propose_connection``: the secrets are theirs to enter) still
 waits for them.
+
+A task has the same switch (``Task.auto_approve``, the Auto toggle on the
+task page, ``PUT /api/tasks/{id}/auto-approve``): a call that would park the
+task for approval runs instead (:func:`task_is_on`, agents/hooks.py). Without
+it a coding agent stops, and its run ends and starts again, at every shell
+command. It covers the task's subtasks; only a person sets it, no agent tool
+does.
 
 Where the flag comes from: the turn's request, checked by
 :func:`allowed_for` (an interactive chat surface, a workspace that allows it),
@@ -119,6 +126,38 @@ def is_on(run_id: Optional[str] = None) -> bool:
     return bool(_run_record(rid).get("auto_approve"))
 
 
+def task_is_on(task_id: Any, settings: Optional[Dict[str, Any]] = None) -> bool:
+    """True when the task ``task_id``, or a task above it, runs in auto mode
+    (``Task.auto_approve``) and the workspace has not turned auto mode off
+    (``settings.allow_auto_approve``; ``settings`` are the workspace's when
+    the caller already has them)."""
+    if not task_id:
+        return False
+    try:
+        from uuid import UUID
+        from tasks import service as tasks_service
+        task = tasks_service.get_task(UUID(str(task_id)))
+        seen = set()
+        on = False
+        top = task
+        while top is not None and top.id not in seen:
+            seen.add(top.id)
+            if getattr(top, "auto_approve", False):
+                on = True
+                break
+            top = tasks_service.get_task(top.parent_id) if top.parent_id else None
+        if not on:
+            return False
+        if settings is None:
+            from workspace import get_workspace_metadata
+            ws = str(getattr(task, "workspace", "") or "")
+            settings = (get_workspace_metadata(ws).get("settings") or {}) if ws else {}
+        return (settings or {}).get("allow_auto_approve") is not False
+    except Exception:  # noqa: BLE001 - an unreadable task is not in auto mode
+        log.debug("auto mode: task %s unreadable", task_id, exc_info=True)
+        return False
+
+
 def settle(*, run_id: str, tool: str, tool_input: Any = None, reason: str = "",
            fingerprint: str = "", agent_id: str = "", workspace: Optional[str] = None,
            conversation_id: Optional[str] = None, owner: Optional[str] = None,
@@ -192,5 +231,5 @@ def prompt_note() -> str:
 __all__ = [
     "BY", "DECIDED_BY", "INTERACTIVE_SOURCES", "NEVER_AUTO",
     "allowed_for", "approved", "current_run_id", "is_on", "prompt_note", "reset_turn", "set_turn",
-    "settle",
+    "settle", "task_is_on",
 ]

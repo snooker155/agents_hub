@@ -114,3 +114,24 @@ def test_a_parent_completed_by_its_subtasks_is_announced(inbox):
     assert ts.get_task(parent.id).status.value == "done"
     done = [n for n in inbox if n["title"] == "Task completed: Menu page"]
     assert len(done) == 1 and done[0]["body"] == "All 2 subtasks are done."
+
+
+def test_a_run_that_parked_for_approval_does_not_announce_the_task_as_completed(inbox):
+    """The agent stopped to ask before a shell command: its process ended and
+    its record closed, but the task is waiting. "Task completed" went out on
+    every such stop."""
+    from types import SimpleNamespace
+    task = ts.create_task("Add task types")
+    rid = _start(task.id, "swe_agent")
+    parked = SimpleNamespace(ok=True, status="awaiting_approval", error=None, response=None,
+                             agent_output="Waiting for your approval to call `run_shell`.")
+    record = rm.close_run_from_result(rid, parked)
+    assert record["status"] == "completed" and record["parked"] == "awaiting_approval"
+    assert [n["title"] for n in inbox] == ["Task started: Add task types"]
+
+    # The run that then finishes the work is announced as before.
+    rid = _start(task.id, "swe_agent")
+    done = rm.close_run_from_result(rid, SimpleNamespace(ok=True, status="completed", error=None,
+                                                         response=None, agent_output="done"))
+    assert "parked" not in done or not done["parked"]
+    assert [n["title"] for n in inbox][-1] == "Task completed: Add task types"

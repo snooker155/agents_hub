@@ -938,6 +938,8 @@ class ToolGuard:
 
         if record:
             self._record(call, policy.ASK, reason, by=by)
+        if self._task_auto_mode(call, reason):
+            return _Verdict()
         # A flow node's or a team member's agent on a task: the flow driver
         # would take a parked run for a finished node (a team, for the
         # member's reply), so the call waits where it was made instead.
@@ -955,6 +957,31 @@ class ToolGuard:
             "mode": call.mode,
             "by": by,
         })
+
+    def _task_auto_mode(self, call: "_Call", reason: str) -> bool:
+        """True when the call's task runs in auto mode (common/auto_mode.py):
+        the person approved every such call in advance on the task page, so it
+        runs without parking the task. Recorded like a chat's auto mode: an
+        approval row settled by "auto mode", the trail and the audit log with
+        ``auto_mode_approved``."""
+        from tools import permission_policy as policy
+        try:
+            from common import auto_mode
+            if call.tool in auto_mode.NEVER_AUTO or not auto_mode.task_is_on(call.task_id, self.settings()):
+                return False
+            if call.run_id:
+                auto_mode.settle(
+                    run_id=call.run_id, tool=call.tool, tool_input=call.input, reason=reason,
+                    fingerprint=call.fingerprint, agent_id=self.agent_id, workspace=self.workspace)
+            self._record(call, policy.RUN, "Auto mode is on for the task, so the call "
+                         "was approved without waiting for a person.", by=auto_mode.BY,
+                         approved=True, code="auto_mode_approved", trail=False)
+            _revise_trail(call, policy.PERMISSION_ALLOW, "auto_mode_approved")
+            return True
+        except Exception:  # noqa: BLE001 - a broken check parks the call as before, it never runs it
+            logger.warning("auto mode: could not check task %s for %s", call.task_id, call.tool,
+                           exc_info=True)
+            return False
 
     def _hold_in_chat(self, call: "_Call", reason: str, *, by: str, hook: str = "") -> Optional["_Verdict"]:
         """Wait in a dashboard chat turn for a person to answer this call

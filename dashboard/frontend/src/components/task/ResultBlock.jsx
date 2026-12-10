@@ -10,6 +10,15 @@ import { parseSystemPatch } from '../systemPatch';
 import { useI18n } from '../../i18n';
 import { isToolOutputPath } from '../../lib/toolOutputs';
 
+// The text of an entry of a task's history, a result's or a comment's, in the
+// theme's primary text colour: white on the dark theme, near black on the
+// light one. The markdown renderer sets a softer gray on its paragraphs,
+// lists and table cells, which read as dimmed next to the page's headings,
+// so those are set here too.
+export const HISTORY_TEXT = 'text-[color:var(--text-primary)] [&_p]:text-[color:var(--text-primary)] '
+  + '[&_ul]:text-[color:var(--text-primary)] [&_ol]:text-[color:var(--text-primary)] '
+  + '[&_td]:text-[color:var(--text-primary)] [&_th]:text-[color:var(--text-primary)]';
+
 // One agent result in a neutral frame of its own: a header line with who
 // wrote it (and on which subtask), when, the run and a small view switch,
 // then the text, and last the files the run created or changed, each
@@ -40,9 +49,13 @@ function ResultBlock({ entry, onOpenFile }) {
     </button>
   );
   return (
-    <section className="border border-gray-200 rounded-lg overflow-hidden">
-      <div className="flex items-center gap-2 px-4 py-2 min-w-0 flex-wrap bg-gray-50 border-b border-gray-200">
-        <Bot className="w-4 h-4 text-gray-400 shrink-0" />
+    // The frame is what parts one entry of the task's history from the next
+    // (HISTORY_FRAME in TaskHistoryTab.jsx is the same one).
+    <section className="border border-gray-300 rounded-lg overflow-hidden">
+      {/* The bar is tinted, as a comment's is in the brand colour
+          (TaskHistoryTab): gray on white did not show in the light theme. */}
+      <div className="flex items-center gap-2 px-4 py-2 min-w-0 flex-wrap bg-teal-100 border-b border-teal-200">
+        <Bot className="w-4 h-4 text-teal-600 shrink-0" />
         <span className="text-sm font-semibold text-gray-800">{entry.agent_id || 'Agent'}</span>
         {entry.subtask && (
           <span className="text-sm text-gray-500 truncate min-w-0" title={entry.subtask.title}>
@@ -71,12 +84,12 @@ function ResultBlock({ entry, onOpenFile }) {
       </div>
       <div className="px-4 py-3">
         {view === 'rendered' ? (
-          <div className="text-sm text-gray-800">
+          <div className={`text-sm ${HISTORY_TEXT}`}>
             {patch && <SystemPatchCard meta={patch.meta} />}
             <MarkdownRenderer content={renderedText} />
           </div>
         ) : (
-          <pre className="text-xs text-gray-700 whitespace-pre-wrap break-words">{text}</pre>
+          <pre className={`text-xs whitespace-pre-wrap break-words ${HISTORY_TEXT}`}>{text}</pre>
         )}
       </div>
       {files.length > 0 && (

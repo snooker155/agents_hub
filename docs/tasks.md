@@ -21,7 +21,8 @@ A task moves through twelve statuses: `todo`, `ready`, `pending`,
 - **awaiting_input** — paused because the agent asked the user a question.
 - **awaiting_approval** — paused in front of a tool call that needs a yes
   (see [hooks](hooks.md)), or in front of its money cap (see below).
-- **stopped** — aborted or paused by the user.
+- **stopped** — aborted or paused by the user. On the board it has a column
+  of its own, shown while a task is in it: a stopped task is not a resolved one.
 - **resolved** — a worker finished; nothing has reviewed it yet.
 - **reviewing** — a reviewer is running.
 - **reviewed** — the reviewer recorded a verdict.
@@ -206,6 +207,51 @@ unbounded work by decomposing its own output.
 `get_task_result` returns what the agent produced. That is the handoff point
 between agents: a reviewer reads the developer's result rather than re-reading
 the conversation.
+
+## Comments and sending work back
+
+A person writes on a task in the box at the top of its **History** tab
+(`POST /api/tasks/{id}/comments` with `{"text": ...}`). A comment is how to
+say what to change after reading a result, or what to keep in mind before the
+work starts, without rewriting the description.
+
+- **The next run reads them.** Every run on the task gets the comments in its
+  instruction, oldest first with their author and time, after the previous
+  run's output (`tasks.context.comments_section`). The ones written after the
+  last saved result are marked as new, so the agent knows which ones to act
+  on now. A flow gets them the same way; a team and a loop get them at the
+  end of their goal. The latest 20 are passed, each up to 4000 characters.
+- **A run going on now does not.** That one is talked to from the Live output
+  tab (see [steering](steering.md)); the History tab says so while an agent
+  works.
+- **Send back.** Once somebody has worked on the task, the box has a second
+  button that saves the comment and assigns the task again to whoever did the
+  work last (routing, decomposition and review are skipped over). It is not
+  offered while an agent works or the task waits for an answer, an approval
+  or an assignment decision.
+- **With an assignment.** The assign window has a comment field of its own;
+  `POST /api/tasks/{id}/assign` takes it as `comment`, saves it before the
+  run starts, and removes it again if the assignment is refused.
+- **Deleting.** `DELETE /api/tasks/{id}/comments/{comment_id}`: its author or
+  an admin. A deleted comment is not read by later runs.
+- **After a reset.** A task moved back to `todo` starts over: comments from
+  before the reset stay in the history but are not passed to new runs.
+
+Comments are entries of the task's activity log with `type: "comment"`
+(`id`, `message`, `author`, `author_id`), so `GET /api/tasks/{id}/activity-log`
+returns them in order with the status changes.
+
+## The task page's tabs
+
+- **History**: comments, the agents' results and the task's events (status
+  changes, assignments, gradings) in one list, newest first, with a filter
+  for each kind. This is where a person reads what was done and answers it.
+- **Subtasks**: the parts the task was split into.
+- **Runs**: how the work went, for looking into it. **Steps** is the agents'
+  process across every run (input, tool calls, tokens); **Log** is one run's
+  process log, with a picker when there are several.
+- **Files**: what the runs created or changed, and the task's own files.
+- **Live output**: shown only while an agent works on the task.
 
 ## Files
 

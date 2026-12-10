@@ -1,4 +1,4 @@
-Use this agent when you need precise, surgical edits to source code, or a command run in the workspace (tests, a build, git). You approve every command it runs.
+Use this agent when you need precise, surgical edits to source code, or a command run in the workspace (tests, a build, git). You approve every command it runs, or switch **Auto** on at the top of the task page to let them run.
 
 Good fits:
 - "Refactor this function to use async/await"

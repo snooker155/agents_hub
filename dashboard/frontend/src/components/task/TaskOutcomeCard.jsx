@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Target, Pencil, Trash2, Loader, Play, CheckCircle2, XCircle, AlertTriangle,
-  ChevronDown, ChevronRight, Plus,
+  ChevronDown, ChevronRight, Plus, X,
 } from 'lucide-react';
 import { getModelsCatalog } from '../../api';
 import {
@@ -16,9 +16,11 @@ import { InfoHint } from '../PageLayout';
  * An outcome is a markdown rubric an independent model grades every finished
  * agent run against, criterion by criterion. Unmet criteria go back to the
  * same agent for another attempt, up to the outcome's limit, after which the
- * task is blocked for a person. The card sets and edits the rubric, its
- * attempt limit, grader model and pass threshold, lists every grading newest
- * first with its per-criterion feedback, and grades the latest run on request.
+ * task is blocked for a person. The card shows the rubric, lists every
+ * grading newest first with its per-criterion feedback, and grades the latest
+ * run on request. The rubric, its attempt limit, grader model and pass
+ * threshold are set and edited in a modal (OutcomeModal), so the card keeps
+ * its size on the task page whether or not it is being edited.
  * Without an outcome it stays a one-line affordance. A checkbox, off by
  * default, lets the task use its assigned agent's own default criterion when
  * it has no rubric of its own; the agent never adds it by itself.
@@ -149,6 +151,135 @@ function EvaluationRow({ evaluation, defaultOpen, t }) {
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * The window that sets or edits a task's outcome: the rubric, how many
+ * attempts it allows, which model grades and the pass threshold. Escape and
+ * the backdrop's close button leave it without saving.
+ */
+function OutcomeModal({ form, setForm, graderOptions, busy, error, canRemove, onSave, onRemove, onClose, t }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="outcome-modal-title"
+        data-testid="outcome-modal"
+        className="bg-white rounded-lg max-w-2xl w-full max-h-full overflow-y-auto p-6 phone:p-4 shadow-xl"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h3 id="outcome-modal-title" className="text-lg font-bold text-gray-800 inline-flex items-center gap-2">
+            <Target className="w-5 h-5 text-indigo-600" /> {t('outcomes.title')}
+          </h3>
+          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label={t('outcomes.close')}>
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="space-y-3">
+        <div>
+          <label htmlFor="outcome-rubric" className="block text-xs font-semibold text-gray-600 mb-1">
+            {t('outcomes.rubric')}
+          </label>
+          <textarea
+            id="outcome-rubric"
+            value={form.rubric}
+            onChange={(e) => setForm({ ...form, rubric: e.target.value })}
+            rows={6}
+            placeholder={t('outcomes.rubricPlaceholder')}
+            className="w-full text-sm font-mono border border-gray-300 rounded-lg px-3 py-2"
+          />
+          <p className="text-xs text-gray-500 mt-1">{t('outcomes.rubricHint')}</p>
+        </div>
+        {/* The grader's name is long, so it has a row of its own; the two
+            numbers share the next one. */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="sm:col-span-2">
+            <label htmlFor="outcome-grader" className="block text-xs font-semibold text-gray-600 mb-1">
+              {t('outcomes.grader')}
+            </label>
+            <select
+              id="outcome-grader"
+              value={form.grader}
+              onChange={(e) => setForm({ ...form, grader: e.target.value })}
+              className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2"
+            >
+              <option value="">{t('outcomes.graderDefault')}</option>
+              {graderOptions.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="outcome-max" className="block text-xs font-semibold text-gray-600 mb-1">
+              {t('outcomes.maxIterations')}
+            </label>
+            <input
+              id="outcome-max"
+              type="number" min={1} max={10}
+              value={form.max_iterations}
+              onChange={(e) => setForm({ ...form, max_iterations: e.target.value })}
+              className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2"
+            />
+          </div>
+          <div>
+            {/* The hint waits behind the ⓘ, outside the label so opening it
+                does not focus the field. */}
+            {/* As tall as the other fields' labels (h-4): the ⓘ button is
+                taller and would push this field's input down. */}
+            <div className="flex items-center gap-1 mb-1 h-4">
+              <label htmlFor="outcome-threshold" className="text-xs font-semibold text-gray-600">
+                {t('outcomes.threshold')}
+              </label>
+              <InfoHint text={t('outcomes.thresholdHint')} label={t('outcomes.thresholdAbout')} align="right" />
+              <span className="text-xs text-gray-400">{t('outcomes.thresholdOptional')}</span>
+            </div>
+            <input
+              id="outcome-threshold"
+              type="number" min={0} max={1} step="0.05"
+              value={form.threshold}
+              placeholder={t('outcomes.thresholdAll')}
+              onChange={(e) => setForm({ ...form, threshold: e.target.value })}
+              className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2"
+            />
+          </div>
+        </div>
+        </div>
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        <div className="mt-5 flex items-center gap-2 flex-wrap">
+          {canRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              disabled={!!busy}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> {t('outcomes.remove')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="ml-auto px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50"
+          >
+            {t('outcomes.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={!!busy}
+            className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {busy === 'save' && <Loader className="w-3.5 h-3.5 animate-spin" />}
+            {busy === 'save' ? t('outcomes.saving') : t('outcomes.save')}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -310,7 +441,26 @@ export default function TaskOutcomeCard({ task, onChanged }) {
 
   if (!task) return null;
 
-  if (!effective && !editing) {
+  const closeEditor = () => { setEditing(false); setError(''); };
+  const graderOptions = form.grader && !models.includes(form.grader) ? [form.grader, ...models] : models;
+  // The form is a window over the page; a refusal to save or to remove shows
+  // in it, the card under it stays as it was.
+  const editor = editing && (
+    <OutcomeModal
+      form={form}
+      setForm={setForm}
+      graderOptions={graderOptions}
+      busy={busy}
+      error={error}
+      canRemove={!!outcome}
+      onSave={save}
+      onRemove={remove}
+      onClose={closeEditor}
+      t={t}
+    />
+  );
+
+  if (!effective) {
     return (
       <div className="bg-white shadow-sm border border-gray-200 rounded-xl px-4 py-3 mb-6 flex items-center gap-3 phone:gap-y-1 flex-wrap">
         <Target className="w-4 h-4 text-gray-400 shrink-0" />
@@ -327,12 +477,11 @@ export default function TaskOutcomeCard({ task, onChanged }) {
           <Plus className="w-3.5 h-3.5" /> <span className="phone:hidden">{t('outcomes.add')}</span>
         </button>
         <div className="w-full">{toggle}</div>
-        {error && <p className="w-full text-sm text-red-600">{error}</p>}
+        {error && !editing && <p className="w-full text-sm text-red-600">{error}</p>}
+        {editor}
       </div>
     );
   }
-
-  const graderOptions = form.grader && !models.includes(form.grader) ? [form.grader, ...models] : models;
 
   return (
     <div className="bg-white shadow-sm border border-gray-200 rounded-xl p-5 phone:p-4 mb-6" data-testid="task-outcome-card">
@@ -351,7 +500,7 @@ export default function TaskOutcomeCard({ task, onChanged }) {
           </span>
         )}
         <StatusBadge evaluation={latest} t={t} />
-        {effective && !editing && (
+        {effective && (
           <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
@@ -376,135 +525,40 @@ export default function TaskOutcomeCard({ task, onChanged }) {
         )}
       </div>
 
-      {editing ? (
-        <div className="mt-4 space-y-3">
-          <div>
-            <label htmlFor="outcome-rubric" className="block text-xs font-semibold text-gray-600 mb-1">
-              {t('outcomes.rubric')}
-            </label>
-            <textarea
-              id="outcome-rubric"
-              value={form.rubric}
-              onChange={(e) => setForm({ ...form, rubric: e.target.value })}
-              rows={6}
-              placeholder={t('outcomes.rubricPlaceholder')}
-              className="w-full text-sm font-mono border border-gray-300 rounded-lg px-3 py-2"
-            />
-            <p className="text-xs text-gray-500 mt-1">{t('outcomes.rubricHint')}</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="outcome-max" className="block text-xs font-semibold text-gray-600 mb-1">
-                {t('outcomes.maxIterations')}
-              </label>
-              <input
-                id="outcome-max"
-                type="number" min={1} max={10}
-                value={form.max_iterations}
-                onChange={(e) => setForm({ ...form, max_iterations: e.target.value })}
-                className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2"
-              />
-            </div>
-            <div>
-              <label htmlFor="outcome-grader" className="block text-xs font-semibold text-gray-600 mb-1">
-                {t('outcomes.grader')}
-              </label>
-              <select
-                id="outcome-grader"
-                value={form.grader}
-                onChange={(e) => setForm({ ...form, grader: e.target.value })}
-                className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2"
-              >
-                <option value="">{t('outcomes.graderDefault')}</option>
-                {graderOptions.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-            </div>
-            <div>
-              {/* The hint waits behind the ⓘ, outside the label so opening it
-                  does not focus the field. */}
-              {/* As tall as the other fields' labels (h-4): the ⓘ button is
-                  taller and would push this field's input down. */}
-              <div className="flex items-center gap-1 mb-1 h-4">
-                <label htmlFor="outcome-threshold" className="text-xs font-semibold text-gray-600">
-                  {t('outcomes.threshold')}
-                </label>
-                <InfoHint text={t('outcomes.thresholdHint')} label={t('outcomes.thresholdAbout')} align="right" />
-                <span className="text-xs text-gray-400">{t('outcomes.thresholdOptional')}</span>
-              </div>
-              <input
-                id="outcome-threshold"
-                type="number" min={0} max={1} step="0.05"
-                value={form.threshold}
-                placeholder={t('outcomes.thresholdAll')}
-                onChange={(e) => setForm({ ...form, threshold: e.target.value })}
-                className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2"
-              />
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={save}
-              disabled={!!busy}
-              className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {busy === 'save' && <Loader className="w-3.5 h-3.5 animate-spin" />}
-              {busy === 'save' ? t('outcomes.saving') : t('outcomes.save')}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setEditing(false); setError(''); }}
-              className="px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50"
-            >
-              {t('outcomes.cancel')}
-            </button>
-            {outcome && (
-              <button
-                type="button"
-                onClick={remove}
-                disabled={!!busy}
-                className="ml-auto inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> {t('outcomes.remove')}
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="mt-3">
-          {fromAgent && (
-            <p className="text-xs text-gray-500 mb-1" data-testid="agent-outcome-note">
-              {t('outcomes.agentCriterionNote', { agent: agentId })}
-            </p>
-          )}
-          {effective?.rubric && (
-            <pre className="text-xs text-gray-700 whitespace-pre-wrap bg-gray-50 border border-gray-200 rounded-lg p-3 max-h-40 overflow-auto">
-              {effective.rubric}
-            </pre>
-          )}
-          {newestFirst.length === 0 ? (
-            <p className="text-sm text-gray-500 mt-3">{t('outcomes.noEvaluations')}</p>
-          ) : (
-            <>
-              <h4 className="text-xs font-bold uppercase tracking-wide text-gray-500 mt-4 mb-2">
-                {t('outcomes.evaluations')}
-              </h4>
-              <ul className="space-y-2">
-                {newestFirst.map((ev, i) => (
-                  <EvaluationRow
-                    key={`${ev.iteration}-${ev.graded_at || i}`}
-                    evaluation={ev}
-                    defaultOpen={false}
-                    t={t}
-                  />
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
+      <div className="mt-3">
+        {fromAgent && (
+          <p className="text-xs text-gray-500 mb-1" data-testid="agent-outcome-note">
+            {t('outcomes.agentCriterionNote', { agent: agentId })}
+          </p>
+        )}
+        {effective?.rubric && (
+          <pre className="text-xs text-gray-700 whitespace-pre-wrap bg-gray-50 border border-gray-200 rounded-lg p-3 max-h-40 overflow-auto">
+            {effective.rubric}
+          </pre>
+        )}
+        {newestFirst.length === 0 ? (
+          <p className="text-sm text-gray-500 mt-3">{t('outcomes.noEvaluations')}</p>
+        ) : (
+          <>
+            <h4 className="text-xs font-bold uppercase tracking-wide text-gray-500 mt-4 mb-2">
+              {t('outcomes.evaluations')}
+            </h4>
+            <ul className="space-y-2">
+              {newestFirst.map((ev, i) => (
+                <EvaluationRow
+                  key={`${ev.iteration}-${ev.graded_at || i}`}
+                  evaluation={ev}
+                  defaultOpen={false}
+                  t={t}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
       <div className="mt-3 pt-3 border-t border-gray-100">{toggle}</div>
-      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      {error && !editing && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      {editor}
     </div>
   );
 }

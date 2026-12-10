@@ -449,6 +449,29 @@ def append_activity_log(tasks_path: Path, task_id: str, entry: dict) -> None:
                      (str(task_id), db.dumps(entry)))
 
 
+def delete_activity_entry(tasks_path: Path, task_id: str, entry_id: str,
+                          entry_type: Optional[str] = None) -> bool:
+    """Delete the one entry of a task's activity log that carries ``id``
+    ``entry_id`` (and, when given, is of ``entry_type``). True when one went.
+
+    Entries are JSON documents with no id column of their own, so the task's
+    rows are read and the match is deleted by its ``seq``.
+    """
+    with db.transaction() as conn:
+        rows = conn.execute(
+            "SELECT seq, entry FROM task_activity WHERE task_id = ? ORDER BY seq",
+            (str(task_id),)).fetchall()
+        for r in rows:
+            entry = db.loads(r["entry"])
+            if not isinstance(entry, dict) or str(entry.get("id") or "") != str(entry_id):
+                continue
+            if entry_type and entry.get("type") != entry_type:
+                continue
+            conn.execute("DELETE FROM task_activity WHERE seq = ?", (r["seq"],))
+            return True
+    return False
+
+
 def delete_activity_log(tasks_path: Path, task_id: str) -> None:
     """Delete the activity log for a task."""
     try:

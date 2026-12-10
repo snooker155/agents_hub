@@ -1,6 +1,6 @@
 import {
-  AlertCircle, CheckSquare, Clock, FileText, Folder, History, Layers, Loader, Pause, Play, Radio,
-  Split, Square, Terminal, ThumbsDown, ThumbsUp, Trash2,
+  AlertCircle, CheckSquare, Folder, History, Layers, Loader, Pause, Play, Radio,
+  Split, Square, Terminal, ThumbsDown, ThumbsUp, Trash2, Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -8,9 +8,10 @@ import api, {
   answerTask, approveAssignment, approveTaskCall, deleteTask, getAgents,
   getMessageInsights, getMessageLogs, getProjects, getTask, getTaskActivityLog,
   getTaskExecutionLog, getTaskFileContent, getTaskResult, getTasks,
-  pauseTaskContainer, rejectAssignment, resumeTaskContainer, runDecomposer, stopAgent,
-  updateTask,
+  pauseTaskContainer, rejectAssignment, resumeTaskContainer, runDecomposer, setTaskAutoApprove,
+  stopAgent, updateTask,
 } from '../api';
+import { loadWorkspaceSummary } from '../api/workspaceSummary';
 import InlineEdit from '../components/InlineEdit';
 import LiveRunStream from '../components/LiveRunStream';
 import { PageContainer, PageHeader } from '../components/PageLayout';
@@ -30,14 +31,13 @@ import { isToolOutputPath } from '../lib/toolOutputs';
 import { TaskKeyRow, TaskLinksRow } from '../components/task/TaskMetaRow';
 import TaskOutcomeCard from '../components/task/TaskOutcomeCard';
 import { AwaitingInputCard, BudgetPauseCard, ToolApprovalCard } from '../components/task/TaskPendingCards';
-import {
-  ActivityTab, ExecutionTab, LogsTab, ResultsTab, SubtasksTab,
-} from '../components/task/TaskTabPanels';
+import { TaskHistoryTab } from '../components/task/TaskHistoryTab';
+import { RunsTab, SubtasksTab } from '../components/task/TaskTabPanels';
 import { buildFileTree, confirmStatusChange, parentDirPaths } from '../components/task/taskUtils';
 import { errorDetail, useToast } from '../components/toast';
 import { useWorkspace } from '../components/workspace';
 import { useI18n } from '../i18n';
-import { TabStrip } from '../components/PageTabs';
+import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { PHONE_BLEED, PHONE_ROW_BLEED, PHONE_ROW_PAD, usePhone } from '../lib/phone';
 
 // A stable empty list, so memoised children do not see a new array per render.
@@ -90,6 +90,20 @@ const TaskDetails = () => {
   const [answerSubmitting, setAnswerSubmitting] = useState(false);
   const [approvalNote, setApprovalNote] = useState('');
   const [approvalSubmitting, setApprovalSubmitting] = useState(false);
+  // Auto mode on the task: a workspace's admin may turn it off
+  // (`auto_approve_allowed` in the workspace summary), as for a chat.
+  const [autoAllowed, setAutoAllowed] = useState(true);
+  const [autoSaving, setAutoSaving] = useState(false);
+  const taskWorkspace = task?.workspace || '';
+  useEffect(() => {
+    if (!taskWorkspace) return undefined;
+    let alive = true;
+    loadWorkspaceSummary(taskWorkspace)
+      .then((summary) => { if (alive) setAutoAllowed(summary?.auto_approve_allowed !== false); })
+      .catch(() => { if (alive) setAutoAllowed(true); });
+    return () => { alive = false; };
+  }, [taskWorkspace]);
+  const autoOn = autoAllowed && Boolean(task?.auto_approve);
   // The new cap offered on a budget pause card, seeded once at twice the
   // limit the run just hit (a plausible next stop, not a guess the operator
   // has to type from scratch) and left alone after that so an edit sticks.
@@ -121,7 +135,7 @@ const TaskDetails = () => {
   const [activityLog, setActivityLog] = useState([]);
   const [taskResults, setTaskResults] = useState([]);
 
-  // The run the Logs tab shows when the reader picked one there; otherwise
+  // The run the Runs tab's log shows when the reader picked one there; otherwise
   // the task's current or latest work run. Kept in a ref so a live refetch
   // refreshes the picked run's log instead of switching back.
   const [logRunId, setLogRunId] = useState(null);
@@ -143,7 +157,7 @@ const TaskDetails = () => {
       setExecutionLog(entries);
       // No live assignment but past runs exist → show the latest work run's
       // logs. A grading is a model call inside the hub, with no process log
-      // of its own (its input and answer are on the Execution tab).
+      // of its own (its input and answer are among the Runs tab's steps).
       const workRuns = entries.filter((e) => e.run_id && e.agent_id !== GRADER_AGENT_ID);
       if (!assignedRunId && workRuns.length > 0) {
         const latest = workRuns[workRuns.length - 1];
@@ -201,7 +215,7 @@ const TaskDetails = () => {
             // Always fetch execution log — sidecar file persists independently of
             // assigned_agent_run_id. When the task has no active assignment (run
             // completed and assignment cleared), fall back to the most recent run
-            // from the execution log so the Logs / Results tabs still have content.
+            // from the execution log so the History and Runs tabs still have content.
             fetchExecutionLog(taskResp.data.assigned_agent_run_id);
 
             getTaskActivityLog(id).then(r => setActivityLog(r.data.activity_log || [])).catch(() => {});
@@ -223,7 +237,7 @@ const TaskDetails = () => {
 
   // ── Execution flow (unified with the Chat process panel) ──────────────────
   // Per-run insights carry the same message_runs shape the Chat page renders,
-  // so the Execution tab can show one continuous flow across all agent runs
+  // so the Runs tab can show one continuous flow across all agent runs
   // instead of flat per-run records.
   const [flowRunsLoaded, setFlowRuns] = useState([]);
   const [flowLoadingRaw, setFlowLoading] = useState(false);
@@ -431,10 +445,10 @@ const TaskDetails = () => {
   // Decide on the tool call the agent stopped for. Approving records that exact
   // call (tool + arguments) as allowed once and resumes the agent; denying
   // resumes it with the refusal and the note, so it can pick another route.
-  const handleApprovalDecision = async (approved) => {
+  const handleApprovalDecision = async (approved, { stopAsking = false } = {}) => {
     setApprovalSubmitting(true);
     try {
-      const resp = await approveTaskCall(id, approved, approvalNote.trim());
+      const resp = await approveTaskCall(id, approved, approvalNote.trim(), undefined, approved && stopAsking);
       if (resp.data?.run_id) setActiveRunId(resp.data.run_id);
       setApprovalNote('');
       fetchData();
@@ -442,6 +456,21 @@ const TaskDetails = () => {
       alert(`${t('taskDetails.errors.submitApproval')}: ` + (err.response?.data?.detail || err.message));
     } finally {
       setApprovalSubmitting(false);
+    }
+  };
+
+  // The task's auto mode: the calls its agent would stop to ask about run
+  // without parking the task. Takes effect at the run's next gated call.
+  const handleToggleAuto = async () => {
+    if (!autoAllowed || autoSaving) return;
+    setAutoSaving(true);
+    try {
+      const resp = await setTaskAutoApprove(id, !autoOn);
+      if (resp.data?.task) setTask((prev) => ({ ...prev, auto_approve: resp.data.task.auto_approve }));
+    } catch (err) {
+      alert(`${t('taskDetails.errors.autoMode')}: ` + (err.response?.data?.detail || err.message));
+    } finally {
+      setAutoSaving(false);
     }
   };
 
@@ -523,25 +552,18 @@ const TaskDetails = () => {
   const doneCount = subtasks.filter(s => s.status === 'done').length;
   const progress = subtasks.length > 0 ? Math.round((doneCount / subtasks.length) * 100) : (task.status === 'done' ? 100 : 0);
   // Live output is a tab only while an agent works on the task; the page
-  // opens on it then, and on Results otherwise.
+  // opens on it then, and on the history otherwise. The history is what
+  // people read and write (comments, results, events); Runs is for looking
+  // into how the work went (the agents' steps and the process log).
   const agentWorking = liveWorking || task.agent_state === 'running';
-  const shownTab = activeTab === 'live' && !agentWorking ? 'results' : activeTab;
+  const shownTab = activeTab === 'live' && !agentWorking ? 'history' : activeTab;
   const TABS = [
     ...(agentWorking ? [{ id: 'live', label: t('taskDetails.tabs.live'), Icon: Radio }] : []),
-    { id: 'results',   label: t('taskDetails.tabs.results'), Icon: FileText },
-    { id: 'execution', label: t('taskDetails.tabs.execution'), Icon: Clock },
+    { id: 'history',   label: t('taskDetails.tabs.history'), Icon: History },
     { id: 'subtasks',  label: t('taskDetails.tabs.subtasks', { count: subtasks.length }), Icon: Layers },
-    { id: 'activity',  label: t('taskDetails.tabs.activity'), Icon: History },
-    { id: 'logs',      label: t('taskDetails.tabs.logs'), Icon: Terminal },
+    { id: 'runs',      label: t('taskDetails.tabs.runs'), Icon: Terminal },
     { id: 'files',     label: t('taskDetails.tabs.files'), Icon: Folder },
   ];
-  const activityItems = activityLog.slice().sort((a, b) => {
-    const ta = new Date(a?.timestamp || 0).getTime();
-    const tb = new Date(b?.timestamp || 0).getTime();
-    return tb - ta;
-  });
-  // Results are derived per-task (getTaskResult by task id), not from run insights.
-  const hasResults = taskResults.length > 0;
 
   return (
     // The page scrolls as a whole: the cards, the tab bar and the open tab
@@ -564,6 +586,22 @@ const TaskDetails = () => {
           <span className="text-sm font-semibold text-gray-400 flex-shrink-0">{task.key}</span>
         )}
         actions={<>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoOn}
+              onClick={handleToggleAuto}
+              disabled={!autoAllowed || autoSaving}
+              data-testid="task-auto-mode-toggle"
+              title={autoAllowed ? t('taskDetails.autoModeHint') : t('chat.autoMode.disabledByAdmin')}
+              className={`inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors
+                disabled:opacity-40 disabled:cursor-not-allowed ${autoOn
+                  ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                  : 'text-gray-500 hover:bg-gray-100'}`}
+            >
+              <Zap className="w-4 h-4" />
+              {autoOn ? t('chat.autoMode.on') : t('chat.autoMode.off')}
+            </button>
             {subtasks.length > 0 && task.status === 'in_progress' && (
               <button title={t('taskDetails.pause')} onClick={handlePauseContainer} className="flex items-center gap-1.5 px-3 py-2 bg-amber-500 text-white rounded-lg text-sm hover:bg-amber-600">
                 <Pause className="w-4 h-4" /> {t('taskDetails.pause')}
@@ -702,6 +740,7 @@ const TaskDetails = () => {
           />
         ) : task.status === 'awaiting_approval' && (
           <ToolApprovalCard
+            autoAllowed={autoAllowed}
             approvalNote={approvalNote}
             approvalSubmitting={approvalSubmitting}
             handleApprovalDecision={handleApprovalDecision}
@@ -718,7 +757,7 @@ const TaskDetails = () => {
       </div>
 
       {/* Tabs */}
-      <div className={`shrink-0 mt-2 border-b border-gray-200 ${PHONE_ROW_BLEED}`}>
+      <div className={`shrink-0 mt-2 ${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
         <TabStrip className={`gap-2 ${PHONE_ROW_PAD}`}>
           {TABS.map(({ id: tid, label, Icon }) => (
             <button
@@ -766,7 +805,9 @@ const TaskDetails = () => {
           subtasks runs on each subtask's own session, so the panel follows
           the subtask being worked on, else the task's own session. ── */}
       {shownTab === 'live' && (
-        <div className="h-[34rem] phone:h-[70vh] flex flex-col bg-white shadow-sm border border-gray-200 rounded-xl p-6 phone:p-3">
+        // No padding of the card's own: the panel pads its heading and output,
+        // and the box that talks to the run is a strip across the card's foot.
+        <div className="h-[34rem] phone:h-[70vh] flex flex-col bg-white shadow-sm border border-gray-200 rounded-xl overflow-hidden">
           <LiveRunStream
             key={liveSession || 'none'}
             sessionId={liveSession}
@@ -796,25 +837,26 @@ const TaskDetails = () => {
         />
       )}
 
-      {/* ── Execution tab ── */}
-      {shownTab === 'execution' && (
-        <ExecutionTab flowLoading={flowLoading} flowRuns={flowRuns} />
+      {/* ── History tab: comments, results and events, results being
+          derived per task (getTaskResult by task id), not from run insights ── */}
+      {shownTab === 'history' && (
+        <TaskHistoryTab
+          task={task}
+          activityLog={activityLog}
+          taskResults={taskResults}
+          runs={executionLog}
+          agentWorking={agentWorking}
+          onChanged={fetchData}
+          onAssigned={(data) => { if (data.run_id) setActiveRunId(data.run_id); fetchData(); }}
+          onOpenFile={(path) => { setActiveTab('files'); loadFileContent(path); }}
+        />
       )}
 
-      {/* ── Activity tab ── */}
-      {shownTab === 'activity' && (
-        <ActivityTab activityItems={activityItems} runs={executionLog} />
-      )}
-
-      {/* ── Results tab ── */}
-      {shownTab === 'results' && (
-        <ResultsTab hasResults={hasResults} taskResults={taskResults}
-          onOpenFile={(path) => { setActiveTab('files'); loadFileContent(path); }} />
-      )}
-
-      {/* ── Logs tab ── */}
-      {shownTab === 'logs' && (
-        <LogsTab
+      {/* ── Runs tab: the agents' steps, and one run's process log ── */}
+      {shownTab === 'runs' && (
+        <RunsTab
+          flowLoading={flowLoading}
+          flowRuns={flowRuns}
           activeRunId={logRunId || activeRunId}
           logs={logs}
           runs={executionLog.filter((e) => e.run_id && e.agent_id !== GRADER_AGENT_ID).reverse()}

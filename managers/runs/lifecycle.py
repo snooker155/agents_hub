@@ -398,6 +398,13 @@ def close_run_from_result(
                 structured = None
         proc = {**proc, "response_text": output if ok else "", "response_obj": structured}
         extra["process"] = proc
+    # A run that stopped to wait for a person (ask_user, a tool call that
+    # needs approval) ends its process, so its record closes like a finished
+    # one. ``parked`` says it did not finish: nothing announces the task as
+    # completed (notifications.py), and a reader can tell the two apart.
+    parked = str(getattr(result, "status", "") or "")
+    if ok and parked in ("awaiting_input", "awaiting_approval"):
+        extra.setdefault("parked", parked)
     if ok:
         return close_run(
             run_id,

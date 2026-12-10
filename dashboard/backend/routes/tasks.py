@@ -23,7 +23,7 @@ from workspace import get_workspace_metadata
 from routes import task_decompose
 from tasks.assign import assign_agent_to_task, assign_executor_to_task, AssignError
 from tasks.serialize import task_to_dict
-from models import TaskCreate, TaskWorkspaceUpdate, AgentAssign, DecomposeRequest, TaskUpdate, TaskAnswer, TaskListItem, TaskDetail, TaskPage
+from models import TaskCreate, TaskWorkspaceUpdate, AgentAssign, DecomposeRequest, TaskUpdate, TaskAnswer, TaskComment, TaskListItem, TaskDetail, TaskPage
 from common.session_service import add_event_to_session
 from common.paths import PROJECTS_FILE
 from common import access, audit, identity
@@ -524,9 +524,62 @@ async def get_task_file_raw(task_id: UUID, path: str, request: Request):
     )
 
 
+def _comment_author(request: Optional[Request]) -> Dict[str, str]:
+    """Who a comment is from: the signed-in account's name and id. The one
+    operator of a hub without accounts has no name to show, so none is
+    recorded and the page says "you"."""
+    principal = identity.request_principal(request)
+    if principal is None or getattr(principal, "kind", "") != "user":
+        return {"author": "", "author_id": str(getattr(principal, "id", "") or "")}
+    name = ""
+    try:
+        user = identity.get_user(principal.id) or {}
+        name = str(user.get("display_name") or "")
+    except Exception:  # noqa: BLE001 - the login names the author when the account cannot be read
+        log.debug("comment author lookup failed", exc_info=True)
+    return {"author": name or principal.username, "author_id": principal.id}
+
+
+@router.post("/{task_id}/comments")
+async def add_task_comment(task_id: UUID, payload: TaskComment, request: Request):
+    """Add a person's comment to a task.
+
+    It shows in the task's history, and the next run on the task reads it
+    (tasks.context.comments_section). A run going on now does not: that one
+    is talked to from its live output (docs/steering.md).
+    """
+    _visible_task(task_id, request)
+    try:
+        entry = tasks_service.add_task_comment(task_id, payload.text, **_comment_author(request))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"comment": entry}
+
+
+@router.delete("/{task_id}/comments/{comment_id}")
+async def delete_task_comment(task_id: UUID, comment_id: str, request: Request):
+    """Delete a comment: its author, or an admin."""
+    _visible_task(task_id, request)
+    principal = identity.request_principal(request)
+    comment = next((c for c in tasks_service.get_task_comments(task_id)
+                    if str(c.get("id") or "") == comment_id), None)
+    if comment is None:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    author_id = str(comment.get("author_id") or "")
+    own = not author_id or author_id == str(getattr(principal, "id", "") or "")
+    if not own and not getattr(principal, "is_admin", False):
+        raise HTTPException(status_code=403, detail="Only its author or an admin deletes a comment")
+    tasks_service.delete_task_comment(task_id, comment_id)
+    return {"deleted": True}
+
+
 @router.post("/{task_id}/assign")
-async def assign_agent(task_id: UUID, assign: AgentAssign):
+async def assign_agent(task_id: UUID, assign: AgentAssign, request: Request):
     """Assign an executor to a task and start it.
+
+    ``comment`` is what the person wants done or changed: it is saved on the
+    task first, so the run that starts reads it with the task's other
+    comments, and taken back if the assignment is refused.
 
     The policy and the launch live in :func:`tasks.assign.assign_executor_to_task`
     (an agent's own path, :func:`tasks.assign.assign_agent_to_task`, is
@@ -537,6 +590,10 @@ async def assign_agent(task_id: UUID, assign: AgentAssign):
     ``agent_id`` as before — the two original callers of this route (the
     dashboard, the terminal client) still send exactly that.
     """
+    comment_id = None
+    if (assign.comment or "").strip() and tasks_service.get_task(task_id):
+        comment_id = tasks_service.add_task_comment(
+            task_id, assign.comment, **_comment_author(request))["id"]
     try:
         if assign.executor is not None:
             return assign_executor_to_task(
@@ -553,11 +610,15 @@ async def assign_agent(task_id: UUID, assign: AgentAssign):
             assign.params,
             task_to_dict=task_to_dict,
         )
-    except AssignError as e:
-        raise HTTPException(status_code=e.status, detail=e.detail)
-    except HTTPException:
-        raise
     except Exception as e:  # noqa: BLE001 - reported to the client as an HTTP error
+        # Nothing started, so the comment written for this run is not kept:
+        # the person still has it in the form and sends it again.
+        if comment_id:
+            tasks_service.delete_task_comment(task_id, comment_id)
+        if isinstance(e, AssignError):
+            raise HTTPException(status_code=e.status, detail=e.detail)
+        if isinstance(e, HTTPException):
+            raise
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -818,6 +879,60 @@ class TaskApproval(BaseModel):
     # Only for a run parked at its money cap (pending kind "budget"): the new
     # cap in USD, which must exceed what the task has already spent.
     budget_usd: Optional[float] = None
+    # With an approval: also switch the task's auto mode on, so the rest of
+    # its calls run without stopping here again ("approve and stop asking").
+    auto_approve: bool = False
+
+
+class TaskAutoApprove(BaseModel):
+    """The task's auto mode switch (common/auto_mode.py)."""
+    on: bool = True
+
+
+def _set_task_auto_approve(request: Request, task: Any, on: bool) -> None:
+    """Switch a task's auto mode, as the person of ``request``. Refused with
+    403 where the workspace's admin turned auto mode off. Audited."""
+    if on:
+        try:
+            from workspace import get_workspace_metadata
+            ws = str(getattr(task, "workspace", "") or "")
+            settings = (get_workspace_metadata(ws).get("settings") or {}) if ws else {}
+        except Exception:  # noqa: BLE001 - unreadable settings refuse auto mode, they never grant it
+            log.debug("auto mode: workspace settings unreadable", exc_info=True)
+            settings = {"allow_auto_approve": False}
+        if settings.get("allow_auto_approve") is False:
+            raise HTTPException(status_code=403, detail="Auto mode is turned off in this workspace")
+    if bool(getattr(task, "auto_approve", False)) == bool(on):
+        return
+    tasks_service.update_task(task.id, auto_approve=bool(on))
+    try:
+        tasks_service.append_task_activity_log(
+            task.id, "auto_mode_on" if on else "auto_mode_off",
+            "Auto mode on: tool calls run without asking" if on else "Auto mode off")
+    except Exception:  # noqa: BLE001 - the activity entry is a courtesy
+        log.debug("auto mode: activity log failed", exc_info=True)
+    audit.record(
+        "task.auto_approve", principal=identity.request_principal(request), object_type="task",
+        object_id=str(task.id), ip=identity.client_ip(request),
+        workspace=getattr(task, "workspace", None), details={"on": bool(on)},
+    )
+
+
+@router.put("/{task_id}/auto-approve")
+async def set_task_auto_approve(request: Request, task_id: UUID, payload: TaskAutoApprove):
+    """Switch a task's auto mode on or off.
+
+    While it is on, a tool call that would park the task for a person's
+    approval runs instead (agents/hooks.py), for this task and its subtasks.
+    A call a rule denies stays denied, and a run at its money cap still
+    pauses. A run already going reads the switch at its next gated call.
+    """
+    t = tasks_service.get_task(task_id)
+    if not t:
+        raise HTTPException(status_code=404, detail="Task not found")
+    access.require_visible(identity.request_principal(request), t.workspace)
+    _set_task_auto_approve(request, t, payload.on)
+    return {"task": task_to_dict(tasks_service.get_task(task_id))}
 
 
 @router.post("/{task_id}/approve")
@@ -872,6 +987,11 @@ async def approve_task_call(request: Request, task_id: UUID, payload: TaskApprov
             + ". Do not make that call. Continue the task another way, or explain "
             "why it cannot be finished without it and stop."
         )
+
+    # "Approve and stop asking": the switch goes on before the resumed run
+    # starts, so its next gated call already finds it.
+    if payload.approved and payload.auto_approve:
+        _set_task_auto_approve(request, t, True)
 
     params = {"description": resume_desc}
     try:

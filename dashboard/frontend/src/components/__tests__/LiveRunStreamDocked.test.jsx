@@ -52,6 +52,12 @@ describe('LiveRunStream as a tab', () => {
     // The steering box is outside the scrolling part, after it.
     expect(box.contains(steer)).toBe(false);
     expect(box.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // It is a strip across the panel's foot, under a line: no space around
+    // it, no frame of its own; the heading and the output carry the padding.
+    expect(steer.className).toMatch(/border-t/);
+    expect(steer.className).not.toMatch(/\b(p|px|pb|pt|m|mx|mb)-\d/);
+    expect(screen.getByTestId('run-steer-form').className).not.toMatch(/rounded|border/);
+    expect(box.className).toMatch(/px-6/);
   });
 });
 

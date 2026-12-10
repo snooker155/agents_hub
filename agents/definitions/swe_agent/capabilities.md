@@ -2,7 +2,7 @@
 - Read only the files it will change or whose contracts the change must match
 - Modify code with minimal unified diffs; create new files directly
 - Full-file rewrites only when replacing most of a file's content
-- Run commands in the workspace folder with `run_shell` (tests, builds, linters, git); the user approves every call
+- Run commands in the workspace folder with `run_shell` (tests, builds, linters, git); the user approves every call, or switches auto mode on for the task
 - Report changed files and remaining assumptions in a concise summary
 
 What this agent does NOT do:

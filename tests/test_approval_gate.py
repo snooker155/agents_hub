@@ -456,3 +456,90 @@ def test_a_new_run_does_not_inherit_the_previous_run_s_parked_call(gate_on, in_t
 
     hooks.clear_pending_approval(agent)
     assert hooks.pending_approval_for(agent) is None
+
+
+# -------------------- auto mode on a task --------------------
+#
+# A coding agent's task stopped, ended its run and started a new one at every
+# shell command. The task page's Auto switch (Task.auto_approve,
+# common/auto_mode.py) is the person's yes in advance to those calls.
+
+def test_auto_mode_on_the_task_runs_a_gated_call_without_parking(gate_on, in_task):
+    from tools import permission_policy as policy
+    ts.update_task(in_task.id, auto_approve=True)
+    guard = _guard()
+    assert guard.before("run_shell", {"command": "pytest -q"}) is None
+    assert guard.pending is None
+    assert ts.get_task(in_task.id).status != TaskStatus.awaiting_approval
+    verdict = policy.call_verdict("run_shell", object(), {"command": "pytest -q"})
+    assert verdict == {"evaluated_permission": "allow", "reason_code": "auto_mode_approved"}
+
+
+def test_auto_mode_on_the_parent_covers_its_subtasks(gate_on, monkeypatch):
+    from common.agent_context import current_task_id
+    parent = ts.create_task("the feature", workspace="acme")
+    sub = ts.add_subtask(parent.id, "one part")
+    token = current_task_id.set(str(sub.id))
+    try:
+        with pytest.raises(ApprovalSignal):
+            _guard().before("run_shell", {"command": "ls"})
+        ts.update_task(parent.id, auto_approve=True)
+        assert _guard().before("run_shell", {"command": "ls"}) is None
+    finally:
+        current_task_id.reset(token)
+
+
+def test_auto_mode_on_a_task_does_not_lift_a_denial(gate_on, in_task, monkeypatch):
+    ts.update_task(in_task.id, auto_approve=True)
+    monkeypatch.setattr(hooks, "run_pre_tool_use",
+                        lambda *a, **k: hooks.HookOutcome(decision="deny", reason="not here"))
+    assert _guard().before("run_shell", {"command": "ls"}) == "not here"
+
+
+def test_a_workspace_that_turned_auto_mode_off_still_parks_the_call(in_task, monkeypatch):
+    monkeypatch.setenv("AGENT_WORKSPACE", "acme")
+    monkeypatch.setattr(hooks, "load_hooks", lambda ws: {})
+    monkeypatch.setattr("workspace.get_workspace_metadata", lambda name: {
+        "settings": {"require_tool_approval": True, "allow_auto_approve": False}})
+    ts.update_task(in_task.id, auto_approve=True)
+    with pytest.raises(ApprovalSignal):
+        _guard().before("run_shell", {"command": "ls"})
+
+
+def test_the_switch_is_set_from_the_task_page(client, monkeypatch):
+    api, _ = client
+    task = ts.create_task("gated work", workspace="acme")
+    resp = api.put(f"/api/tasks/{task.id}/auto-approve", json={"on": True})
+    assert resp.status_code == 200 and resp.json()["task"]["auto_approve"] is True
+    assert ts.get_task(task.id).auto_approve is True
+    assert api.put(f"/api/tasks/{task.id}/auto-approve", json={"on": False}).json()["task"]["auto_approve"] is False
+    kinds = [e.get("type") for e in ts.get_task_activity_log(task.id)]
+    assert kinds[-2:] == ["auto_mode_on", "auto_mode_off"]
+
+    monkeypatch.setattr("workspace.get_workspace_metadata",
+                        lambda name: {"settings": {"allow_auto_approve": False}})
+    from routes import tasks as task_routes
+    monkeypatch.setattr(task_routes, "get_workspace_metadata",
+                        lambda name: {"settings": {"allow_auto_approve": False}}, raising=False)
+    refused = api.put(f"/api/tasks/{task.id}/auto-approve", json={"on": True})
+    assert refused.status_code == 403 and ts.get_task(task.id).auto_approve is False
+
+
+def test_approve_and_stop_asking_switches_auto_mode_on(client):
+    api, launched = client
+    task = _parked_task()
+    resp = api.post(f"/api/tasks/{task.id}/approve", json={"approved": True, "auto_approve": True})
+    assert resp.status_code == 200 and resp.json()["task"]["auto_approve"] is True
+    assert launched["agent_id"] == "swe_agent"
+    # A refusal never switches it on, whatever the body says.
+    other = _parked_task()
+    api.post(f"/api/tasks/{other.id}/approve", json={"approved": False, "auto_approve": True})
+    assert ts.get_task(other.id).auto_approve is False
+
+
+def test_the_agents_own_task_tool_cannot_switch_auto_mode_on():
+    from tools import task_management
+    for name in ("update_task", "create_task", "add_subtask"):
+        tool_ = getattr(task_management, name, None)
+        if tool_ is not None and getattr(tool_, "args", None) is not None:
+            assert "auto_approve" not in tool_.args, name

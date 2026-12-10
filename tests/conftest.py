@@ -395,6 +395,26 @@ def setup_code_accepted(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_notification_relay(monkeypatch):
+    """A notification made outside the backend process is relayed to the hub
+    over HTTP (plans/service.py ``_publish_notification``), and the hub it
+    finds is the developer's own on ``localhost:8000``: every notification a
+    test made popped up as a toast in their open dashboard ("A task needs
+    your approval", for a task that exists in no hub). The in-process publish
+    stays; the relay does not leave the suite."""
+    from plans import service as plan_service
+    real = plan_service._publish_notification
+
+    def _in_process_only(notification):
+        from common.session_broker import broker
+        loop = getattr(broker, "_loop", None)
+        if loop is not None and loop.is_running():
+            real(notification)
+
+    monkeypatch.setattr(plan_service, "_publish_notification", _in_process_only)
+
+
+@pytest.fixture(autouse=True)
 def _reset_workspace_context():
     """Every test starts outside any workspace. A run started in process sets
     the workspace on a context var its tools scope by

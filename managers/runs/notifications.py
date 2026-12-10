@@ -123,7 +123,8 @@ def _notify_task_run_finished(old: Dict[str, Any], new: Dict[str, Any]) -> None:
     (skips internal orchestrator-created tasks), and never the orchestrator's
     own successful routing runs: a routing run that fails leaves the task
     with nobody on it, so the person hears about that one. Stopped runs are
-    skipped too: the user stopped them.
+    skipped too: the user stopped them. So is a run that parked on a question
+    or an approval (``parked`` on its record): the task is waiting, not done.
     """
     try:
         if str(new.get("status") or "") not in _NOTIFY_TERMINAL_STATUSES:
@@ -135,6 +136,13 @@ def _notify_task_run_finished(old: Dict[str, Any], new: Dict[str, Any]) -> None:
         # every run reaching a terminal status — not only task-bound ones.
         from notify import rules as notify_rules
         notify_rules.evaluate_run_finished(new)
+
+        # Parked, not finished (lifecycle.close_run_from_result): the agent
+        # stopped to wait for an answer or an approval, and the park sends
+        # its own notification. "Task completed" here told the person the
+        # work was done each time the agent asked to run a command.
+        if new.get("parked"):
+            return
 
         task_id = new.get("task_id")
         agent_id = str(new.get("agent_id") or "")

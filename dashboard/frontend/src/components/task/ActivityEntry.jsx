@@ -26,6 +26,8 @@ const SENTENCES = {
   resumed: 'resumed',
   awaiting_input: 'awaitingInput',
   awaiting_approval: 'awaitingApproval',
+  auto_mode_on: 'autoModeOn',
+  auto_mode_off: 'autoModeOff',
   auto_review: 'reviewStarted',
   review_passed: 'reviewPassed',
   dependency_block: 'dependencyBlock',

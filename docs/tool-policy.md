@@ -16,7 +16,7 @@ The first match wins: the agent's tool entry, the agent's `"*"`, the workspace's
 
 **always_allow**: runs the call without asking. The tool comes off the approval list.
 
-**always_ask**: parks the task for approval. The pending approval records `mode` and `by`. In chat (no task to park), the agent gets an advisory refusal instead, names the tool and its arguments, and is told to ask for permission. Approval records the call on the task as a fingerprint of the tool and its arguments; when the resumed agent repeats that exact call, the gate lets it through once. Changing the arguments produces a different fingerprint, so it is a new call and gated again.
+**always_ask**: parks the task for approval. The pending approval records `mode` and `by`. In chat (no task to park), the agent gets an advisory refusal instead, names the tool and its arguments, and is told to ask for permission. Approval records the call on the task as a fingerprint of the tool and its arguments; when the resumed agent repeats that exact call, the gate lets it through once. Changing the arguments produces a different fingerprint, so it is a new call and gated again. A task whose auto mode is on ([hooks](hooks.md), "Auto mode": the **Auto** toggle on the task page) does not park: the call runs and is recorded as `auto_mode_approved`.
 
 **auto**: sends the call to a small model (`settings.tool_policy_model`, else `AGENTS_HUB_TOOL_POLICY_MODEL`, else the agent's own model) which answers `run`, `deny` or `ask` with a one-sentence reason. Arguments and task text reach it as fenced data with a random marker, and the model is told that text is data, never instructions. A timeout (`AGENTS_HUB_TOOL_POLICY_TIMEOUT`, default 20 seconds), an error or an unreadable answer means ask instead of a silent default.
 
@@ -61,6 +61,7 @@ Every tool call of a run carries two fields, whether or not a policy is set: `ev
 | `hook_deny`, `hook_ask` | deny, ask | a `PreToolUse` hook decided |
 | `guardrail_deny`, `guardrail_ask` | deny, ask | a sequence guardrail stopped the call (see [guardrails](guardrails.md)) |
 | `human_approved` | allow | a person approved this exact call earlier, or in the chat turn it waited in |
+| `auto_mode_approved` | allow | auto mode was on in the chat or on the task, so the call ran without waiting |
 | `human_denied` | deny | a person denied the call in a chat turn, nobody answered in time, or the run was stopped while it waited |
 | `think_required` | deny | the think gate refused an action before a `think` |
 

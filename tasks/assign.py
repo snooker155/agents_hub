@@ -313,6 +313,22 @@ def _assign_flow_to_task(
     return {"task": task_to_dict(updated), "run_id": run_id, "pending_approval": False}
 
 
+def _goal_with_comments(task_id: UUID, goal: str) -> str:
+    """A team's or a loop's goal with the task's comments after it.
+
+    An agent and a flow read the comments in their instruction
+    (``tasks.context.build_task_instruction``); a team and a loop are handed
+    a goal instead, so what people wrote on the task goes into it.
+    """
+    try:
+        from tasks.context import comments_section
+        block = comments_section(task_id)
+    except Exception:  # noqa: BLE001 - the goal stands without the comments
+        log.debug("task comments failed for %s", task_id, exc_info=True)
+        block = ""
+    return f"{goal}\n\n{block}" if block else goal
+
+
 def _assign_team_to_task(
     task_id: UUID, team_id: str, params: Optional[Dict[str, Any]], *, task_to_dict,
 ) -> Dict[str, Any]:
@@ -329,7 +345,7 @@ def _assign_team_to_task(
     """
     t = _assign_common_checks(task_id)
 
-    goal = str((params or {}).get("goal") or t.description or t.title or "")
+    goal = _goal_with_comments(task_id, str((params or {}).get("goal") or t.description or t.title or ""))
     from teams import launcher as team_launcher
     try:
         run = team_launcher.start_team_run(
@@ -357,7 +373,7 @@ def _assign_loop_to_task(
     the run id, and the process spawned (or queued) before this returns."""
     t = _assign_common_checks(task_id)
 
-    goal = str((params or {}).get("goal") or t.description or t.title or "")
+    goal = _goal_with_comments(task_id, str((params or {}).get("goal") or t.description or t.title or ""))
     from loops.launcher import start_loop_run
     run = start_loop_run(loop_id, goal, workspace=t.workspace, task_id=str(task_id))
     run_id = getattr(run, "loop_run_id", None)

@@ -91,7 +91,29 @@ describe('TaskOutcomeCard', () => {
     render(<TaskOutcomeCard task={taskWith(null)} />);
     fireEvent.click(screen.getByRole('button', { name: /outcomes.add/ }));
     fireEvent.click(screen.getByRole('button', { name: 'outcomes.save' }));
-    expect(screen.getByText('outcomes.rubricRequired')).toBeInTheDocument();
+    // The refusal shows in the window, where the form is.
+    expect(within(screen.getByRole('dialog')).getByText('outcomes.rubricRequired')).toBeInTheDocument();
+    expect(outcomesApi.setTaskOutcome).not.toHaveBeenCalled();
+  });
+
+  it('sets the criteria in a window over the card, which stays as it was', () => {
+    render(<TaskOutcomeCard task={taskWith({ rubric: RUBRIC, max_iterations: 3 }, [evaluation()])} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /outcomes.edit/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByLabelText('outcomes.rubric')).toHaveValue(RUBRIC);
+    // The card under it still shows the gradings and its own buttons.
+    expect(screen.getAllByTestId('outcome-evaluation')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /outcomes.gradeNow/ })).toBeInTheDocument();
+    // Cancel, the close button and Escape leave without saving.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'outcomes.cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /outcomes.edit/ }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /outcomes.edit/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'outcomes.close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(outcomesApi.setTaskOutcome).not.toHaveBeenCalled();
   });
 

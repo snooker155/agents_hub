@@ -9,6 +9,7 @@ export default {
   save: 'Speichern',
   saving: 'Speichern…',
   cancel: 'Abbrechen',
+  close: 'Schließen',
   gradeNow: 'Jetzt bewerten',
   grading: 'Bewerten…',
   gradeNowHint: 'Den letzten abgeschlossenen Lauf anhand der Rubrik bewerten. Es wird nichts neu gestartet.',

@@ -96,8 +96,18 @@ const KANBAN_COLUMNS = [
     dotColor: 'bg-red-500', dropBorder: 'border-red-300',
   },
   {
+    // A task a person stopped is not solved: it has a column of its own, not
+    // a place among the resolved ones.
+    id: 'stopped', labelKey: 'taskBoard.columns.stopped', targetStatus: 'stopped',
+    statuses: ['stopped'],
+    headerBg: 'bg-gray-100', headerText: 'text-gray-600',
+    dotColor: 'bg-gray-400', dropBorder: 'border-gray-300',
+    // Shown only while it holds a task, so the board keeps its width.
+    hideEmpty: true,
+  },
+  {
     id: 'resolved', labelKey: 'taskBoard.columns.resolved', targetStatus: 'resolved',
-    statuses: ['stopped', 'resolved'],
+    statuses: ['resolved'],
     headerBg: 'bg-purple-50', headerText: 'text-purple-700',
     dotColor: 'bg-purple-500', dropBorder: 'border-purple-300',
   },
@@ -762,7 +772,7 @@ export default function TaskBoard({
       ) : viewMode === 'kanban' ? (
         /* ── KANBAN VIEW ── */
         <div className="flex gap-3 overflow-x-auto items-stretch flex-1 min-h-0">
-          {KANBAN_COLUMNS.map((col, idx) => (
+          {KANBAN_COLUMNS.filter((col) => !col.hideEmpty || getColumnTasks(col).length > 0).map((col, idx) => (
             <KanbanColumn
               key={col.id}
               column={col}

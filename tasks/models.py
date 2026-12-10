@@ -369,6 +369,11 @@ class Task(BaseModel):
     # consumes the matching entry when it repeats the call, so an approval is
     # good for exactly that call, once, and not for the tool in general.
     approved_calls: List[Dict[str, Any]] = Field(default_factory=list)
+    # Auto mode (common/auto_mode.py): a person said yes in advance to every
+    # tool call this task's runs would stop to ask about, so they run without
+    # parking the task. Switched on the task page; covers the task's subtasks.
+    # A denied call stays denied, and the money cap still pauses the run.
+    auto_approve: bool = False
     should_decompose: bool = Field(default=False, description="Whether to automatically decompose this task")
 
     # Number of automatic retries already spent on this task after run failures.

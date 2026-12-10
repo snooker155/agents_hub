@@ -136,3 +136,51 @@ export const confirmStatusChange = (t, task, newStatus) => {
   if (newStatus !== 'todo' || !task || task.status === 'todo') return true;
   return window.confirm(t('taskDetails.confirmResetToTodo', { title: task.title }));
 };
+
+// Agents whose runs are not the work itself: routing, splitting, review and
+// grading (tasks/outcome.py NON_GRADED_AGENTS).
+const NON_WORKER_AGENTS = new Set(['orchestrator', 'code_reviewer', 'decomposer', 'outcome_grader']);
+
+/**
+ * Who last did the work of a task, to send it back to: `{kind, id}`, or null
+ * when nobody has yet. Read from the activity log, where every assignment is
+ * entered with its executor's name (`swe_agent`, or `flow:<id>` for the other
+ * kinds, tasks/service.py assign_executor); the task's own `executor` is
+ * cleared once a run ends.
+ */
+export function lastWorkExecutor(activityLog = []) {
+  for (let i = activityLog.length - 1; i >= 0; i -= 1) {
+    const entry = activityLog[i];
+    // Whoever worked before the task was reset to todo is not who to ask now.
+    if (entry?.type === 'history_cleared') return null;
+    if (entry?.type !== 'agent_assigned' && entry?.type !== 'container_agent') continue;
+    const name = String(entry.agent || '');
+    if (!name) continue;
+    const other = name.match(/^(flow|team|loop):(.+)$/);
+    if (other) return { kind: other[1], id: other[2] };
+    if (!name.includes(':') && !NON_WORKER_AGENTS.has(name)) return { kind: 'agent', id: name };
+  }
+  return null;
+}
+
+/**
+ * A task's history as one list, newest first: people's comments, the agents'
+ * results and the events of its activity log. Each item is
+ * `{kind: 'comment'|'result'|'event', at, entry}`.
+ */
+export function historyItems(activityLog = [], taskResults = []) {
+  const at = (value) => new Date(value || 0).getTime() || 0;
+  const items = [
+    ...activityLog.map((entry) => ({
+      kind: entry?.type === 'comment' ? 'comment' : 'event', at: at(entry?.timestamp), entry,
+    })),
+    ...taskResults.map((entry) => ({
+      kind: 'result', at: at(entry?.updated_at || entry?.timestamp || entry?.started_at), entry,
+    })),
+  ];
+  // Entries of the same moment keep the order they were written in, reversed
+  // with the rest.
+  return items.map((item, index) => ({ item, index }))
+    .sort((a, b) => (b.item.at - a.item.at) || (b.index - a.index))
+    .map(({ item }) => item);
+}

@@ -335,6 +335,11 @@ class HttpStateTransport(StateTransport):
         loop = getattr(result, "loop", None)
         if isinstance(loop, dict) and loop and "loop" not in extra:
             extra = {**extra, "loop": loop}
+        # The backend rebuilds a result from these fields and never sees its
+        # status: a run that parked says so itself (lifecycle.close_run_from_result).
+        parked = str(getattr(result, "status", "") or "")
+        if ok and parked in ("awaiting_input", "awaiting_approval") and "parked" not in extra:
+            extra = {**extra, "parked": parked}
         body = {
             "ok": ok,
             "agent_output": getattr(result, "agent_output", None),

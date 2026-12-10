@@ -9,6 +9,7 @@ export default {
   save: 'Save',
   saving: 'Saving…',
   cancel: 'Cancel',
+  close: 'Close',
   gradeNow: 'Grade now',
   grading: 'Grading…',
   gradeNowHint: 'Grade the latest completed run against the rubric. Nothing is relaunched.',
