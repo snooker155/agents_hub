@@ -333,3 +333,43 @@ def test_a_container_path_reaches_the_hub_as_the_hubs_path(remote, monkeypatch):
     # A path that is not under /workspace is sent as it is.
     with pytest.raises(ScopeError):
         ws_echo("/workspaces-elsewhere")
+
+
+def test_the_graph_tool_of_a_projects_run_reads_the_graph_through_the_hub(remote, monkeypatch):
+    """get_project_graph is given to an agent only in a run scoped to a
+    project, so it is not in the catalog the tool sweep walks, and its store
+    opened the database in the container: the run ended with RemoteStateError
+    at the tool's first call."""
+    import json as _json
+    from common.workspace_context import _project_ctx
+    from projects.graph_store import ProjectGraphStore
+    from projects.models import Project
+    from projects.storage import ProjectStore
+    from tools.project_graph import get_project_graph
+    monkeypatch.setattr(remote_state, "REMOTE_MODULES", remote_state.REMOTE_MODULES + (
+        "projects.storage", "projects.graph_store"))
+    with remote_state.hub_side():
+        mine = ProjectStore().add(Project(name="mine", workspace="acme"))
+        theirs = ProjectStore().add(Project(name="theirs", workspace="other"))
+        for project in (mine, theirs):
+            ProjectGraphStore().save(project.id, "process", [
+                {"id": "a", "data": {"label": "Order placed"}}], [], source="manual")
+
+    def read(project_id):
+        token = _project_ctx.set(project_id)
+        try:
+            return _json.loads(get_project_graph.invoke({"view": "process"}))
+        finally:
+            _project_ctx.reset(token)
+
+    assert read(mine.id)["nodes"] == [{"id": "a", "label": "Order placed"}]
+    # Another workspace's project stays out of reach from this run's token.
+    with pytest.raises(ScopeError):
+        read(theirs.id)
+
+    # A project an agent deletes takes its graphs with it, also from a container.
+    with remote_state.hub_side():
+        ProjectStore().delete(mine.id)
+    assert ProjectGraphStore().delete_project(mine.id) == 1
+    with remote_state.hub_side():
+        assert ProjectGraphStore().get(mine.id, "process") is None

@@ -588,6 +588,14 @@ turns that section into the next release.
 
 ### Fixed
 
+- An agent in a container could not read a project's graph: a chat or a task
+  scoped to a project ended at the first `get_project_graph` call with "the
+  database opened in an agent process that has no database". The graph store
+  read the database itself; its read and the removal of a deleted project's
+  graphs now go to the hub (projects/graph_store.py). The tool is given only
+  in a project's run, so the sweep that calls every catalog tool from such a
+  process never reached it. The agents image holds the code, so it has to be
+  rebuilt for containers to get this.
 - A task in auto mode whose run is in a container left no record of the
   commands auto mode let through. The run has no database, the approval row
   was written straight into it, and each such command ended as a warning

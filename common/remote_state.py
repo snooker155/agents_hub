@@ -129,6 +129,7 @@ REMOTE_MODULES: Tuple[str, ...] = (
     "memory.procedural",
     "memory.store",
     "plans.service",
+    "projects.graph_store",
     "projects.storage",
     "playground.store",
     "providers.catalog",

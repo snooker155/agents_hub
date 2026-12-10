@@ -12,6 +12,10 @@ across every process and host instead of relying on an OS-level file lock
 (same approach as [projects.storage.ProjectStore]). An existing
 ``project_graphs.json`` is imported once on first use and renamed
 ``.migrated``.
+
+An agent container has no database: there ``get`` and ``delete_project``, the
+two calls an agent's tools make, go to the hub (common/remote_state.py). The
+rest is called by the hub's own routes only.
 """
 from __future__ import annotations
 
@@ -19,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from common import remote_state
 from common.docstore import DocStore
 from common.paths import PROJECT_GRAPHS_FILE
 
@@ -39,6 +44,8 @@ class ProjectGraphStore:
         return f"{project_id}:{view}"
 
     def get(self, project_id: str, view: str, timeout: float = 10.0) -> Optional[Dict[str, Any]]:
+        if remote_state.is_remote():
+            return _graph(str(project_id), view)
         return self.docs.get(self._key(project_id, view))
 
     def save(self, project_id: str, view: str, nodes: List[dict], edges: List[dict],
@@ -156,9 +163,25 @@ class ProjectGraphStore:
 
     def delete_project(self, project_id: str, timeout: float = 10.0) -> int:
         """Remove all saved views for a project (used on project delete)."""
+        if remote_state.is_remote():
+            return _delete_project_graphs(str(project_id))
         prefix = f"{project_id}:"
         with self.docs.transaction():
             keys = [k for k in self.docs.keys() if k.startswith(prefix)]
             for k in keys:
                 self.docs.delete(k)
             return len(keys)
+
+
+# ── the hub's half of an agent container's calls ─────────────────────────────
+
+@remote_state.hub_call("project:project_id")
+def _graph(project_id: str, view: str) -> Optional[Dict[str, Any]]:
+    return ProjectGraphStore().get(project_id, view)
+
+
+# Called after the project itself is deleted, when the scope has no record
+# left to check: what it removes then is graphs no project owns.
+@remote_state.hub_call("project:project_id")
+def _delete_project_graphs(project_id: str) -> int:
+    return ProjectGraphStore().delete_project(project_id)
