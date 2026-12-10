@@ -35,6 +35,26 @@ directory mounted read-write at `/workspace`. No hub environment and no state
 directory reach it. Docker down means the command is refused, never run on the
 host. The rest of the turn (file tools, web, MCP) runs with the hub's rights.
 
+A command gets 120 seconds unless it asks for more (`timeout`), and at most
+600: the ceiling is for what takes minutes by nature, a dependency install or
+a whole test suite. `AGENTS_HUB_SHELL_MAX_TIMEOUT` moves the ceiling (seconds,
+30 to 3600). A command that runs out of time answers that it timed out, and
+has verified nothing. The same limits hold in `local` mode.
+
+The agents image holds what a coding agent checks its work with: Python and
+`pytest`, git, and Node.js 22 with `npm`. A project's own packages are not in
+it: they are installed into the project folder by the project's own command
+(`npm ci`, `pip install` into a folder of the workspace), from inside the
+container, where they are built for it. Packages installed on a macOS host
+do not run there, and the other way round.
+
+`local` mode has none of this fence: a command is a process on the hub's
+host, as the hub's user, with the hub's files and network in reach; only the
+secrets among its environment variables are taken out. A workspace whose
+repository holds code that is not yours to trust, and the system workspace,
+belong in `docker` mode (the workspace's Settings tab, or
+`PUT /api/workspaces/{name}/agent-mode`).
+
 ## No database in a container
 
 An agent container never opens the hub's database, on SQLite or Postgres, and

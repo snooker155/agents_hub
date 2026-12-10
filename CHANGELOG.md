@@ -15,6 +15,47 @@ turns that section into the next release.
 
 ### Added
 
+- The outcome grader reads what a run did, not only what it said. A coding
+  agent edited a component no page imported, its one check ended
+  `vite: command not found`, and its answer said the work was done; a grader
+  that read the answer would have agreed. For an agent run the grading
+  prompt now carries the diff of every file the file tools changed and
+  every command with its exit code and the end of its output, for all the
+  runs of the attempt since the last grading, and the grader is told that
+  this record wins over the answer and that a command which did not exit 0
+  verified nothing (`run_evidence` in `evals/graders.py`, docs/outcomes.md).
+  A task's agent run keeps those diffs on its record as a chat run does
+  (`artifacts`), which it did not before. The same record reaches the
+  `rubric` grader of an eval set.
+
+- A reviewer reads the same record. The Code Reviewer took the files to
+  review from the worker's summary, so it reviewed what the worker said it
+  had changed. Its instruction, and the Verifier's, now carries **WHAT THE
+  HUB RECORDED OF THE WORK** for all the work runs of the task; those files
+  are its scope, and it reports a change the summary claims that the record
+  does not hold, a check that did not exit 0 and a changed file nothing
+  imports (docs/tasks.md, "What the reviewer reads").
+
+- The Code Reviewer runs the project's checks, with one approval for all of
+  them. The new tool `run_commands` takes a list of shell commands and runs
+  them one after another, each with its own exit code; the list is one call,
+  so a person reads it on one card and answers once, and the approval covers
+  that exact list. The reviewer holds it with the policy `always_ask`: the
+  task waits in `awaiting_approval` (a move a task in `reviewing` could not
+  make before) and returns to `reviewing` with the answer. The tool is
+  classed like `run_shell` (the approval list, the capability guard, the
+  system workspace rule), so the seeded reviewer now carries
+  `capability_override`, and an agent of your own that reads private data and
+  lists the reviewer among its delegates is refused by the guard until it
+  gets an override or drops the delegate (docs/hooks.md, "One yes for a list
+  of commands").
+
+- The agents image holds Node.js 22 with `npm`, and `pytest`. In docker
+  mode an agent's commands run in that image, and without them a web
+  frontend's checks could not run there at all and `system_run_tests` ended
+  at "No module named pytest". Rebuild the base image on the Containers page
+  to get them.
+
 - Committing a project's changes from its Repository tab. The card that
   showed git's status as text now lists the changed files of the project's
   own repository, a row each with its mark and lines; a row opens the file
@@ -141,6 +182,20 @@ turns that section into the next release.
   `LLAMA_SERVER_BIN` (the docker image).
 
 ### Changed
+
+- On a task's History tab the filter (all, comments, results, events) stands
+  beside the heading; it was at the card's far edge.
+- On the Deploy tab of the system workspace's project the branch a version is
+  built from is picked in a narrow field with a search: a row is the branch
+  with its commit under it, and the picked branch's commit and message are
+  written out under the field. It was one select whose every option was the
+  branch, the commit and the whole message in a single line. **Build
+  version** is as tall as the field.
+
+- A command an agent runs with `run_shell` gets 120 seconds by default and
+  up to 600 when it asks (`timeout`); they were 30 and 120, which neither a
+  dependency install nor a whole test suite fits in.
+  `AGENTS_HUB_SHELL_MAX_TIMEOUT` moves the ceiling (docs/containers.md).
 
 - The Chat page's message box has no line on how to type under it any more:
   the footer holds the auto mode switch and the context meter, and what the
@@ -468,6 +523,30 @@ turns that section into the next release.
   projects and deployments keep theirs.
 
 ### Fixed
+
+- On the Deploy tab of the system workspace's project the reason no version
+  can be made primary is said in the page's language. The server's English
+  sentence stood after the translated opening ("...но сделать основной
+  нельзя: The hub runs as a process on the host..."). The status now names
+  the reason by a word too (`switch_blocked_code`, `switch_blocked_params`),
+  and the page has a sentence for each; one it has no sentence for still
+  comes as the server wrote it.
+
+- The hub no longer runs a repository's hooks or the file system monitor of
+  its config when it works on a project's repository, and git gets none of
+  the hub's secrets in its environment. A repository in a workspace is
+  written by agents, and the hub runs git there as itself, on its host and
+  outside any approval: a hook an agent left in `.git/hooks` ran with the
+  hub's environment at the next commit, pull, switch or merge made from the
+  page, in docker mode too, where the agent's own commands are fenced in.
+  Every such git call now carries `core.hooksPath=/dev/null` and
+  `core.fsmonitor=false` (connectors/git/git_ops.py; the system copy's and a
+  version build's too), so a project's own hooks do not run for what the hub
+  does. An agent's file tools refuse to write, move or delete inside a
+  repository's `.git` folder. What remains: an agent with a shell in `local`
+  mode can still edit `.git/config`, and other settings there name programs
+  as well (filters, a credential helper, an ssh command); docker mode for
+  such a workspace is the fence (docs/containers.md).
 
 - A file changed by an agent in a chat that belongs to a project opens in
   the chat's Artifacts panel again (its text, its card in Files mode, its
