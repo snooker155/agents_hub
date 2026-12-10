@@ -7,6 +7,11 @@ import { useChatPage } from './context';
 // On a phone there is no room beside the conversation: a panel covers the
 // whole screen instead, and its X closes it as anywhere else.
 const PHONE_SHEET = 'max-sm:fixed max-sm:inset-0 max-sm:z-40 max-sm:min-w-0 max-sm:w-auto max-sm:pt-safe max-sm:pb-safe';
+// A column's heading is as tall as the bar beside it: the chat's top bar on a
+// wide screen (60px), and on a phone, where the column is the whole screen,
+// the app's top bar it takes the place of (3rem over its rule, as that bar
+// is measured: Layout.jsx).
+const HEADER = 'px-4 h-[60px] max-sm:h-12 max-sm:box-content border-b border-gray-200 flex items-center justify-between shrink-0';
 
 // Below this window width the Artifacts column shows its list alone and an
 // item over the whole column, since beside the chat it is too narrow for both.
@@ -21,7 +26,7 @@ const ARTIFACTS_SIDE_BY_SIDE_FROM = 2300;
 function Column({ width, title, icon: Icon, actions = null, onClose, t, children, testId }) {
   return (
     <div className={`${width} ${PHONE_SHEET} bg-white border-l border-gray-200 flex flex-col min-h-0`} data-testid={testId}>
-      <div className="px-4 h-[60px] border-b border-gray-200 flex items-center justify-between shrink-0">
+      <div className={HEADER}>
         {typeof title === 'string' ? (
           <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-1.5">
             {Icon && <Icon className="w-4 h-4 text-indigo-500" />}
@@ -65,7 +70,7 @@ export default function ChatSidePanel() {
   if (!showArtifacts && !showProcess) return null;
 
   const processHeader = (
-    <div className="px-4 h-[60px] border-b border-gray-200 flex items-center justify-between shrink-0">
+    <div className={HEADER}>
       <div>
         <h3 className="text-sm font-semibold text-gray-800">{t('chat.agentProcess')}</h3>
         {processInsights?.session_id && (

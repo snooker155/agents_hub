@@ -32,6 +32,7 @@ import NoWorkspaceScreen from './NoWorkspaceScreen';
 import AccountMenu from './AccountMenu';
 import { PHONE_QUERY } from '../lib/phone';
 import { PhoneTitleSlot } from './phoneTitleSlot';
+import { useAppMenuOpener, useCurrentPhoneLead } from './phoneNav';
 
 const SIDEBAR_COLLAPSED_KEY = 'agents_hub_sidebar_collapsed';
 // The project mark, also the browser tab icon (index.html); served from public/.
@@ -108,6 +109,12 @@ const Layout = ({ children }) => {
   // The phone top bar's title slot (PageLayout.jsx, PhoneTitleSlot).
   const [phoneTitleSlot, setPhoneTitleSlot] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // A page may put the button of a drawer of its own in the menu button's
+  // place on a phone (phoneNav.js: the Chat page's list of chats), and opens
+  // the menu from inside that drawer.
+  const phoneLead = useCurrentPhoneLead();
+  const openMenuDrawer = useCallback(() => setDrawerOpen(true), []);
+  useAppMenuOpener(openMenuDrawer);
   const sidebarCollapsed = narrow ? false : sidebarPref;
   const modelPickerRef = useRef(null);
   // Any navigation closes the drawer: adjust state while rendering rather
@@ -445,14 +452,16 @@ const Layout = ({ children }) => {
       {/* First-run onboarding (auto-opens once; re-openable from Docs) */}
       <OnboardingModal />
       {narrow && drawerOpen && (
-        <div className="fixed inset-0 z-40 bg-black/40" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+        // Over a page's own drawer (the Chat page's list of chats, z-50), which
+        // the menu slides in over and leaves where it is.
+        <div className="fixed inset-0 z-[55] bg-black/40" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
       )}
       {/* Sidebar: a column beside the page, or on a phone a drawer over it */}
       <div
         inert={narrow && !drawerOpen}
         className={`${
           narrow
-            ? `fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] pt-safe pb-safe transition-transform duration-200 ${drawerOpen ? 'translate-x-0' : '-translate-x-full'}`
+            ? `fixed inset-y-0 left-0 z-[60] w-72 max-w-[85vw] pt-safe pb-safe transition-transform duration-200 ${drawerOpen ? 'translate-x-0' : '-translate-x-full'}`
             : `${sidebarCollapsed ? 'w-16' : 'w-64'} h-full relative z-40 transition-[width] duration-200`
         } bg-white shadow-md border-r border-gray-200 flex flex-col shrink-0`}
       >
@@ -749,12 +758,13 @@ const Layout = ({ children }) => {
         {narrow && (
           <div className="bg-white border-b border-gray-200 h-12 box-content pt-safe shrink-0 flex items-center gap-2 px-3 z-30">
             <button
-              onClick={toggleSidebar}
-              title={t('layout.openMenu')}
-              aria-label={t('layout.openMenu')}
+              onClick={phoneLead ? phoneLead.onClick : toggleSidebar}
+              title={phoneLead?.label || t('layout.openMenu')}
+              aria-label={phoneLead?.label || t('layout.openMenu')}
+              data-testid="phone-lead"
               className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-indigo-600 transition-colors shrink-0"
             >
-              <Menu className="w-5 h-5" />
+              {phoneLead?.icon ? <phoneLead.icon className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
             {/* The page's title (PageHeader, AppBar) is drawn here; a page
                 without one leaves the mark and the name. */}

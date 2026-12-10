@@ -80,6 +80,35 @@ function resolveConversationTitle({ text, attachmentLine, convRecord, t }) {
     : convRecord.title;
 }
 
+// What rides with a message, as the server takes it: for a chat turn (below)
+// and for a turn of the Assistant (pages/Assistant.jsx).
+export function attachmentPayload(pendingAttachments, selectedWorkspace) {
+  return (pendingAttachments || []).map((a) => ({
+    filename: a.filename,
+    // A workspace file travels as its id; the server loads its text
+    // (chat/attachments.py), so the content is not sent again.
+    content: a.file_id ? '' : a.content,
+    store_to_workspace: Boolean(a.store_to_workspace && selectedWorkspace),
+    ...(a.file_id ? { file_id: a.file_id } : {}),
+    // A quoted passage: where it is from (chat/quote.js).
+    ...(isQuote(a) ? { quote_of: a.quote_of } : {}),
+  }));
+}
+
+// Pointers only: the server renders each entity into the prompt at request
+// time (chat/references.py), so nothing stale is sent.
+export function referencePayload(pendingReferences) {
+  return (pendingReferences || []).map((r) => ({ kind: r.kind, id: r.id, label: r.label || '' }));
+}
+
+// The names of both, for the person's line in a transcript.
+export function attachedNames(pendingAttachments, pendingReferences) {
+  return [
+    ...(pendingAttachments || []).filter((a) => !isQuote(a)).map((a) => a.filename),
+    ...(pendingReferences || []).map((r) => r.label || `${r.kind} ${r.id}`),
+  ].filter(Boolean);
+}
+
 // The body `streamChat` posts: everything the backend needs to run one turn
 // against whichever of agent / flow / team this send targets.
 function buildStreamRequestBody({
@@ -103,19 +132,8 @@ function buildStreamRequestBody({
     conversation_title: convTitle,
     client_id: clientId,
     history: historyPayload,
-    attachments: (pendingAttachments || []).map((a) => ({
-      filename: a.filename,
-      // A workspace file travels as its id; the server loads its text
-      // (chat/attachments.py), so the content is not sent again.
-      content: a.file_id ? '' : a.content,
-      store_to_workspace: Boolean(a.store_to_workspace && selectedWorkspace),
-      ...(a.file_id ? { file_id: a.file_id } : {}),
-      // A quoted passage: where it is from (chat/quote.js).
-      ...(isQuote(a) ? { quote_of: a.quote_of } : {}),
-    })),
-    // Pointers only — the server renders each entity into the prompt at
-    // request time (chat/references.py), so nothing stale is sent.
-    references: (pendingReferences || []).map((r) => ({ kind: r.kind, id: r.id, label: r.label || '' })),
+    attachments: attachmentPayload(pendingAttachments, selectedWorkspace),
+    references: referencePayload(pendingReferences),
   };
 }
 

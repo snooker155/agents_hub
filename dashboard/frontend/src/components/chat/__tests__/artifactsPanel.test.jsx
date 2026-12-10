@@ -11,14 +11,15 @@ vi.mock('../../GraphMirror', () => ({ default: () => null }));
 vi.mock('../../ProcessGraph', () => ({ default: () => null, TokenPill: () => null }));
 // The file's editor (components/code/FileWorkbench.jsx) stands in: what it was opened with.
 vi.mock('../../code/FileWorkbench', () => ({
-  default: ({ workspace, path }) => (
-    <div data-testid="file-workbench">{workspace}:{path}</div>
+  default: ({ workspace, path, fileRef }) => (
+    <div data-testid="file-workbench" data-file-ref={JSON.stringify(fileRef ?? null)}>{workspace}:{path}</div>
   ),
 }));
 
 import { MemoryRouter } from 'react-router-dom';
 import { I18nProvider } from '../../../i18n';
 import { ArtifactsPanel } from '../panels';
+import { artifactFileRef } from '../artifactFile';
 
 const ARTIFACTS = {
   'src/app.py': { op: 'modify', path: 'src/app.py', diff: '@@ -1 +1 @@\n-old\n+new', additions: 1, deletions: 1 },
@@ -85,6 +86,10 @@ describe('ArtifactsPanel', () => {
     await waitFor(() => expect(getWorkspaceFileContent).toHaveBeenCalledWith('ws', 'src/app.py'));
     await waitFor(() => expect(screen.getByTestId('artifact-detail')).toHaveTextContent('print("now")'));
     expect(screen.getByTestId('artifact-detail').querySelector('.hl-code-block__lang')).toHaveTextContent('python');
+    // The code runs to the panel's edges: nothing pads the block.
+    const holder = screen.getByTestId('artifact-detail').querySelector('.hl-code-block').parentElement;
+    expect(holder.className).not.toMatch(/(^|\s)p[xytblr]?-[1-9]/);
+    expect(holder.className).toContain('[&>.hl-code-block]:m-0');
     expect(screen.getByTestId('artifact-detail')).not.toHaveTextContent('-old');
   });
 
@@ -112,6 +117,36 @@ describe('ArtifactsPanel', () => {
   it('says so when there is nothing yet', () => {
     draw({ artifacts: {}, views: [] });
     expect(screen.getByText(/No files or views yet/)).toBeInTheDocument();
+  });
+
+  it('reads a file a chat in a project changed by what its link names, not by the agent\'s own path', async () => {
+    // The agent worked in the project's folder: `path` is from there, and the
+    // workspace has no file at it. The link is the file's own page.
+    const inProject = {
+      'app/board.jsx': {
+        op: 'modify', path: 'app/board.jsx', diff: '@@ -1 +1 @@\n-a\n+b', additions: 1, deletions: 1,
+        url: '/artifacts?file=file_665931a16d144271',
+      },
+    };
+    getWorkspaceFileContent.mockClear();
+    draw({ artifacts: inProject, views: [], workspace: 'ws' });
+    await waitFor(() => expect(getWorkspaceFileContent).toHaveBeenCalledWith('ws', { fileId: 'file_665931a16d144271' }));
+    expect(getWorkspaceFileContent).not.toHaveBeenCalledWith('ws', 'app/board.jsx');
+    await waitFor(() => expect(screen.getByTestId('artifact-detail')).toHaveTextContent('print("now")'));
+    // Still shown under the name the turn gave it, and edited as the same file.
+    expect(screen.getAllByTitle('app/board.jsx').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTestId('artifact-editor'));
+    expect(screen.getByTestId('file-workbench')).toHaveTextContent('ws:app/board.jsx');
+    expect(screen.getByTestId('file-workbench').dataset.fileRef).toBe('{"fileId":"file_665931a16d144271"}');
+  });
+
+  it('names a changed file for the workspace as its link does', () => {
+    expect(artifactFileRef({ path: 'a.py', url: '/artifacts?file=file_1' })).toEqual({ fileId: 'file_1' });
+    // A file the registry does not follow: its path from the workspace's folder.
+    expect(artifactFileRef({ path: 'a.env', url: '/workspaces/ws?tab=files&file=site%2F.cfg%2Fa.env' })).toBe('site/.cfg/a.env');
+    // No link (an older entry, a deleted file): the path as given.
+    expect(artifactFileRef({ path: 'src/app.py' })).toBe('src/app.py');
+    expect(artifactFileRef({ path: 'src/app.py', url: '/artifacts' })).toBe('src/app.py');
   });
 
   it('opens a code file in the editor, which alone has Run', () => {

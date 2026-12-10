@@ -11,8 +11,8 @@ export default {
     title: 'Voice settings',
     voiceOnly: 'Voice only',
     voiceOnlyHint: 'What you say is sent at once and every answer is read aloud. The text field is hidden.',
-    muted: 'No sound',
-    mutedHint: 'Answers are shown, never read aloud.',
+    pushToTalk: 'Push to talk',
+    pushToTalkHint: 'In the chat the microphone is not open all the time: press it and speak, then press it again, or let go, to send.',
     voice: 'Voice',
     modelVoice: 'Default: {{voice}}',
     providerDefault: 'model voice',
@@ -27,10 +27,22 @@ export default {
     wakePhraseHint: 'Said first, then the request: "Assistant, what failed today?". Empty means "assistant" in any of the interface languages.',
   },
   newThread: 'New conversation',
+  // Inside the Chat page: the cross in the message box that closes it.
+  backToChat: 'Back to the chat',
   hideTranscript: 'Hide the transcript',
   showTranscript: 'Show the transcript',
-  emptyVoice: 'Hold the button or Space and ask anything about your workspaces.',
+  emptyVoice: 'Hold the button or Space and ask anything.',
+  // A phone has no Space to hold.
+  emptyVoicePhone: 'Hold the button and ask anything.',
   emptyText: 'Type a question below: there is no way to listen in this browser.',
+  // Inside the Chat page (the voice assistant button): asked in the chat's message box.
+  emptyChat: 'Say it or write it below: ask anything.',
+  // The Chat page's box is switched off (Voice only): there is nowhere to write.
+  emptyChatVoice: 'Just speak: ask anything.',
+  // Push to talk in the Chat page: the box's microphone is pressed to speak.
+  emptyChatPush: 'Press the microphone and speak, or write below: ask anything.',
+  emptyChatPushVoice: 'Press the microphone and ask anything.',
+  emptyChatText: 'Write a question below: there is no way to listen in this browser.',
   emptyConversation: 'Start a conversation and just talk: after every answer the assistant listens again.',
   emptyWake: 'Say "{{phrase}}" and your request, on this page or any other page of the hub.',
   tapOrSayStop: 'Tap or say "stop"',
@@ -39,6 +51,7 @@ export default {
     modes: {
       hold: 'Hold to talk',
       holdHint: 'Hold the button or Space while you speak.',
+      holdHintPhone: 'Hold the button while you speak.',
       conversation: 'Conversation',
       conversationHint: 'Once started, it listens all the time and waits for your answer after each of its own.',
       wake: 'Wake phrase',
@@ -47,6 +60,7 @@ export default {
     start: 'Start a conversation',
     end: 'End the conversation',
     tapToStart: 'Tap to start a conversation, or press Space',
+    tapToStartPhone: 'Tap to start a conversation',
     conversing: 'Go ahead, I am listening. Say "goodbye" or tap to end',
     callNow: 'Listen now',
     sleep: 'Stop listening for a request',
@@ -55,6 +69,7 @@ export default {
   },
   talk: 'Hold to talk',
   hold: 'Hold to talk, or hold Space',
+  holdPhone: 'Hold to talk',
   release: 'Release to send',
   micOpening: 'Opening the microphone…',
   transcribing: 'Turning it into text',

@@ -7,6 +7,7 @@ vi.mock('../../api', () => ({
   saveChat: vi.fn(),
   deleteChat: vi.fn(),
   importChats: vi.fn(),
+  setChatDetails: vi.fn(),
 }));
 
 // The live stream is a separate concern with its own tests; here it only has to
@@ -18,7 +19,7 @@ vi.mock('../stream', () => ({
   useChannel: (channel, handler) => { if (channel) handlers.set(channel, handler); },
 }));
 
-import { deleteChat, getChat, importChats, listChats, saveChat } from '../../api';
+import { deleteChat, getChat, importChats, listChats, saveChat, setChatDetails } from '../../api';
 import {
   LEGACY_STORAGE_KEY, MIGRATED_FLAG_KEY, SYNC_DEBOUNCE_MS, useConversationStore,
 } from '../chatStore';
@@ -48,6 +49,7 @@ beforeEach(() => {
   getChat.mockResolvedValue({ data: CONV });
   saveChat.mockResolvedValue({ data: {} });
   deleteChat.mockResolvedValue({ data: { deleted: true } });
+  setChatDetails.mockResolvedValue({ data: {} });
   importChats.mockResolvedValue({ data: { imported: 0, skipped: 0 } });
 });
 
@@ -226,6 +228,71 @@ describe('useConversationStore', () => {
 
     expect(deleteChat).toHaveBeenCalledWith('c1');
     expect(result.current.conversations).toHaveLength(0);
+  });
+
+  it('renames a chat it has not loaded on the server, that field alone', async () => {
+    vi.useFakeTimers();
+    listChats.mockResolvedValue({ data: { items: [summary(CONV)], total: 1 } });
+    const { result } = renderHook(() => useConversationStore(null));
+    await act(async () => {});
+
+    await act(async () => { await result.current.updateConversation('c1', { title: 'Release plan' }); });
+    await settle();
+
+    expect(setChatDetails).toHaveBeenCalledWith('c1', { title: 'Release plan' }, 'this-tab');
+    // The title is a person's now; the transcript was never here to write.
+    expect(result.current.conversations[0]).toMatchObject({ title: 'Release plan', title_named: true });
+    expect(saveChat).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('renames a conversation with the Assistant on the server even when it is open here', async () => {
+    vi.useFakeTimers();
+    // Its record is the Assistant's own: this tab never writes it whole.
+    const thread = { ...CONV, id: 'assistant~user-local~s1', origin: 'assistant', title: 'what failed today' };
+    listChats.mockResolvedValue({ data: { items: [summary(thread)], total: 1 } });
+    getChat.mockResolvedValue({ data: thread });
+    const { result } = renderHook(() => useConversationStore(thread.id));
+    await act(async () => {});
+    await settle();
+
+    await act(async () => { await result.current.updateConversation(thread.id, { title: 'Failures' }); });
+    await settle();
+
+    expect(setChatDetails).toHaveBeenCalledWith(thread.id, { title: 'Failures' }, 'this-tab');
+    expect(result.current.conversations[0]).toMatchObject({ title: 'Failures' });
+    expect(saveChat).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('puts the row back when the server refuses the change', async () => {
+    listChats.mockResolvedValue({ data: { items: [summary({ ...CONV, project_id: 'p1' })], total: 1 } });
+    setChatDetails.mockRejectedValue(new Error('400'));
+    const { result } = renderHook(() => useConversationStore(null));
+    await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+
+    let ok;
+    await act(async () => { ok = await result.current.updateConversation('c1', { project_id: 'p2' }); });
+
+    expect(ok).toBe(false);
+    expect(result.current.conversations[0].project_id).toBe('p1');
+  });
+
+  it('moves a loaded chat by writing it whole, like any change to it', async () => {
+    vi.useFakeTimers();
+    listChats.mockResolvedValue({ data: { items: [summary(CONV)], total: 1 } });
+    const { result } = renderHook(() => useConversationStore('c1'));
+    await act(async () => {});
+    await settle();
+
+    await act(async () => { await result.current.updateConversation('c1', { project_id: 'p1' }); });
+    await settle();
+
+    expect(setChatDetails).not.toHaveBeenCalled();
+    expect(saveChat).toHaveBeenCalledTimes(1);
+    expect(saveChat.mock.calls[0][0]).toMatchObject({ id: 'c1', project_id: 'p1' });
+    expect(saveChat.mock.calls[0][0].messages).toHaveLength(1);
+    vi.useRealTimers();
   });
 
   it('reports a failing write instead of losing it silently', async () => {

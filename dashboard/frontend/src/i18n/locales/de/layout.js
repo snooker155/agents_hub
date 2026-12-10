@@ -14,8 +14,6 @@ export default {
   workspacePicker: {
     search: 'Workspace suchen',
     noMatch: 'Kein Workspace passt zu „{{q}}“',
-    tasks_one: '{{count}} Aufgabe',
-    tasks_other: '{{count}} Aufgaben',
     attached: 'verknüpfter Ordner',
     manage: 'Workspaces verwalten',
   },

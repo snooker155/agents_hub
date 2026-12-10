@@ -154,11 +154,16 @@ function MessageEntities({ entities }) {
         const noun = t(`chat.entityKind.${e.kind}`, { defaultValue: e.noun || e.kind });
         const action = t(`chat.entityAction.${e.action}`, { defaultValue: e.action });
         const external = /^https?:\/\//i.test(e.url || '');
+        // What was only looked at says so on hover alone: most chips are
+        // that, and the word on each of them is noise. A record that was
+        // made or changed names it on the chip.
+        const quiet = e.action === 'viewed';
+        const title = action ? `${noun} · ${action}` : noun;
         const inner = (
           <>
             <span aria-hidden="true">{e.icon}</span>
             <span className="truncate max-w-[14rem] font-medium">{e.title}</span>
-            <span className="text-gray-400 flex-shrink-0">{action}</span>
+            {!quiet && <span className="text-gray-400 flex-shrink-0">{action}</span>}
             <ArrowUpRight className="w-3 h-3 flex-shrink-0 text-gray-400" />
           </>
         );
@@ -166,11 +171,11 @@ function MessageEntities({ entities }) {
           + 'bg-gray-50 px-2 py-0.5 text-[11px] text-gray-600 transition-colors '
           + 'hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700';
         return external ? (
-          <a key={`${e.kind}:${e.id}`} href={e.url} title={noun} target="_blank" rel="noreferrer noopener" className={cls}>
+          <a key={`${e.kind}:${e.id}`} href={e.url} title={title} target="_blank" rel="noreferrer noopener" className={cls}>
             {inner}
           </a>
         ) : (
-          <Link key={`${e.kind}:${e.id}`} to={e.url} title={noun} className={cls}>
+          <Link key={`${e.kind}:${e.id}`} to={e.url} title={title} className={cls}>
             {inner}
           </Link>
         );

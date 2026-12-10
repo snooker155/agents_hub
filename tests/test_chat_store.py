@@ -195,6 +195,36 @@ def test_a_stopped_turn_the_transcript_never_held_is_added():
     assert chat_store.mark_stopped("missing", run_id="r9", user_message="x") is False
 
 
+def test_a_rename_or_a_move_changes_that_field_and_keeps_the_rest():
+    """The chat list renames a conversation it never loaded: the transcript,
+    the other fields and the conversation's place in the list stay."""
+    from common import chat_store
+
+    saved = chat_store.save_chat(_chat("c1", experimental={"pinned": True}))
+
+    listed = chat_store.set_details("c1", {"title": "Release plan"})
+    assert listed["title"] == "Release plan" and listed["messages"] == []
+    assert listed["message_count"] == 2
+    got = chat_store.get_chat("c1")
+    assert got["title"] == "Release plan"
+    # A person's title: the model does not name the conversation over it.
+    assert got["title_named"] is True
+    assert [m["content"] for m in got["messages"]] == ["hello", "hi"]
+    assert got["experimental"] == {"pinned": True}
+    # A rename is not the conversation going on: the list keeps its order.
+    assert got["updated_at"] == saved["updated_at"]
+
+    chat_store.set_details("c1", {"project_id": "p1", "agent_id": "someone-else"})
+    got = chat_store.get_chat("c1")
+    assert got["project_id"] == "p1" and got["title"] == "Release plan"
+    # Only a title and a project are set this way.
+    assert got["agent_id"] == "assistant"
+    assert chat_store.list_chats()["items"][0]["project_id"] == "p1"
+
+    assert chat_store.set_details("c1", {"project_id": None})["project_id"] is None
+    assert chat_store.set_details("nope", {"title": "x"}) is None
+
+
 def test_saving_without_an_id_is_refused():
     from common import chat_store
 
@@ -250,3 +280,29 @@ def test_import_endpoint_takes_the_browsers_history(client):
 
     assert r.json() == {"imported": 2, "skipped": 0}
     assert client.get("/api/chats").json()["total"] == 2
+
+
+def test_the_list_renames_a_chat_and_moves_it_to_a_project_of_its_workspace(client):
+    from projects.models import Project
+    from projects.storage import ProjectStore
+
+    ProjectStore().add(Project(id="p-here", name="Website", workspace="default"))
+    ProjectStore().add(Project(id="p-there", name="Elsewhere", workspace="other"))
+    client.put("/api/chats/c1", json=_chat("c1"))
+
+    r = client.patch("/api/chats/c1", json={"title": "  Release plan  "})
+    assert r.status_code == 200
+    assert r.json()["title"] == "Release plan" and r.json()["messages"] == []
+    assert len(client.get("/api/chats/c1").json()["messages"]) == 2
+
+    assert client.patch("/api/chats/c1", json={"project_id": "p-here"}).json()["project_id"] == "p-here"
+    # The title was not sent: it stays.
+    assert client.get("/api/chats/c1").json()["title"] == "Release plan"
+    assert client.patch("/api/chats/c1", json={"project_id": None}).json()["project_id"] is None
+
+    assert client.patch("/api/chats/c1", json={"title": "   "}).status_code == 400
+    assert client.patch("/api/chats/c1", json={"project_id": "p-there"}).status_code == 400
+    assert client.patch("/api/chats/c1", json={"project_id": "no-such"}).status_code == 404
+    assert client.patch("/api/chats/nope", json={"title": "x"}).status_code == 404
+    got = client.get("/api/chats/c1").json()
+    assert got["title"] == "Release plan" and got["project_id"] is None

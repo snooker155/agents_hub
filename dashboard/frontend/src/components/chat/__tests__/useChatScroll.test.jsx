@@ -39,4 +39,29 @@ describe('useChatScroll', () => {
     fire();
     expect(scroller.scrollTop).toBe(900);
   });
+
+  it('does not follow the room made for the assistant\'s mark: the transcript stays where it is', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const { getByTestId } = render(<Host messages={['hi']} />);
+    const scroller = getByTestId('scroller');
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 900 });
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 });
+    scroller.scrollTop = 500;
+    // The mark comes: more room under the last message (ChatComposer sets it on the column).
+    scroller.style.setProperty('--chat-mark-room', '116px');
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 1016 });
+    fire();
+    expect(scroller.scrollTop).toBe(500);
+    // Something else changes height afterwards (a view loaded): not at the end any more, so not followed.
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 1100 });
+    fire();
+    expect(scroller.scrollTop).toBe(500);
+    // The mark goes, the reader being at the end of what is left: followed again from there.
+    scroller.style.removeProperty('--chat-mark-room');
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 900 });
+    fire();
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 960 });
+    fire();
+    expect(scroller.scrollTop).toBe(960);
+  });
 });

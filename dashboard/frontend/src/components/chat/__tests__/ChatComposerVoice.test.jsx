@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider, useI18n } from '../../../i18n';
 
@@ -23,6 +23,7 @@ vi.mock('../useChatVoice', () => ({
       ...voice,
       start: () => { voice.listening = true; voice.started += 1; },
       end: () => { voice.listening = false; voice.ended += 1; },
+      cancel: () => { voice.listening = false; voice.cancelled += 1; },
       active: () => voice.listening,
     };
   },
@@ -32,11 +33,14 @@ import ChatComposer from '../ChatComposer';
 import { ChatPageContext } from '../context';
 import { useChatSteering } from '../useChatSteering';
 
-// A voice message from the composer: the microphone stands in the Send
-// button's place while the box is empty, Space held in the empty box records,
-// and what was said is sent as a spoken message.
+// The composer's two voice buttons. The microphone is dictation: a click and
+// a second click (or the button or Space held), and what was said becomes the
+// message's text, not a message. The button in Send's place while the box is
+// empty starts the voice assistant.
 
 const sendMessage = vi.fn();
+const setInput = vi.fn();
+const openAssistant = vi.fn();
 
 function Page({ input = '', extra = {} }) {
   const { t } = useI18n();
@@ -49,7 +53,7 @@ function Page({ input = '', extra = {} }) {
     removeReference: () => {}, resizeTextarea: () => {}, selectCommand: () => {},
     selectedProject: '', selectedWorkspace: 'ws', sendAsBot: () => {}, sendMessage,
     setAttachMenuOpen: () => {}, setCommandMenuIndex: () => {}, setCommandMenuOpen: () => {},
-    setInput: () => {}, setPickerKind: () => {}, stopGeneration: vi.fn(), t, telegramError: '',
+    setInput, openAssistant, setPickerKind: () => {}, stopGeneration: vi.fn(), t, telegramError: '',
     connectorReplyAllowed: false, telegramSending: false, textareaRef: { current: null },
     toggleAttachmentStore: () => {}, targetMode: 'agent', currentConvId: 'c1',
     currentConv: { id: 'c1', workspace: 'sales', messages: [] },
@@ -66,19 +70,28 @@ function Page({ input = '', extra = {} }) {
 
 const show = (props = {}) => render(<MemoryRouter><I18nProvider><Page {...props} /></I18nProvider></MemoryRouter>);
 
-describe('ChatComposer voice messages', () => {
+describe('ChatComposer voice', () => {
   beforeEach(() => {
     sendMessage.mockClear();
-    Object.assign(voice, { available: true, talking: false, transcribing: false, listening: false, started: 0, ended: 0 });
+    setInput.mockClear();
+    openAssistant.mockClear();
+    Object.assign(voice, {
+      available: true, talking: false, transcribing: false, listening: false, level: 0,
+      started: 0, ended: 0, cancelled: 0,
+    });
   });
+  afterEach(() => { vi.restoreAllMocks(); });
 
-  it('shows the microphone while the box is empty and Send once something is typed', () => {
+  it('has the microphone beside the voice assistant while the box is empty, beside Send once something is typed', () => {
     const { unmount } = show();
     expect(screen.getByTestId('composer-mic')).toBeTruthy();
+    expect(screen.getByTestId('composer-assistant')).toBeTruthy();
     expect(screen.queryByTitle('Send (Enter)')).toBeNull();
     unmount();
     show({ input: 'hello' });
-    expect(screen.queryByTestId('composer-mic')).toBeNull();
+    // Dictation adds to what is written, so the microphone stays.
+    expect(screen.getByTestId('composer-mic')).toBeTruthy();
+    expect(screen.queryByTestId('composer-assistant')).toBeNull();
     expect(screen.getByTitle('Send (Enter)')).toBeTruthy();
   });
 
@@ -106,24 +119,83 @@ describe('ChatComposer voice messages', () => {
     expect(voice.started).toBe(0);
   });
 
-  it('records while the button is held', () => {
+  it('starts on a click and ends on the next one', () => {
     show();
     const mic = screen.getByTestId('composer-mic');
     fireEvent.pointerDown(mic, { button: 0, pointerId: 1 });
-    expect(voice.started).toBe(1);
     fireEvent.pointerUp(mic, { pointerId: 1 });
+    // A click, not a hold: still listening.
+    expect(voice.started).toBe(1);
+    expect(voice.ended).toBe(0);
+    fireEvent.pointerDown(mic, { button: 0, pointerId: 2 });
+    fireEvent.pointerUp(mic, { pointerId: 2 });
+    expect(voice.started).toBe(1);
     expect(voice.ended).toBe(1);
   });
 
-  it('sends what was said as a spoken message', () => {
+  it('ends when the button is let go after being held', () => {
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1_000);
     show();
-    act(() => { lastOptions.onText('turn the lights off'); });
-    expect(sendMessage).toHaveBeenCalledWith('turn the lights off', { voice: true });
+    const mic = screen.getByTestId('composer-mic');
+    fireEvent.pointerDown(mic, { button: 0, pointerId: 1 });
+    now.mockReturnValue(2_500);
+    fireEvent.pointerUp(mic, { pointerId: 1 });
+    expect(voice.started).toBe(1);
+    expect(voice.ended).toBe(1);
   });
 
-  it('keeps the Send button where there is no way to listen', () => {
+  it('puts what was said into the message, after what is written, and sends nothing', () => {
+    const { unmount } = show();
+    act(() => { lastOptions.onText('turn the lights off'); });
+    expect(setInput).toHaveBeenLastCalledWith('turn the lights off');
+    unmount();
+    show({ input: 'Please ' });
+    act(() => { lastOptions.onText('turn the lights off'); });
+    expect(setInput).toHaveBeenLastCalledWith('Please turn the lights off');
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('says that it is recording, for how long, and can throw the take away', () => {
+    voice.talking = true;
+    voice.listening = true;
+    show();
+    const status = screen.getByTestId('composer-voice-status');
+    expect(status).toHaveTextContent('Recording');
+    expect(screen.getByTestId('composer-voice-time')).toHaveTextContent('0:00');
+    // The button is the way to finish, and neither Send nor the assistant stands beside it.
+    const mic = screen.getByTestId('composer-mic');
+    expect(mic).toHaveAttribute('data-state', 'recording');
+    expect(mic).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('composer-assistant')).toBeNull();
+    fireEvent.click(screen.getByTestId('composer-voice-cancel'));
+    expect(voice.cancelled).toBe(1);
+    expect(voice.ended).toBe(0);
+  });
+
+  it('says so while the recording is turned into text, and nothing while idle', () => {
+    voice.transcribing = true;
+    const { unmount } = show();
+    expect(screen.getByTestId('composer-voice-status')).toHaveTextContent('Turning speech into text');
+    expect(screen.getByTestId('composer-mic')).toBeDisabled();
+    unmount();
+    voice.transcribing = false;
+    show();
+    expect(screen.queryByTestId('composer-voice-status')).toBeNull();
+  });
+
+  it('opens the voice assistant from the button in Send\'s place', () => {
+    show();
+    fireEvent.click(screen.getByTestId('composer-assistant'));
+    // Where it opens is the page's choice (over the chat, or its own page on a phone).
+    expect(openAssistant).toHaveBeenCalledTimes(1);
+    expect(voice.started).toBe(0);
+  });
+
+  it('has no microphone where there is no way to listen, and the assistant still', () => {
     voice.available = false;
     show();
     expect(screen.queryByTestId('composer-mic')).toBeNull();
+    expect(screen.getByTestId('composer-assistant')).toBeTruthy();
   });
 });

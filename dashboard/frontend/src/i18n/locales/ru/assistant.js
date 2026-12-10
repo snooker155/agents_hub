@@ -11,8 +11,8 @@ export default {
     title: 'Настройки голоса',
     voiceOnly: 'Только голосом',
     voiceOnlyHint: 'Сказанное отправляется сразу, каждый ответ читается вслух. Поле ввода скрыто.',
-    muted: 'Без звука',
-    mutedHint: 'Ответы показываются, но не читаются вслух.',
+    pushToTalk: 'Нажать, чтобы говорить',
+    pushToTalkHint: 'В чате микрофон не слушает постоянно: нажмите на него и говорите, затем нажмите ещё раз или отпустите, чтобы отправить.',
     voice: 'Голос',
     modelVoice: 'По умолчанию: {{voice}}',
     providerDefault: 'голос модели',
@@ -27,10 +27,22 @@ export default {
     wakePhraseHint: 'Говорится первым, затем просьба: «Ассистент, что сегодня упало?». Пусто: «ассистент» на любом из языков интерфейса.',
   },
   newThread: 'Новый разговор',
+  // Inside the Chat page: the cross in the message box that closes it.
+  backToChat: 'Вернуться в чат',
   hideTranscript: 'Скрыть расшифровку',
   showTranscript: 'Показать расшифровку',
-  emptyVoice: 'Удерживайте кнопку или пробел и спросите что угодно о своих пространствах.',
+  emptyVoice: 'Удерживайте кнопку или пробел и спросите что угодно.',
+  // A phone has no Space to hold.
+  emptyVoicePhone: 'Удерживайте кнопку и спросите что угодно.',
   emptyText: 'Напишите вопрос ниже: этот браузер не умеет слушать.',
+  // Inside the Chat page (the voice assistant button): asked in the chat's message box.
+  emptyChat: 'Говорите или напишите ниже: спросите что угодно.',
+  // The Chat page's box is switched off (Voice only): there is nowhere to write.
+  emptyChatVoice: 'Говорите: спросите что угодно.',
+  // Push to talk in the Chat page: the box's microphone is pressed to speak.
+  emptyChatPush: 'Нажмите на микрофон и говорите или напишите ниже: спросите что угодно.',
+  emptyChatPushVoice: 'Нажмите на микрофон и спросите что угодно.',
+  emptyChatText: 'Напишите вопрос ниже: слушать в этом браузере нечем.',
   emptyConversation: 'Начните разговор и просто говорите: после каждого ответа ассистент снова слушает.',
   emptyWake: 'Скажите «{{phrase}}» и просьбу, на этой или любой другой странице хаба.',
   tapOrSayStop: 'Нажмите или скажите «стоп»',
@@ -39,6 +51,7 @@ export default {
     modes: {
       hold: 'Удержание',
       holdHint: 'Удерживайте кнопку или пробел, пока говорите.',
+      holdHintPhone: 'Удерживайте кнопку, пока говорите.',
       conversation: 'Разговор',
       conversationHint: 'После запуска слушает постоянно и ждёт вашей реплики после каждой своей.',
       wake: 'По слову',
@@ -47,6 +60,7 @@ export default {
     start: 'Начать разговор',
     end: 'Закончить разговор',
     tapToStart: 'Нажмите, чтобы начать разговор, или пробел',
+    tapToStartPhone: 'Нажмите, чтобы начать разговор',
     conversing: 'Говорите, я слушаю. Скажите «пока» или нажмите, чтобы закончить',
     callNow: 'Слушать сейчас',
     sleep: 'Не ждать просьбу',
@@ -55,6 +69,7 @@ export default {
   },
   talk: 'Удерживайте, чтобы говорить',
   hold: 'Удерживайте кнопку или пробел',
+  holdPhone: 'Удерживайте кнопку',
   release: 'Отпустите, чтобы отправить',
   micOpening: 'Включаю микрофон…',
   transcribing: 'Перевожу в текст',

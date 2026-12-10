@@ -7,6 +7,11 @@
  * without the smooth scroll that used to replay the whole conversation on open.
  * Scrolling up lets go; scrolling back to the end, or sending, takes hold again.
  *
+ * One change of the scroller's size is not followed: the room it gets under
+ * its last message for the voice assistant's mark (`--chat-mark-room`, set by
+ * ChatComposer). The mark comes over the foot of the conversation and nothing
+ * moves for it; the room is there to scroll into.
+ *
  * It also keeps the prompt the reply on screen answers in view. Each turn
  * (a prompt and the replies to it) is one block, `[data-turn]`, and the prompt
  * inside it, `[data-turn-prompt]`, is `position: sticky`, so the browser holds
@@ -29,6 +34,7 @@ export function useChatScroll({ convId, lastUserId, messages, stuckHint }) {
   // the first paint is followed.
   const [contentEl, contentRef] = useState(null);
   const atBottomRef = useRef(true);
+  const markRoomRef = useRef('');
   const frameRef = useRef(0);
   const hintRef = useRef(stuckHint);
   useEffect(() => { hintRef.current = stuckHint; }, [stuckHint]);
@@ -112,7 +118,14 @@ export function useChatScroll({ convId, lastUserId, messages, stuckHint }) {
     const scroller = scrollerRef.current;
     if ((!content && !scroller) || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(() => {
-      if (atBottomRef.current) toBottom();
+      const el = scrollerRef.current;
+      const markRoom = el ? window.getComputedStyle(el).getPropertyValue('--chat-mark-room').trim() : '';
+      if (markRoom !== markRoomRef.current) {
+        // Room for the assistant's mark came or went: the transcript stays
+        // where it is, and is at its end only if it still is.
+        markRoomRef.current = markRoom;
+        if (el) atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
+      } else if (atBottomRef.current) toBottom();
       scheduleStuck();
     });
     if (content) ro.observe(content);

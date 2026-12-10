@@ -68,12 +68,21 @@ function targetOf(conv) {
  * carries the Assistant conversation's text.
  *
  * `@agent` in the text (agentMention.js) hands the open conversation to that
- * agent: the mention leaves the text, the turn goes to the agent, its bubble
- * carries the handoff (the divider says the person made it), and the
- * conversation talks to it from then on. A mention with nothing else to say
- * hands the chat over without a turn. With a team as the target only its
+ * agent: the turn goes to the agent with the message as it was written, the
+ * mention in it (it is how the person addressed the agent, and the line in
+ * the transcript reads as they typed it), its bubble carries the handoff
+ * (the divider says the person made it), and the conversation talks to it
+ * from then on. A mention with nothing else to say hands the chat over
+ * without a turn. With a team as the target only its
  * members can be named, and the request goes to that member first
  * (`team_member`); the chat stays with the team.
+ *
+ * `{agent}` sends the turn to that agent whatever the conversation talks to:
+ * the same handoff by the person, without the mention (the assistant called
+ * into a conversation, send/assistantInChat.js). `{bare: true}` sends the
+ * text alone and leaves the composer as it is (a line that was said while
+ * something else is being written). `{onEvent}` is shown every event of the
+ * turn's stream as it arrives.
  */
 export function useChatSend(deps) {
   const {
@@ -155,7 +164,9 @@ export function useChatSend(deps) {
     setPendingReferences, setProcessInsights, setSessionId, t, textareaRef]);
 
   // ---- send message ----
-  const sendMessage = useCallback(async (overrideText, { convId: toConvId = null, voice = false } = {}) => {
+  const sendMessage = useCallback(async (overrideText, {
+    convId: toConvId = null, voice = false, agent: toAgent = null, bare = false, onEvent = null,
+  } = {}) => {
     const background = Boolean(toConvId && toConvId !== currentConvId);
     const backgroundConv = background ? conversations.find((c) => c.id === toConvId) : null;
     if (background && !backgroundConv) return;
@@ -166,28 +177,32 @@ export function useChatSend(deps) {
     // SyntheticEvent, so only honour an explicit string override.
     let text = (typeof overrideText === 'string' ? overrideText : input).trim();
     // The composer's attachments belong to the open conversation.
-    const attachments = background ? [] : pendingAttachments;
-    const references = background ? [] : pendingReferences;
+    const attachments = background || bare ? [] : pendingAttachments;
+    const references = background || bare ? [] : pendingReferences;
+    // The agent this turn was asked for by the caller, not by a mention.
+    const asked = !background && toAgent ? (agents || []).find((a) => a.id === toAgent) || null : null;
+    if (toAgent && !asked) return;
 
     // `@member` with a team as the target: the request goes to that member
     // first, the chat stays with the team. A bare mention is sent as typed.
     const team = target.targetMode === 'team'
       ? (teams || []).find((tm) => tm.team_id === target.selectedTeam) : null;
     const namedMember = background || target.targetMode !== 'team' ? null : takeMention(text, teamMentionMembers(team));
-    const teamMember = namedMember?.text ? namedMember.agent : null;
-    if (teamMember) text = namedMember.text;
+    // The message goes as written, the mention in it.
+    const teamMember = !asked && namedMember?.text ? namedMember.agent : null;
     // `@agent`: the person hands the chat to another agent. Naming the agent
     // the chat is with already changes nothing.
-    const named = background || target.targetMode === 'team' ? null : takeMention(text, agents);
-    const handTo = named && !(target.targetMode === 'agent' && named.agent.id === target.selectedAgent)
-      ? named.agent : null;
+    const named = asked || background || target.targetMode === 'team' ? null : takeMention(text, agents);
+    const toHand = asked || named?.agent || null;
+    const handTo = toHand && !(target.targetMode === 'agent' && toHand.id === target.selectedAgent)
+      ? toHand : null;
     const handedConv = handTo ? conversations.find((c) => c.id === currentConvId) : null;
     // The agent that had it, told to the receiving one (chat/handoff.py).
     const handedFrom = handTo && target.targetMode === 'agent' ? target.selectedAgent || null : null;
     if (handTo) {
-      text = named.text;
+      // The message keeps the mention: it goes to the agent as written.
       target = { ...target, targetMode: 'agent', selectedAgent: handTo.id };
-      if (!text && !attachments.length && !references.length) {
+      if (named && !named.text && !attachments.length && !references.length) {
         if (isTurnRunning(currentConvId)) return;
         // Nothing to say: the chat changes hands, and the line says so.
         if (handedConv?.messages?.length && !isAssistantThread(handedConv) && handedConv.origin !== 'mirror') {
@@ -288,7 +303,7 @@ export function useChatSend(deps) {
       setSelectedAgent?.(handTo.id);
     }
 
-    if (!background) {
+    if (!background && !bare) {
       setInput('');
       setPendingAttachments([]);
       setPendingReferences([]);
@@ -389,6 +404,7 @@ export function useChatSend(deps) {
         signal: ctrl.signal,
         body,
         onEvent: (event) => {
+          onEvent?.(event);
           if (handleTeamEvent(event, ctx)) return;
           if (handleFlowEvent(event, ctx)) return;
           handleAgentEvent(event, ctx);

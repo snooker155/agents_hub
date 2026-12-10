@@ -187,7 +187,7 @@ function MessageBubble({ msg, isStreaming = false, agentName, onAction, onRetry,
       {/* Bubble: a passage selected in it can be quoted (SelectionDiscuss). */}
       <div
         data-quote-source={agentName ? t('chat.quote.reply', { agent: agentName }) : t('chat.quote.replyPlain')}
-        className={`${size.bubble} ${size.reply} min-w-0 leading-relaxed bg-white border border-gray-200 text-gray-800 rounded-tl-sm shadow-sm
+        className={`${size.bubble} ${size.reply} ${size.plain} min-w-0 leading-relaxed bg-white border border-gray-200 text-gray-800 rounded-tl-sm shadow-sm
           ${msg.error && !refusal ? 'border-red-300 bg-red-50 text-red-700' : ''}`}
       >
         {progress ? (
@@ -242,7 +242,7 @@ function MessageBubble({ msg, isStreaming = false, agentName, onAction, onRetry,
         ) : null}
         {/* Files the agent created / edited / deleted during this turn: the
             last thing in the bubble, in a field of their own under a line. */}
-        <MessageFiles files={msg.files} entities={msg.entities} className={size.footer} />
+        <MessageFiles files={msg.files} entities={msg.entities} className={`${size.footer} ${size.plainFooter}`} />
       </div>
     </div>
   );
@@ -262,7 +262,7 @@ function TypingIndicator({ agentName, compact = false }) {
           <LiveMark state={CHAT_WORKING_STATE} size={32} className="w-8 h-8" />
         </div>
       )}
-      <div className={`bg-white border border-gray-200 rounded-tl-sm shadow-sm flex items-center gap-2 ${compact ? 'rounded-xl px-3 py-2' : 'rounded-2xl px-4 py-3'}`}>
+      <div className={`${size.plain} bg-white border border-gray-200 rounded-tl-sm shadow-sm flex items-center gap-2 ${compact ? 'rounded-xl px-3 py-2' : 'rounded-2xl px-4 py-3'}`}>
         <span className="text-xs text-gray-400">{t('chat.agentIsWorking', { agent: agentName })}</span>
         <span className="flex gap-1">
           {[0, 150, 300].map((delay) => (

@@ -321,6 +321,32 @@ def test_single_mode_has_one_thread_in_default_with_the_service_tools(single, cl
     assert fake_agent.builds[-1]["service_mode"] is True
 
 
+def test_files_sent_with_a_message_reach_the_prompt_and_the_transcript(single, client, seeded, fake_agent):
+    """The plus button of the assistant's message box: an upload's text is in
+    the turn's prompt as a chat turn has it, and the person's line in the
+    thread says what came with it."""
+    sent = client.post("/api/assistant", json={
+        "message": "what is in it?",
+        "attachments": [{"filename": "notes.txt", "content": "the launch is on Friday"}],
+    })
+    assert sent.status_code == 200
+    assert "=== Attached files ===" in fake_agent.prompts[-1]
+    assert "notes.txt" in fake_agent.prompts[-1] and "the launch is on Friday" in fake_agent.prompts[-1]
+    thread = client.get("/api/assistant").json()
+    mine = [m for m in thread["trace"] if m.get("k") == "user"][-1]
+    assert mine["text"] == "what is in it?" and mine["attached"] == ["notes.txt"]
+
+
+def test_a_refused_file_fails_the_request_before_the_turn(single, client, seeded, fake_agent):
+    too_many = [{"filename": f"f{i}.txt", "content": "x"} for i in range(6)]
+    assert client.post("/api/assistant", json={"message": "read", "attachments": too_many}).status_code == 413
+    huge = [{"filename": "big.txt", "content": "x" * (5 * 1024 * 1024 + 1)}]
+    assert client.post("/api/assistant", json={"message": "read", "attachments": huge}).status_code == 413
+    missing = [{"file_id": "no-such-file"}]
+    assert client.post("/api/assistant", json={"message": "read", "attachments": missing}).status_code == 404
+    assert fake_agent.prompts == []
+
+
 def test_references_from_another_workspace_are_dropped(multi, seeded):
     from types import SimpleNamespace
     from chat.models import ChatReference

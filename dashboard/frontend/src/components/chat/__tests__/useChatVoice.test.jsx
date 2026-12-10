@@ -51,7 +51,27 @@ describe('useChatVoice', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it('sends what was said', async () => {
+  it('keeps nothing of a take that was cancelled', async () => {
+    recorder.cancel.mockClear();
+    recorder.stop.mockClear();
+    const onText = vi.fn();
+    const onError = vi.fn();
+    const { result } = renderHook(() => useChatVoice({ workspace: 'ws', language: 'ru', onText, onError }));
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => { await result.current.start(); });
+    expect(result.current.talking).toBe(true);
+    act(() => { result.current.cancel(); });
+    expect(result.current.talking).toBe(false);
+    expect(result.current.active()).toBe(false);
+    expect(recorder.cancel).toHaveBeenCalledTimes(1);
+    // Nothing is read from the recorder, transcribed or reported.
+    expect(recorder.stop).not.toHaveBeenCalled();
+    expect(transcribeRecording).not.toHaveBeenCalled();
+    expect(onText).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('hands back what was said', async () => {
     transcribeRecording.mockResolvedValue({ text: 'покажи запуски' });
     const { onText } = await speak({ take: { blob: new Blob(['x']), type: 'audio/webm', seconds: 2 }, silent: false });
     expect(onText).toHaveBeenCalledWith('покажи запуски');

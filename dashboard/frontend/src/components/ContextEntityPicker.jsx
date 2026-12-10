@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Search, Eye, Check, Loader2 } from 'lucide-react';
 import { getContextKinds, getContextEntities, getContextEntityPreview } from '../api';
 import { useI18n } from '../i18n';
@@ -18,8 +19,13 @@ export default function ContextEntityPicker({
   selected = [],
   onAdd,
   onClose,
+  // Left without adding anything (the cross, Cancel, a press beside the
+  // window), where that is told from being done: a caller that has
+  // somewhere to go back to (the message box's plus menu on a phone).
+  onCancel = null,
 }) {
   const { t } = useI18n();
+  const leave = onCancel || onClose;
   const [kinds, setKinds] = useState([]);
   const [kind, setKind] = useState(initialKind || '');
   const [query, setQuery] = useState('');
@@ -98,34 +104,46 @@ export default function ContextEntityPicker({
 
   const kindLabel = (k) => t(`chat.entityKind.${k.kind}`, { defaultValue: k.noun });
 
-  return (
+  // Three columns on a wide screen: the kinds, the records of the one
+  // picked, and what the agent will receive for a record looked at. A phone
+  // has room for one: the window is the whole screen, the kinds are a strip
+  // across its top that scrolls sideways, and the preview lies over the
+  // records until it is closed. Drawn over the page (a portal): the message
+  // box it is opened from is a layer of its own, under the app's top bar,
+  // which would otherwise cover the window's heading and its close button.
+  return createPortal(
     <div
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"
-      onClick={onClose}
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 max-sm:p-0 z-[60]"
+      onClick={leave}
     >
       <div
-        className="bg-white rounded-xl w-full max-w-4xl h-[32rem] shadow-xl flex flex-col overflow-hidden"
+        className="bg-white rounded-xl w-full max-w-4xl h-[32rem] shadow-xl flex flex-col overflow-hidden
+          max-sm:h-full max-sm:max-w-none max-sm:rounded-none max-sm:pt-safe max-sm:pb-safe"
         onClick={(e) => e.stopPropagation()}
+        data-testid="context-picker"
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
           <div>
             <h3 className="text-sm font-semibold text-gray-800">{t('chat.picker.title')}</h3>
             <p className="text-xs text-gray-500">{t('chat.picker.subtitle')}</p>
           </div>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-700">
+          <button type="button" onClick={leave} className="text-gray-400 hover:text-gray-700">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex-1 flex min-h-0">
+        <div className="relative flex-1 flex min-h-0 max-sm:flex-col">
           {/* Kind rail */}
-          <div className="w-44 flex-shrink-0 border-r border-gray-200 overflow-y-auto py-2">
+          <div className="w-44 flex-shrink-0 border-r border-gray-200 overflow-y-auto py-2
+            max-sm:w-full max-sm:flex max-sm:gap-1 max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:border-r-0 max-sm:border-b max-sm:px-2 max-sm:py-1.5"
+            data-testid="context-picker-kinds">
             {kinds.map((k) => (
               <button
                 key={k.kind}
                 type="button"
                 onClick={() => { setKind(k.kind); setPreview(null); }}
-                className={`w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
+                className={`w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors
+                  max-sm:w-auto max-sm:flex-shrink-0 max-sm:whitespace-nowrap max-sm:rounded-full max-sm:py-1.5 ${
                   k.kind === kind ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
                 }`}
               >
@@ -136,7 +154,7 @@ export default function ContextEntityPicker({
           </div>
 
           {/* Candidates */}
-          <div className="flex-1 flex flex-col min-w-0">
+          <div className="flex-1 flex flex-col min-w-0 min-h-0">
             <div className="px-3 py-2 border-b border-gray-100">
               <div className="flex items-center gap-2 w-full bg-gray-100 border border-gray-200 rounded-lg px-2 py-1.5 transition-colors">
                 <Search className="w-4 h-4 text-gray-400 flex-shrink-0" />
@@ -207,7 +225,11 @@ export default function ContextEntityPicker({
 
           {/* What the agent will actually receive for the previewed row. */}
           {preview && (
-            <div className="w-80 flex-shrink-0 border-l border-gray-200 flex flex-col min-h-0">
+            // `bg-white` as such, not for a phone alone: the dark theme repaints
+            // the class by its name (theme.css), and over the records it must be opaque.
+            <div className="w-80 flex-shrink-0 border-l border-gray-200 bg-white flex flex-col min-h-0
+              max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto max-sm:border-l-0"
+              data-testid="context-picker-preview">
               <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100">
                 <span className="text-xs font-semibold text-gray-600 truncate">{preview.title}</span>
                 <button type="button" onClick={() => setPreview(null)} className="text-gray-400 hover:text-gray-700">
@@ -232,7 +254,7 @@ export default function ContextEntityPicker({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={leave}
               className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800"
             >
               {t('chat.picker.cancel')}
@@ -249,6 +271,7 @@ export default function ContextEntityPicker({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

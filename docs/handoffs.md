@@ -131,12 +131,12 @@ agent's `from_response`) when the conversation changed hands.
   conversation shows the same.
 - **Handed over by the person.** Typing `@` in the chat composer lists the
   agents of the workspace; a pick writes `@<agent id>` into the message. On
-  send the mention leaves the text, the turn goes to that agent with
-  `handed_from` (the agent that had the conversation), and its prompt opens
-  with a note saying the user handed it over and that the earlier replies
-  were the other agent's. The divider reads "You handed the chat to Coder",
-  and the conversation stays with that agent. A message that is only the
-  mention hands the chat over without a turn. No limits or history filters
+  send the message goes as written, the mention in it, and the turn goes to
+  that agent with `handed_from` (the agent that had the conversation); its
+  prompt opens with a note saying the user handed it over and that the earlier
+  replies were the other agent's. The divider reads "You handed the chat to
+  Coder", and the conversation stays with that agent. A message that is only
+  the mention hands the chat over without a turn. No limits or history filters
   apply: the person chose, and the whole history comes along. With a team as
   the target `@` lists only the team's members and addresses the request to
   one (see [teams](teams.md)); the chat is not handed to anyone.

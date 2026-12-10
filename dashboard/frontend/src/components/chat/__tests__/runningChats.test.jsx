@@ -7,6 +7,9 @@ vi.mock('../../../api', () => ({
   getRunningChats: (...a) => getRunningChats(...a), searchChats: (...a) => searchChats(...a),
 }));
 
+vi.mock('../../phoneNav', () => ({ openAppMenu: vi.fn() }));
+
+import { openAppMenu } from '../../phoneNav';
 import { useRunningChats } from '../useRunningChats';
 import ChatSidebar from '../ChatSidebar';
 import { ChatPageContext } from '../context';
@@ -71,9 +74,80 @@ describe('ChatSidebar', () => {
     expect(marked.map((row) => row.textContent)).toEqual([
       expect.stringContaining('mine'), expect.stringContaining('elsewhere'),
     ]);
-    // The spinner stands where the delete button is: a running chat has none.
-    expect(marked.every((row) => !row.querySelector('[title="chat.delete"]'))).toBe(true);
-    expect(rows.find((row) => row.textContent.includes('idle')).querySelector('[title="chat.delete"]')).not.toBeNull();
+    // The spinner stands where the menu button is: a running chat has none.
+    expect(marked.every((row) => !row.querySelector('[data-testid="chat-conv-menu"]'))).toBe(true);
+    expect(rows.find((row) => row.textContent.includes('idle')).querySelector('[data-testid="chat-conv-menu"]')).not.toBeNull();
+    // New chat and the search: over the list on a wide screen. On a phone, where the
+    // list is a drawer, New chat alone is at its foot, in the middle, and the search
+    // is in the drawer's heading (shown there only).
+    const actions = screen.getByTestId('chat-list-actions');
+    expect(actions).toContainElement(screen.getByTestId('chat-search-open'));
+    expect(screen.getByTestId('chat-search-open').className).toContain('max-sm:hidden');
+    expect(actions.className).toContain('max-sm:order-last');
+    expect(actions.className).toContain('max-sm:justify-center');
+    expect(screen.getByTestId('chat-new').className).toContain('max-sm:flex-none');
+  });
+
+  it('on a phone heads the drawer with the menu\'s button, the page\'s title and the search', () => {
+    const setListOpen = vi.fn();
+    const page = {
+      currentConvId: 'a', deleteConversation: vi.fn(), flows: [], listOpen: true, navigate: vi.fn(),
+      newConversation: vi.fn(), projects: [], setListOpen, selectableAgents: [],
+      selectedWorkspace: 'default', setConversations: vi.fn(), setSelectedAgent: vi.fn(),
+      setSelectedFlow: vi.fn(), setSelectedProject: vi.fn(), setSelectedTeam: vi.fn(),
+      setTargetMode: vi.fn(), syncError: false, t: (k) => k, teams: [], turns: {}, runningChats: new Set(),
+      visibleConversations: [{ id: 'a', title: 'mine' }], visibleConnectorBindings: [],
+    };
+    render(<ChatPageContext.Provider value={page}><ChatSidebar /></ChatPageContext.Provider>);
+    const heading = screen.getByTestId('chat-list-heading');
+    // For a phone alone: a wide screen has the page's bar for all of it.
+    expect(heading.className).toContain('sm:hidden');
+    expect(within(heading).getByRole('heading')).toHaveTextContent('chat.chat');
+    // The menu's button opens the menu over the drawer, which stays open under it.
+    fireEvent.click(within(heading).getByTestId('chat-list-menu'));
+    expect(openAppMenu).toHaveBeenCalledTimes(1);
+    expect(setListOpen).not.toHaveBeenCalled();
+    // The drawer itself is always there on a narrow screen, slid out of sight while closed.
+    const list = screen.getByTestId('chat-list');
+    expect(list).toHaveAttribute('data-open', 'true');
+    expect(list.className).toContain('max-sm:transition-transform');
+    expect(list.className).toContain('max-sm:translate-x-0');
+    // The search opens the same window as on a wide screen.
+    fireEvent.click(within(heading).getByTestId('chat-search-open-phone'));
+    expect(screen.getByTestId('chat-search-modal')).toBeInTheDocument();
+  });
+
+  it('gives a conversation with the Assistant the row menu of any chat, without the move and without a badge', () => {
+    const deleteConversation = vi.fn();
+    const page = {
+      currentConvId: 'a', deleteConversation, flows: [], listOpen: false, navigate: vi.fn(),
+      newConversation: vi.fn(), projects: [{ id: 'p1', name: 'Site' }], setListOpen: vi.fn(), selectableAgents: [],
+      selectedWorkspace: 'default', setConversations: vi.fn(), setSelectedAgent: vi.fn(),
+      setSelectedFlow: vi.fn(), setSelectedProject: vi.fn(), setSelectedTeam: vi.fn(),
+      setTargetMode: vi.fn(), syncError: false, t: (k) => k, teams: [], turns: {}, runningChats: new Set(),
+      renameConversation: vi.fn(), moveConversation: vi.fn(),
+      visibleConversations: [
+        { id: 'a', title: 'plain', workspace: 'default' },
+        { id: 'assistant~user-local~s1', title: 'with the assistant', origin: 'assistant', workspace: 'default',
+          assistant_thread: { mode: 'personal', session_id: 's1', active: true } },
+      ],
+      visibleConnectorBindings: [],
+    };
+    render(<ChatPageContext.Provider value={page}><ChatSidebar /></ChatPageContext.Provider>);
+    const rows = screen.getAllByRole('button').filter((el) => el.tagName === 'DIV');
+    const row = rows.find((el) => el.textContent.includes('with the assistant'));
+    expect(screen.queryByTestId('assistant-thread-badge')).toBeNull();
+    fireEvent.click(row.querySelector('[data-testid="chat-conv-menu"]'));
+    const menu = within(screen.getByTestId('chat-row-menu'));
+    const items = menu.getAllByRole('menuitem').map((el) => el.textContent);
+    // Rename and delete; it is no project's, so there is nowhere to move it.
+    expect(items).toEqual(['common.rename', 'chat.delete']);
+    fireEvent.click(menu.getByText('chat.delete'));
+    expect(deleteConversation).toHaveBeenCalledWith('assistant~user-local~s1', expect.anything());
+    // A plain chat of the same list still moves between the projects.
+    fireEvent.click(rows.find((el) => el.textContent.includes('plain')).querySelector('[data-testid="chat-conv-menu"]'));
+    expect(within(screen.getByTestId('chat-row-menu')).getAllByRole('menuitem').map((el) => el.textContent))
+      .toEqual(['common.rename', 'chat.rowMenu.move', 'chat.delete']);
   });
 
   it('stops a running chat from its row without opening it', () => {

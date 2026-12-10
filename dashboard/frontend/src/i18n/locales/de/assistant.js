@@ -11,8 +11,8 @@ export default {
     title: 'Spracheinstellungen',
     voiceOnly: 'Nur Sprache',
     voiceOnlyHint: 'Was Sie sagen, wird sofort gesendet, und jede Antwort wird vorgelesen. Das Textfeld ist ausgeblendet.',
-    muted: 'Ohne Ton',
-    mutedHint: 'Antworten werden angezeigt, aber nicht vorgelesen.',
+    pushToTalk: 'Zum Sprechen drücken',
+    pushToTalkHint: 'Im Chat hört das Mikrofon nicht ständig zu: drücken und sprechen, dann erneut drücken oder loslassen, um zu senden.',
     voice: 'Stimme',
     modelVoice: 'Standard: {{voice}}',
     providerDefault: 'Stimme des Modells',
@@ -27,10 +27,22 @@ export default {
     wakePhraseHint: 'Zuerst gesagt, dann die Bitte: „Assistent, was ist heute fehlgeschlagen?“. Leer heißt „Assistent“ in jeder Sprache der Oberfläche.',
   },
   newThread: 'Neue Unterhaltung',
+  // Inside the Chat page: the cross in the message box that closes it.
+  backToChat: 'Zurück zum Chat',
   hideTranscript: 'Verlauf ausblenden',
   showTranscript: 'Verlauf einblenden',
-  emptyVoice: 'Halten Sie die Taste oder die Leertaste gedrückt und fragen Sie alles zu Ihren Arbeitsbereichen.',
+  emptyVoice: 'Halten Sie die Taste oder die Leertaste gedrückt und fragen Sie, was Sie möchten.',
+  // A phone has no Space to hold.
+  emptyVoicePhone: 'Halten Sie die Taste gedrückt und fragen Sie, was Sie möchten.',
   emptyText: 'Schreiben Sie Ihre Frage unten: dieser Browser kann nicht zuhören.',
+  // Inside the Chat page (the voice assistant button): asked in the chat's message box.
+  emptyChat: 'Sprechen Sie oder schreiben Sie unten: Fragen Sie, was Sie möchten.',
+  // The Chat page's box is switched off (Voice only): there is nowhere to write.
+  emptyChatVoice: 'Sprechen Sie einfach: Fragen Sie, was Sie möchten.',
+  // Push to talk in the Chat page: the box's microphone is pressed to speak.
+  emptyChatPush: 'Drücken Sie das Mikrofon und sprechen Sie, oder schreiben Sie unten: Fragen Sie, was Sie möchten.',
+  emptyChatPushVoice: 'Drücken Sie das Mikrofon und fragen Sie, was Sie möchten.',
+  emptyChatText: 'Schreiben Sie unten eine Frage: In diesem Browser kann nicht zugehört werden.',
   emptyConversation: 'Starten Sie eine Unterhaltung und sprechen Sie einfach: nach jeder Antwort hört der Assistent wieder zu.',
   emptyWake: 'Sagen Sie „{{phrase}}“ und Ihre Bitte, auf dieser oder jeder anderen Seite des Hubs.',
   tapOrSayStop: 'Tippen oder „Stopp“ sagen',
@@ -39,6 +51,7 @@ export default {
     modes: {
       hold: 'Gedrückt halten',
       holdHint: 'Halten Sie die Taste oder die Leertaste, während Sie sprechen.',
+      holdHintPhone: 'Halten Sie die Taste, während Sie sprechen.',
       conversation: 'Unterhaltung',
       conversationHint: 'Einmal gestartet, hört er ständig zu und wartet nach jeder eigenen Antwort auf Ihre.',
       wake: 'Aktivierungswort',
@@ -47,6 +60,7 @@ export default {
     start: 'Unterhaltung starten',
     end: 'Unterhaltung beenden',
     tapToStart: 'Tippen oder Leertaste, um eine Unterhaltung zu starten',
+    tapToStartPhone: 'Tippen, um eine Unterhaltung zu starten',
     conversing: 'Sprechen Sie, ich höre zu. „Tschüss“ sagen oder tippen zum Beenden',
     callNow: 'Jetzt zuhören',
     sleep: 'Nicht mehr auf eine Bitte warten',
@@ -55,6 +69,7 @@ export default {
   },
   talk: 'Zum Sprechen gedrückt halten',
   hold: 'Taste oder Leertaste gedrückt halten',
+  holdPhone: 'Taste gedrückt halten',
   release: 'Loslassen zum Senden',
   micOpening: 'Mikrofon wird geöffnet…',
   transcribing: 'Wird in Text umgewandelt',

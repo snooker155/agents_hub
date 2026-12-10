@@ -11,7 +11,7 @@ import fillComposer from './fillComposer';
  * general ones. A click puts the example into the message box to be edited
  * and sent, it does not send it.
  */
-export default function AgentExamples() {
+export default function AgentExamples({ wide = false }) {
   const { selectedAgent, setInput, t, textareaRef } = useChatPage();
   const { language } = useI18n();
   return (
@@ -20,6 +20,7 @@ export default function AgentExamples() {
       loadKey={selectedAgent ? `${selectedAgent}:${language}` : null}
       fallback={[1, 2, 3, 4, 5, 6].map((n) => t(`chat.examples.fallback${n}`))}
       onPick={(text) => fillComposer(text, setInput, textareaRef)}
+      wide={wide}
     />
   );
 }
@@ -30,7 +31,7 @@ export default function AgentExamples() {
  * (GET /api/flows/{id}/examples). No general fallback: a flow with neither
  * keeps just its explanation.
  */
-export function FlowExamples() {
+export function FlowExamples({ wide = false }) {
   const { selectedFlow, setInput, textareaRef } = useChatPage();
   const { language } = useI18n();
   return (
@@ -38,6 +39,7 @@ export function FlowExamples() {
       load={() => getFlowExamples(selectedFlow, language)}
       loadKey={selectedFlow ? `${selectedFlow}:${language}` : null}
       onPick={(text) => fillComposer(text, setInput, textareaRef)}
+      wide={wide}
     />
   );
 }

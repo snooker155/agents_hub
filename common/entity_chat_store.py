@@ -87,14 +87,16 @@ class EntityChatStore:
         return ""
 
     @classmethod
-    def _summary(cls, session: Dict[str, Any], active: bool) -> Dict[str, Any]:
+    def _summary(cls, session: Dict[str, Any], active: bool,
+                 titles: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         messages = list(session.get("messages") or [])
         epoch = int(session.get("session_epoch", session.get("epoch")) or 0)
         return {
             "id": cls.session_id(epoch),
             "epoch": epoch,
             "active": active,
-            "title": cls._title(messages),
+            # The name a person gave it (``rename_session``), else its first line.
+            "title": (titles or {}).get(cls.session_id(epoch)) or cls._title(messages),
             "messages": len(messages),
             "started_at": session.get("started_at")
             or (messages[0].get("at") if messages else None),
@@ -226,13 +228,14 @@ class EntityChatStore:
         entry = self.docs.get(self._key(kind, entity_id))
         if not entry:
             return {"sessions": [], "has_history": False}
+        titles = entry.get("titles") or {}
         archived = sorted(
-            (self._summary(s, active=False) for s in (entry.get("sessions") or [])),
+            (self._summary(s, active=False, titles=titles) for s in (entry.get("sessions") or [])),
             key=lambda s: (s.get("updated_at") or "", s.get("epoch") or 0),
             reverse=True,
         )
         return {
-            "sessions": [self._summary(entry, active=True)] + archived,
+            "sessions": [self._summary(entry, active=True, titles=titles)] + archived,
             "has_history": self._has_history(entry),
         }
 
@@ -248,7 +251,8 @@ class EntityChatStore:
             messages = list(session.get("messages") or [])
             if not messages:
                 continue
-            out.append({**self._summary(session, active=active), "transcript": messages,
+            out.append({**self._summary(session, active=active, titles=entry.get("titles") or {}),
+                        "transcript": messages,
                         "updated_at": session.get("updated_at") or messages[-1].get("at")})
         return out
 
@@ -329,6 +333,8 @@ class EntityChatStore:
             if new_session:
                 if archive:
                     self._archive_active(entry)
+                else:
+                    self._forget_title(entry, self.session_id(int(entry.get("session_epoch") or 0)))
                 entry["session_epoch"] = self._next_epoch(entry)
             entry["messages"] = []
             entry["trace"] = []
@@ -392,7 +398,33 @@ class EntityChatStore:
             if len(kept) == len(sessions):
                 return False
             entry["sessions"] = kept
+            self._forget_title(entry, session_id)
             entry["updated_at"] = _now()
+            self.docs.put(key, entry)
+            return True
+
+    @staticmethod
+    def _forget_title(entry: Dict[str, Any], session_id: str) -> None:
+        titles = dict(entry.get("titles") or {})
+        if titles.pop(session_id, None) is not None:
+            entry["titles"] = titles
+
+    def rename_session(self, kind: str, entity_id: str, session_id: str, title: str) -> bool:
+        """Give one thread, live or archived, a name of the person's own in
+        place of its first line. Kept by the thread's id, so it stays with
+        the thread when it is filed and reopened. False when there is no such
+        thread."""
+        key = self._key(kind, entity_id)
+        title = " ".join(str(title or "").split())[:200]
+        with self.docs.transaction():
+            entry = self.docs.get(key)
+            if not entry or not title:
+                return False
+            known = {self.session_id(int(entry.get("session_epoch") or 0))} | {
+                self.session_id(int(s.get("epoch") or 0)) for s in (entry.get("sessions") or [])}
+            if session_id not in known:
+                return False
+            entry["titles"] = {**(entry.get("titles") or {}), session_id: title}
             self.docs.put(key, entry)
             return True
 

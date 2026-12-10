@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deleteChat, getChat, importChats, listChats, saveChat } from '../api';
+import { deleteChat, getChat, importChats, listChats, saveChat, setChatDetails } from '../api';
 import { useChannel, useStream } from './stream';
 import { compactTimeline } from './chat/trail';
 import { CONNECTOR_ORIGINS } from './chat/connectorChats';
@@ -113,7 +113,8 @@ async function migrateLegacyChats() {
  * @param {string|null} currentConvId the conversation being read, which is the
  *   one whose transcript is fetched.
  * @returns {{conversations: Array, setConversations: Function, ready: boolean,
- *            removeConversation: Function, syncError: boolean, flush: Function}}
+ *            removeConversation: Function, updateConversation: Function,
+ *            syncError: boolean, flush: Function}}
  */
 export function useConversationStore(currentConvId, { paused = false } = {}) {
   const { clientId } = useStream();
@@ -368,8 +369,32 @@ export function useConversationStore(currentConvId, { paused = false } = {}) {
     return deleteChat(id).catch(() => {});
   }, []);
 
+  // ---- rename, move to a project ----
+  // `changes`: `{ title }` or `{ project_id }`, from the chat list, for any
+  // conversation in it. One this tab has loaded is changed here and written
+  // whole like any other change. One it has not loaded cannot be written
+  // whole (its transcript is not here), so the server changes that field
+  // alone; if that fails the row goes back to what is stored. A conversation
+  // with the Assistant is never written whole from here (its record is the
+  // Assistant's own), so its title always goes that way.
+  const updateConversation = useCallback((id, changes) => {
+    const before = convsRef.current.find((c) => c.id === id);
+    if (!before) return Promise.resolve(false);
+    // A title a person gave is final: the model does not name the chat over it.
+    const local = 'title' in changes ? { ...changes, title_named: true } : changes;
+    setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, ...local } : c)));
+    const fieldOnly = before._hydrated === false || before.origin === 'assistant';
+    if (!fieldOnly) return Promise.resolve(true);
+    return setChatDetails(id, changes, clientIdRef.current).then(() => true).catch(() => {
+      const undo = Object.fromEntries(Object.keys(local).map((k) => [k, before[k]]));
+      setConversations((prev) => prev.map((c) => (
+        c.id === id && (c._hydrated === false || c.origin === 'assistant') ? { ...c, ...undo } : c)));
+      return false;
+    });
+  }, []);
+
   return {
-    conversations, setConversations, ready, removeConversation, syncError, flush,
+    conversations, setConversations, ready, removeConversation, updateConversation, syncError, flush,
     reloadChat,
   };
 }

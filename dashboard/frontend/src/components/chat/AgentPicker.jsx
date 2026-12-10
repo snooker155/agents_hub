@@ -224,7 +224,10 @@ const NONE = { id: '', none: true };
  * @param {string} props.value             the picked id.
  * @param {function} props.onChange
  * @param {object[]} [props.conversations] for the recent section.
- * @param {'bar'|'field'} [props.variant]  the chat's top bar, or a form field.
+ * @param {'bar'|'field'|'inline'} [props.variant]  the chat's top bar, a form field, or the
+ *   panel alone, always open, filling the place it is put in (the message box's plus menu
+ *   on a phone): no button of its own, and a pick is told to `onChange` even when it is
+ *   the agent already picked, so the place can go back to what it showed before.
  * @param {string} [props.placeholder]     the button's text with nothing picked.
  * @param {{label: string, hint?: string}} [props.noneOption] a first row that picks '' (no agent).
  * @param {string[]} [props.recent]        the recent section, in place of the conversations'.
@@ -241,13 +244,14 @@ export default function AgentPicker({
 }) {
   const { t } = useI18n();
   const isField = variant === 'field';
+  const isInline = variant === 'inline';
   const text = {
     recent: labels.recent || t('chat.agentPicker.section.recent'),
     count: countsIn ? labels.count || '' : '',
     pick: labels.pick || t('chat.agentPicker.pick'),
     current: labels.current || t('chat.agentPicker.current'),
   };
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(isInline);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState('all');
   const [activeId, setActiveId] = useState(null);
@@ -275,11 +279,11 @@ export default function AgentPicker({
   const active = flat.find((a) => a.id === activeId) || flat[0] || null;
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || isInline) return undefined;
     const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
+  }, [open, isInline]);
 
   // Keep the highlighted row in view while arrowing through a long list.
   useEffect(() => {
@@ -297,6 +301,7 @@ export default function AgentPicker({
 
   const pick = (agent) => {
     if (!agent) return;
+    if (isInline) { onChange(agent.id); return; }
     setOpen(false);
     if (agent.id !== value) onChange(agent.id);
   };
@@ -311,7 +316,7 @@ export default function AgentPicker({
     if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
     else if (e.key === 'Enter') { e.preventDefault(); pick(active); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+    else if (e.key === 'Escape' && !isInline) { e.preventDefault(); e.stopPropagation(); setOpen(false); }
   };
 
   const chip = (on) => `shrink-0 h-6 px-2 rounded-md text-[11px] font-medium transition-colors ${
@@ -322,8 +327,8 @@ export default function AgentPicker({
   const toggle = () => (open ? setOpen(false) : openPanel());
 
   return (
-    <div className="relative" ref={rootRef}>
-      {isField ? (
+    <div className={isInline ? 'relative h-full' : 'relative'} ref={rootRef}>
+      {isInline ? null : isField ? (
         <button
           type="button"
           data-testid="agent-picker"
@@ -377,12 +382,13 @@ export default function AgentPicker({
       {open && (
         <div
           data-testid="agent-picker-panel"
-          className={`${isField
+          className={isInline ? 'w-full h-full flex bg-white overflow-hidden' : `${isField
             ? 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[61]'
             : placement === 'up' ? 'absolute bottom-full left-0 mb-1 z-50'
-              // On a phone it opens under the top bar across the screen,
-              // wherever its button sits in the bar.
-              : 'absolute top-full left-0 mt-1 z-50 phone:fixed phone:inset-x-2 phone:top-[calc(3.5rem+env(safe-area-inset-top))] phone:mt-0 phone:w-auto'} ${details
+              // On a phone it opens under the top bar across the whole
+              // screen, edge to edge with no sides of its own, wherever its
+              // button sits in the bar.
+              : 'absolute top-full left-0 mt-1 z-50 phone:fixed phone:inset-x-0 phone:top-[calc(3.5rem+env(safe-area-inset-top))] phone:mt-0 phone:w-auto phone:rounded-none phone:border-x-0'} ${details
             ? 'w-[min(660px,calc(100vw-1.5rem))]'
             : 'w-[min(360px,calc(100vw-1.5rem))]'} h-[min(460px,70vh)] flex bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden`}
         >

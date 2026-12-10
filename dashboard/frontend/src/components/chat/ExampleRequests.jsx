@@ -9,9 +9,11 @@ import { useI18n } from '../../i18n';
  * list; it runs again whenever `loadKey` changes. Nothing shows until that
  * answer is in, so `fallback` never flashes before the real examples; with
  * no examples and no fallback nothing shows at all. A click hands the text to
- * `onPick`, which puts it in the message box rather than sending it.
+ * `onPick`, which puts it in the message box rather than sending it. `wide`
+ * makes the list as wide as the Chat page's message box, which it stands
+ * under there.
  */
-export default function ExampleRequests({ load, loadKey, fallback = null, onPick, compact = false }) {
+export default function ExampleRequests({ load, loadKey, fallback = null, onPick, compact = false, wide = false }) {
   const { t } = useI18n();
   const [loaded, setLoaded] = useState({ key: null, examples: [] });
 
@@ -30,7 +32,7 @@ export default function ExampleRequests({ load, loadKey, fallback = null, onPick
   if (!examples.length) return null;
 
   return (
-    <div className={`${compact ? 'mt-4' : 'mt-6'} w-full max-w-2xl`}>
+    <div className={`${compact ? 'mt-4' : 'mt-6'} w-full ${wide ? 'max-w-3xl' : 'max-w-2xl'}`}>
       <div className={`grid gap-2 ${compact ? '' : 'sm:grid-cols-2'}`}>
         {examples.map((text) => (
           <button

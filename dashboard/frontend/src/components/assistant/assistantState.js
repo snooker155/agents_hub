@@ -151,6 +151,12 @@ export function showModeSwitch(meta) {
 // ── what the page remembers ──────────────────────────────────────────────────
 
 export const PREFS_KEY = 'agents_hub_assistant_prefs';
+//: How tall the assistant's mark is on its plate over a conversation in the
+//: Chat page (pages/Assistant.jsx, `docked`: the mark, the plate's padding
+//: and its border). The Chat page's message box keeps room for it under the
+//: last message before the assistant is called (ChatComposer).
+export const DOCKED_MARK_PX = { phone: 84, wide: 124 };
+
 export const DEFAULT_PREFS = {
   muted: false, voiceOnly: false, voice: '', transcriptOpen: true,
   // hold | conversation | wake (LISTEN_MODES); the wake phrase ('' = "assistant"
@@ -158,6 +164,9 @@ export const DEFAULT_PREFS = {
   listen: 'hold', wakePhrase: '', voiceStop: true,
   // Auto mode (common/auto_mode.py): every confirmation accepted without a card.
   autoApprove: false,
+  // Inside the Chat page: the box's microphone is pressed to speak, where
+  // it otherwise stays open as a conversation.
+  pushToTalk: false,
 };
 
 export function readPrefs(storage = globalThis.localStorage) {

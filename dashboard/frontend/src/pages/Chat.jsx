@@ -1,7 +1,11 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { conversationTarget } from '../components/chat/handoff';
 import { useWorkspace } from '../components/workspace';
+import { usePhone } from '../lib/phone';
+import { EmptyExamples } from '../components/chat/ChatEmptyState';
+import { createAssistantBridge } from '../components/assistant/assistantBridge';
+import { useAssistantCallTaker } from '../components/assistant/assistantCall';
 import { useStream } from '../components/stream';
 import ViewCard from '../views/ViewCard';
 import { addPersonalMemoryNote, getAgents, getChatLive, getProjects, getAgentDefinition, stopMessage, listFlows, getTeams } from '../api';
@@ -49,6 +53,7 @@ import { SlotData } from '../components/SlotValue';
 import { useI18n, LANGUAGES } from '../i18n';
 import { useConversationStore } from '../components/chatStore';
 import { ASSISTANT_AGENT_ID } from '../components/chat/send/assistantThread';
+import { assistantChatTurn, returnFromAssistant, targetNow } from '../components/chat/send/assistantInChat';
 import { useLiveChatTurn } from '../components/chatLiveTurn';
 import { liveHandoffBubbles } from '../components/chat/handoff';
 // The bubbles, the cards, the pickers and the panels this page is made of.
@@ -124,6 +129,23 @@ const GLOBAL_COMMANDS = [
 ];
 
 
+// The Assistant, shown inside this page (see `assistantOpen` below). Its
+// code is a part of its own, like every page's, so this page fetches it
+// ahead, once it is up (the effect by
+// `assistantOpen`): by the time the button is pressed it is there
+// (`assistantLoaded`) and is drawn in the same frame, with nothing shown in
+// between. A press that comes before that waits for it (`LazyAssistant`).
+let assistantLoaded = null;
+const loadAssistant = () => import('./Assistant').then((mod) => {
+  assistantLoaded = mod.default;
+  return mod;
+});
+const LazyAssistant = lazy(loadAssistant);
+//: How long the assistant is still drawn after it was sent away: its mark
+//: goes back to rest, then fades (`assistant-leave` in index.css, the delay
+//: and the fade there add up to this).
+const ASSISTANT_LEAVE_MS = 600;
+
 // ---------------------------------------------------------------------------
 // Main Chat page
 // ---------------------------------------------------------------------------
@@ -155,6 +177,119 @@ export default function Chat() {
   const [selectedProject, setSelectedProject] = useState('');
 
   const [currentConvId, setCurrentConvId] = useState(urlConvId || null);
+  // The voice assistant (pages/Assistant.jsx). On a wide screen it is part of
+  // this page: the page takes the shape of an empty conversation (the
+  // landing, below) with the assistant's mark where the agent's heading
+  // stands and no examples, and the message box writes and speaks to the
+  // assistant (through `assistantBridge`, see ChatComposer) with a cross in
+  // it that goes back to the chat, which is left as it was. Once something
+  // was said or written (`assistantTalked`) the box is at the foot again and
+  // the assistant's conversation scrolls above it, in the transcript's
+  // place. A phone has no room for the landing: there the box stays at the
+  // foot from the start and the mark stands in the middle of the page above
+  // it (the assistant lays that out itself), then its conversation.
+  //
+  // Over a conversation already begun the page does not change shape
+  // (`assistantDocked`), on a phone as on a wide screen: the transcript
+  // stays where it is and the assistant
+  // is its mark alone, over the message box (drawn by ChatComposer,
+  // `assistantDock`). What it is told there is a turn of that conversation
+  // with the Assistant as its agent (`assistantChat`,
+  // send/assistantInChat.js), written in it like any other, so the chat goes
+  // on with the Assistant and no conversation of its own is made; the cross
+  // gives the conversation back to what it talked to before the call
+  // (`returnToRef`). Which of the
+  // two it is is settled as it opens and kept until it closes, so the
+  // assistant is one element throughout. A conversation with the Assistant
+  // itself is not such a case: what the assistant shows is that conversation.
+  const phone = usePhone();
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantDocked, setAssistantDocked] = useState(false);
+  // Sent away, and still drawn while its mark goes back to rest and fades
+  // (ASSISTANT_LEAVE_MS). The box is the chat's again from the first moment.
+  const [assistantLeaving, setAssistantLeaving] = useState(false);
+  // One per opening: opened again while the last one leaves, it is a new one.
+  const [assistantRun, setAssistantRun] = useState(0);
+  // Where the assistant draws its own buttons (sound, settings) while it is
+  // open: an element of the message box's (ChatComposer), handed to it.
+  const [assistantSlot, setAssistantSlot] = useState(null);
+  const convStartedRef = useRef(false);
+  // What the conversation talked to when the assistant was called into it.
+  const returnToRef = useRef(null);
+  // The page as of the latest render, for the docked assistant's turns.
+  const pageNowRef = useRef({});
+  const assistantTurn = useCallback((args) => assistantChatTurn(pageNowRef.current, args), []);
+  const assistantStop = useCallback(() => pageNowRef.current.stopGeneration?.(), []);
+  const assistantChat = useMemo(() => ({ turn: assistantTurn, stop: assistantStop }), [assistantTurn, assistantStop]);
+  const [assistantBridge] = useState(createAssistantBridge);
+  // The component it is drawn with, picked when it is opened and kept while
+  // it is open (the fetched one arriving meanwhile would start it over).
+  const [AssistantView, setAssistantView] = useState(null);
+  const openAssistant = useCallback(() => {
+    setAssistantView(() => assistantLoaded || LazyAssistant);
+    setAssistantDocked(convStartedRef.current);
+    returnToRef.current = convStartedRef.current ? targetNow(pageNowRef.current) : null;
+    setAssistantLeaving(false);
+    setAssistantRun((n) => n + 1);
+    setAssistantOpen(true);
+    // Not on a phone, where the caret in the box brings the keyboard up over
+    // a conversation that is about to be spoken.
+    if (!phone) setTimeout(() => textareaRef.current?.focus(), 0);
+  }, [phone]);
+  const closeAssistant = useCallback(() => {
+    returnFromAssistant(pageNowRef.current, returnToRef.current);
+    returnToRef.current = null;
+    // The mark is what goes out softly: over a begun conversation, or before
+    // anything was said. Its own conversation gives way to the chat at once,
+    // as does everything where motion is not wanted.
+    const markAlone = assistantDocked || !assistantBridge.get()?.talked;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (markAlone && !still) setAssistantLeaving(true);
+    else setAssistantOpen(false);
+    if (!phone) setTimeout(() => textareaRef.current?.focus(), 0);
+  }, [assistantBridge, assistantDocked, phone]);
+  const leaving = assistantOpen && assistantLeaving;
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const id = setTimeout(() => { setAssistantOpen(false); setAssistantLeaving(false); }, ASSISTANT_LEAVE_MS);
+    return () => clearTimeout(id);
+  }, [leaving]);
+  // Whether the page and its box are the assistant's; while it leaves they
+  // are the chat's already, and only the mark is still there.
+  const assistantShown = assistantOpen && !leaving;
+  // The wake phrase said on this page over a conversation already begun
+  // (components/assistant/assistantCall.js): the assistant is called into
+  // it, and what followed the name is told to it once it is there, as a
+  // line that was said. Elsewhere on this page the call opens the
+  // Assistant's own page, as on any other.
+  const calledWithRef = useRef('');
+  const [calls, setCalls] = useState(0);
+  const takeAssistantCall = useCallback((command) => {
+    if (!convStartedRef.current) return false;
+    calledWithRef.current = String(command || '').trim();
+    openAssistant();
+    setCalls((n) => n + 1);
+    return true;
+  }, [openAssistant]);
+  useAssistantCallTaker(takeAssistantCall);
+  const assistantReady = useSyncExternalStore(
+    assistantBridge.subscribe, () => Boolean(assistantBridge.get()?.ready), () => false);
+  useEffect(() => {
+    if (!assistantShown || !assistantReady || !calledWithRef.current) return;
+    const command = calledWithRef.current;
+    calledWithRef.current = '';
+    assistantBridge.get()?.send?.(command, { spoken: true });
+  }, [assistantBridge, assistantReady, assistantShown, calls]);
+  // Read off the bridge as one yes or no, so the mark's every frame does not
+  // redraw this page.
+  const assistantTalked = useSyncExternalStore(
+    assistantBridge.subscribe, () => Boolean(assistantBridge.get()?.talked), () => false);
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+    const cancel = window.cancelIdleCallback || clearTimeout;
+    const id = idle(() => { loadAssistant().catch(() => {}); });
+    return () => cancel(id);
+  }, []);
   // The open conversation as of the last commit, for a turn's event handlers,
   // which outlive the render they were made in (see useChatSend).
   const currentConvIdRef = useRef(currentConvId);
@@ -186,7 +321,7 @@ export default function Chat() {
   // `paused` for a conversation with a turn running here: a reload triggered by
   // someone else's save would drop the turn this tab is in the middle of writing.
   const {
-    conversations, setConversations, removeConversation, syncError, reloadChat,
+    conversations, setConversations, removeConversation, updateConversation, syncError, reloadChat,
   } = useConversationStore(currentConvId, { paused: isTurnRunning });
   // A new chat's title, named by its agent once the first answer is in.
   useChatTitles({ turns, conversations, setConversations });
@@ -306,6 +441,12 @@ export default function Chat() {
   // every effect that watches the transcript.
   const currentMessages = currentConv?.messages;
   const messages = currentMessages || EMPTY_MESSAGES;
+  // Whether the open conversation has begun, for `openAssistant`: it has
+  // messages, or they are still being read (`_hydrated`).
+  useLayoutEffect(() => {
+    convStartedRef.current = Boolean(currentConv) && !['assistant', 'mirror'].includes(currentConv.origin)
+      && (messages.length > 0 || currentConv._hydrated === false);
+  }, [currentConv, messages]);
   // Context fill for the open conversation: whatever the most recent turn that
   // reported it left behind. Read off the transcript rather than tracked live,
   // so it is still right after a reload or a switch between conversations, and
@@ -495,6 +636,8 @@ export default function Chat() {
   if (urlConvId !== seenUrlConvId) {
     setSeenUrlConvId(urlConvId);
     setCurrentConvId(urlConvId || null);
+    // Another conversation was picked: the page is that conversation again.
+    setAssistantOpen(false);
   }
 
   // ---- close the active conversation when its workspace doesn't match ----
@@ -743,6 +886,7 @@ export default function Chat() {
   // sendMessage lazily creates the conversation when the first message is sent,
   // so repeated "New chat" clicks never pile up empty conversations in the list.
   const newConversation = useCallback(() => {
+    setAssistantOpen(false);
     setCurrentConvId(null);
     setInput('');
     setListOpen(false);
@@ -759,6 +903,24 @@ export default function Chat() {
     removeConversation(id);
     if (currentConvId === id) navigate('/chat');
   }, [conversations, currentConvId, navigate, removeConversation, t]);
+
+  // ---- rename, move to a project (the chat list's row menu) ----
+  const renameConversation = useCallback((id, title) => {
+    const next = String(title || '').trim();
+    const conv = conversations.find((c) => c.id === id);
+    if (!next || !conv || next === conv.title) return;
+    updateConversation(id, { title: next });
+  }, [conversations, updateConversation]);
+
+  // The open conversation's project is the one the top bar shows and the next
+  // turn is scoped to, so the picker follows the move.
+  const moveConversation = useCallback((id, projectId) => {
+    const next = projectId || null;
+    const conv = conversations.find((c) => c.id === id);
+    if (!conv || (conv.project_id || null) === next) return;
+    updateConversation(id, { project_id: next });
+    if (id === currentConvId) setSelectedProject(next || '');
+  }, [conversations, currentConvId, updateConversation]);
 
   // ---- slash command selection ----
   const selectCommand = useCallback(async (cmd) => {
@@ -899,6 +1061,14 @@ export default function Chat() {
   }, [activeRunId, currentConvId, endTurn, getTurn, liveRunId]);
 
   const stopGeneration = useCallback(() => stopConversation(currentConvId), [currentConvId, stopConversation]);
+  useLayoutEffect(() => {
+    pageNowRef.current = {
+      agents: selectableAgents, currentConvId, isTurnRunning, selectedAgent, selectedFlow, selectedTeam,
+      sendMessage, setConversations, setSelectedAgent, setSelectedFlow, setSelectedTeam, setTargetMode,
+      stopGeneration, t, targetMode,
+    };
+  }, [selectableAgents, currentConvId, isTurnRunning, selectedAgent, selectedFlow, selectedTeam, sendMessage,
+    setConversations, stopGeneration, t, targetMode]);
 
   // True only when the conversation's binding workspace matches the active workspace.
   // Reply-as-bot is forbidden across workspaces to keep the Telegram surface
@@ -1019,20 +1189,49 @@ export default function Chat() {
   // On a phone the top bar scrolls away with the transcript.
   const { barRef, barOffset, onTranscriptScroll } = useHideBarOnScroll(currentConvId);
 
+  // An empty conversation on a wide screen is the landing: the message box
+  // in the middle of the page between who it writes to and example requests
+  // (the layout is below). Not while the transcript is still being read
+  // (`_hydrated`), where empty only means not loaded yet, and not on a phone,
+  // whose box stays over the keyboard. The assistant takes the same shape
+  // over an empty conversation (or its own), with its mark as the heading
+  // and no examples, until something is said to it (on a phone the box
+  // stays at the foot then too). Over a conversation
+  // already begun it is docked over the box and the page stays as it is.
+  // While it leaves (`leaving`) it is still drawn where it was, so the page
+  // keeps its shape until the mark is gone.
+  const docked = assistantOpen && assistantDocked;
+  const landing = assistantOpen && !docked ? !phone && !assistantTalked
+    : (!phone && messages.length === 0 && renderedMessages.length === 0 && !loading
+      && currentConv?._hydrated !== false);
+  // What the plus button put with the message, sent to the assistant: gone
+  // from the box, as after a chat turn.
+  const clearPending = () => { setPendingAttachments([]); setPendingReferences([]); };
+  const assistantView = assistantOpen && AssistantView ? (
+    // Nothing while its code arrives (a press before the page fetched it):
+    // the place stays empty for that instant, the box does not move.
+    <Suspense fallback={null}>
+      <AssistantView key={assistantRun} embedded docked={docked} leaving={leaving}
+        chat={docked ? assistantChat : null} bridge={assistantBridge} controlsSlot={assistantSlot} />
+    </Suspense>
+  ) : null;
+  const assistantStage = docked ? null : assistantView;
+  const assistantDock = docked ? assistantView : null;
+
   const page = {
-    activeRunId, addReferences, backgroundRuns, addWorkspaceFiles, agentModel, autoMode, agentName, agentProvider, agentTopology, agents,
+    activeRunId, addReferences, assistantBridge, assistantLeaving: leaving, assistantOpen: assistantShown, assistantStage, assistantDock, backgroundRuns, clearPending, addWorkspaceFiles, closeAssistant, landing, openAssistant, agentModel, autoMode, agentName, agentProvider, agentTopology, agents,
     artifactCount, artifactPick, artifactViews, artifacts: shownArtifacts, artifactsFull, artifactsMode, setArtifactsMode, artifactsOpen, setArtifactsFull, setArtifactsOpen, attachMenuOpen, attachmentError,
     codeCount, codeFocus, codeListError, listOpen, setListOpen, codeListLoading, codeRows, commandMenuIndex, commandMenuOpen,
     markReplySaved, replyBlocks, savedReplyIds, setCodeFocus,
     commandSuggestions, composerPlaceholder, contextKinds, contextUsage, conversationRunIds,
     conversations, currentConv, currentConvId, currentConnectorBinding, deleteConversation,
     fileInputRef, flows, graphRun, handleKeyDown, hasTarget, input, jumpToArtifact, liveMessages,
-    liveTurn, loadProcessData, loading, messages, navigate, newConversation, onTranscriptScroll,
+    liveTurn, loadProcessData, loading, messages, moveConversation, navigate, newConversation, onTranscriptScroll,
     onPickFiles, openInCodePanel, pendingAttachments, pendingReferences, pickerKind, processError, processInsights,
-    processLoading, processOpen, projects, removeAttachment, removeReference, renderedMessages,
+    processLoading, processOpen, projects, removeAttachment, removeReference, renameConversation, renderedMessages,
     resizeTextarea, runTimelineByRunId, selectCommand, selectableAgents, selectedAgent,
     selectedFlow, selectedProject, selectedTeam, selectedWorkspace, sendAsBot, sendMessage,
-    setAttachMenuOpen, setCommandMenuIndex, setCommandMenuOpen, setConversations,
+    setAssistantSlot, setAttachMenuOpen, setCommandMenuIndex, setCommandMenuOpen, setConversations,
     setInput, setPickerKind, setProcessOpen, setSelectedAgent, setSelectedFlow, setSelectedProject,
     setSelectedTeam, setTargetMode, setViewMode, steering, stopConversation, stopGeneration, syncError, t, targetMode,
     teams, telegramError, turns, runningChats, connectorReplyAllowed, telegramSending, textareaRef,
@@ -1055,11 +1254,25 @@ export default function Chat() {
           <ChatTopBar />
         </div>
         {/* The composer floats over the foot of the conversation, which
-            scrolls behind it (see ChatComposer). */}
-        <div className="relative flex-1 min-h-0 flex flex-col">
+            scrolls behind it (see ChatComposer). An empty conversation on a
+            wide screen is the landing instead: the box in the middle of the
+            page, who it writes to above it (ChatMessageList) and example
+            requests under it, the three scrolling together when the window
+            is too short for them. The assistant, opened over an empty
+            conversation, is that same page with its mark above the box and
+            nothing under it; over one already begun it is docked over the
+            box and the conversation stays. */}
+        <div className={`relative flex-1 min-h-0 flex flex-col ${landing ? 'overflow-y-auto' : ''}`}
+          data-testid={landing ? 'chat-landing' : undefined}>
           <ChatMessageList />
           {/* A conversation with the Assistant is continued here too, through /api/assistant (useChatSend). */}
           <ChatComposer />
+          {/* The lower half, as tall as the upper one, so the box is in the middle. */}
+          {landing && (
+            <div className="flex-1 shrink-0 flex flex-col items-center px-3 sm:px-4 pb-8" data-testid="chat-landing-examples">
+              {!assistantOpen && <EmptyExamples wide />}
+            </div>
+          )}
         </div>
       </div>
       <ChatSidePanel />

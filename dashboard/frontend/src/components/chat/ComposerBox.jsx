@@ -6,6 +6,8 @@
  * from composerStyles.js.
  *
  * @param {object} props
+ * @param {React.ReactNode} [props.status]       above the line, inside the frame: what the
+ *                                               box is doing now (the microphone listening).
  * @param {React.ReactNode} [props.leading]      before the text (the attach button).
  * @param {React.ReactNode} props.children       the text area.
  * @param {React.ReactNode} [props.actions]      after the text (Send, Stop).
@@ -13,18 +15,21 @@
  * @param {React.ReactNode} [props.hint]         the footer's middle: how to type.
  * @param {string} [props.hintTitle]             the hint in full, on hover, when it is cut.
  * @param {React.ReactNode} [props.footerRight]  the footer's right part (the context meter).
+ * @param {React.ReactNode} [props.alert]        in the footer's place: what went wrong, in
+ *                                               full, where the box has no footer of its own.
  * @param {boolean} [props.highlight]            an amber frame (auto mode on).
  * @param {string} [props.testId]
  */
 export default function ComposerBox({
-  leading = null, children, actions = null, footerLeft = null, hint = null, hintTitle,
-  footerRight = null, highlight = false, testId = 'composer-box',
+  status = null, leading = null, children, actions = null, footerLeft = null, hint = null, hintTitle,
+  footerRight = null, alert = null, highlight = false, testId = 'composer-box',
 }) {
   return (
     <div
       data-testid={testId}
       className={`border rounded-2xl bg-white shadow-lg transition-all ${highlight ? 'border-amber-400' : 'border-gray-400'}`}
     >
+      {status}
       {/* On a phone the row hugs the edges (attach and send close to them)
           and the typing hint is left out: it has no room beside the rest. */}
       <div className="flex items-center gap-2 px-2 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
@@ -32,6 +37,10 @@ export default function ComposerBox({
         {children}
         {actions}
       </div>
+      {alert && (
+        <p className="border-t border-gray-100 px-3 py-1.5 text-center text-xs text-amber-700" role="alert"
+          data-testid="composer-alert">{alert}</p>
+      )}
       {(footerLeft || hint || footerRight) && (
         <div className={`grid grid-cols-[1fr_minmax(0,max-content)_1fr] items-center gap-3 border-t border-gray-100 px-3 py-1.5 text-xs ${
           footerLeft || footerRight ? '' : 'max-sm:hidden'}`}>

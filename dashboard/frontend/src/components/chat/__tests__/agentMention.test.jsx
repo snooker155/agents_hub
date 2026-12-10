@@ -113,7 +113,7 @@ function sendDeps(overrides) {
 describe('sending with @agent', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
-  it('hands the conversation to the named agent and sends the rest of the text to it', async () => {
+  it('hands the conversation to the named agent and sends it the message as written, the mention in it', async () => {
     streamChat.mockImplementation(async ({ onEvent }) => {
       onEvent({ type: 'meta', run_id: 'r1', agent_id: 'swe_agent' });
       onEvent({ type: 'done', ok: true, response: 'Fixed.', run_id: 'r1', agent_id: 'swe_agent' });
@@ -128,7 +128,9 @@ describe('sending with @agent', () => {
     await act(async () => { await result.current.sendMessage(); });
 
     const body = streamChat.mock.calls[0][0].body;
-    expect(body).toMatchObject({ agent_id: 'swe_agent', message: 'fix the build', handed_from: 'main-agent' });
+    expect(body).toMatchObject({ agent_id: 'swe_agent', message: '@swe_agent fix the build', handed_from: 'main-agent' });
+    // The person's line in the transcript reads as they typed it.
+    expect(convs[0].messages.find((m) => m.role === 'user' && m.id !== 'u0').content).toBe('@swe_agent fix the build');
     expect(convs[0]).toMatchObject({ agent_id: 'swe_agent', target_mode: 'agent' });
     const last = convs[0].messages[convs[0].messages.length - 1];
     expect(last).toMatchObject({ role: 'agent', agent_id: 'swe_agent', content: 'Fixed.' });
@@ -184,7 +186,7 @@ describe('sending with @agent', () => {
     await act(async () => { await result.current.sendMessage(); });
 
     const body = streamChat.mock.calls[0][0].body;
-    expect(body).toMatchObject({ team_id: 'crew', team_member: 'reviewer', message: 'check the diff', agent_id: null });
+    expect(body).toMatchObject({ team_id: 'crew', team_member: 'reviewer', message: '@reviewer check the diff', agent_id: null });
     expect(body.handed_from).toBeUndefined();
     expect(convs[0]).toMatchObject({ target_mode: 'team', team_id: 'crew' });
     expect(convs[0].messages[1]).toMatchObject({

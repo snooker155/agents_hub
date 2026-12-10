@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { I18nProvider } from '../../../i18n';
 import WakeListener from '../WakeListener';
 import { PREFS_KEY } from '../assistantState';
+import { useAssistantPresence } from '../assistantPresence';
+import { useAssistantCallTaker } from '../assistantCall';
 
 const api = vi.hoisted(() => {
   class AssistantError extends Error {
@@ -69,6 +72,53 @@ describe('the wake phrase on other pages', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/assistant|open the costs'));
     expect(api.transcribeRecording).toHaveBeenCalledWith(expect.any(Blob), expect.objectContaining({ workspace: 'team', purpose: 'wake' }));
     // The Assistant page listens for itself.
+    expect(screen.queryByTestId('wake-listener')).toBeNull();
+  });
+
+  it('is taken by the page on the screen when that page takes calls, with no leaving it', async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ listen: 'wake' }));
+    // The Chat page over a conversation already begun takes the call; over an empty one it does not.
+    const take = vi.fn((command) => command !== 'not here');
+    function Taker() { useAssistantCallTaker(take); return null; }
+    render(
+      <MemoryRouter initialEntries={['/chat/c1']}>
+        <I18nProvider>
+          <Routes><Route path="*" element={<><Where /><Taker /><WakeListener /></>} /></Routes>
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(ear.start).toHaveBeenCalled());
+    api.transcribeRecording.mockResolvedValueOnce({ text: 'Assistant, what failed today?' });
+    await act(async () => { ear.opts.onSegment({ blob: new Blob(['x']) }); });
+    await waitFor(() => expect(take).toHaveBeenCalledWith('what failed today?'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/chat/c1|');
+    // Refused by the page: the Assistant's own page, as anywhere else.
+    api.transcribeRecording.mockResolvedValueOnce({ text: 'Assistant, not here' });
+    await act(async () => { ear.opts.onSegment({ blob: new Blob(['x']) }); });
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/assistant|not here'));
+  });
+
+  it('stands down while the assistant is on the screen, whatever the address', async () => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ listen: 'wake' }));
+    // The assistant laid over the Chat page's conversation.
+    function Shown() { useAssistantPresence(); return null; }
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(!open)}>assistant</button>
+          {open && <Shown />}
+          <WakeListener />
+        </>
+      );
+    }
+    render(<MemoryRouter initialEntries={['/chat']}><I18nProvider><Page /></I18nProvider></MemoryRouter>);
+    expect(await screen.findByTestId('wake-listener')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'assistant' }));
+    expect(screen.queryByTestId('wake-listener')).toBeNull();
+    // Closed with another mode chosen there: it is read again, and stays off.
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ listen: 'hold' }));
+    fireEvent.click(screen.getByRole('button', { name: 'assistant' }));
     expect(screen.queryByTestId('wake-listener')).toBeNull();
   });
 

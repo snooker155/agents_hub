@@ -28,8 +28,8 @@ one of a few rebuilds that stand for no step in particular. While a tool runs it
 stays on show even when the voice says what it is doing. Under it is the first paragraph of the
 latest answer, large, and below that the talk button.
 
-- **Talk.** Under the button, three ways of listening (the page remembers
-  the choice in this browser):
+- **Talk.** Three ways of listening, chosen in the settings (the gear) under
+  *How it listens* (the page remembers the choice in this browser):
   - *Hold to talk* (the default). Hold the button, or hold Space anywhere on
     the page outside a text field, and speak; let go to send. What was heard
     is put into the text field so a misheard word can be fixed, and Enter
@@ -49,7 +49,10 @@ latest answer, large, and below that the talk button.
     settings take another phrase. This works on every page of the hub, not
     only here: on another page a pill at the bottom says the microphone is on
     (its × turns the mode off), and the request opens the Assistant with it
-    as the first turn.
+    as the first turn. On the [Chat page](chat.md), on a wide screen with a
+    conversation already begun, the assistant is called into that
+    conversation instead: its mark stands over the message box and the
+    request is a turn of that chat.
 - **Stop by voice.** While the assistant works or speaks, in every mode, say
   "stop" ("стоп", "хватит", "hör auf", "Assistant, stop") to stop the turn
   and the voice, as the Stop button does. Only a short phrase counts: "stop
@@ -64,11 +67,14 @@ latest answer, large, and below that the talk button.
   or no; in a conversation or in wake mode just say it. "Stop" stops the
   whole turn rather than denying the card. A connection card is only ever
   filled in on the screen.
+- **Attach.** The plus button of the text field puts files (from the
+  computer or the workspace) and hub records with the message, as on the
+  [Chat page](chat.md); the transcript names them under your line.
 - **Show on screen.** A link in an answer opens the page in a panel beside the
   conversation, with the transcript as the other tab. **Open this page** leaves
   the assistant for it.
 - **Settings** (the gear): *Voice only* sends what you say at once and reads
-  every answer aloud, with no text field; *No sound* never reads aloud; *Voice*
+  every answer aloud, with no text field; *Voice*
   picks one of the voices of the speech model chosen on the
   [Models page](special-models.md) (the same list the Special models tab
   suggests, with each voice's language), and *Listen* next to it plays a short
@@ -81,12 +87,20 @@ latest answer, large, and below that the talk button.
   thread's home. An administrator in `multi` mode also has **Personal / Service**; in
   `single` mode there is one thread and no switch.
 
-On a phone the page is the mark, the button and the last answer; links open
-the page itself.
+On a phone the page is the mark, the last answer and, at the foot, the
+button with the text field under it (the button alone in *Voice only*).
+There is no line under the button on how to use it, and the hint names no
+Space. A note that a voice model is not added stands under the hint or the
+answer and stays there; what went wrong just now (nothing was heard) is
+hung over the button, so it moves nothing, and does not take the model's
+note away, on a wide screen either. Links open the page itself. The settings open there as a sheet
+under the top bar, as wide as the screen. In the settings the explanation
+of the chosen way to listen keeps the room of the longest one, so the panel
+does not change height with the choice.
 
 **In the Chat page.** Every conversation with the assistant, spoken or typed,
-is also listed among the [Chat page](chat.md)'s conversations as text, with
-an **Assistant** badge, whichever workspace is picked: the current one and
+is also listed among the [Chat page](chat.md)'s conversations as text, like
+any other chat, whichever workspace is picked: the current one and
 the earlier ones that **New conversation** filed away (up to 30). A spoken
 line is marked *spoken*. Opening one picks the Assistant, and a message
 typed or said there continues it: a past conversation becomes the live one
@@ -94,13 +108,17 @@ typed or said there continues it: a past conversation becomes the live one
 away) and the turn goes to `POST /api/assistant` with the conversation's
 workspace and mode. Another agent picked instead starts an ordinary
 conversation that carries the Assistant conversation's text. The live one
-has **Open on the Assistant page**. `GET /api/chats` lists them as
+has **Open the Assistant**. `GET /api/chats` lists them as
 `origin: "assistant"`, `read_only: false`, with id
 `assistant~<thread>~<session>` and `assistant_thread` (`mode`, `session_id`,
-`active`); `GET /api/chats/{id}` gives the transcript; a write or a delete
-through `/api/chats` is 409 `read_only`, and clearing stays on the Assistant
-page. Only the person's own threads (and an administrator's service thread)
-are listed.
+`active`); `GET /api/chats/{id}` gives the transcript. The row's menu in
+the list renames and deletes one like any chat: `PATCH /api/chats/{id}`
+takes a `title` (kept with the conversation when it is filed and reopened;
+there is no project to move it to), and `DELETE /api/chats/{id}` deletes a
+past conversation or drops the live one, as **Clear** does here (409 `busy`
+while a turn runs in it). Writing one whole (`PUT`) is 409 `read_only`.
+Only the person's own threads (and an administrator's service thread) are
+listed.
 
 `GET /api/assistant/voice?workspace=` names the transcription and speech
 models a turn in that workspace would use without moving the live
@@ -154,7 +172,9 @@ model in full every turn.
 
 A turn's body: `message`, `workspace` (where the turn runs; the home when
 empty), `mode` (`personal` or `service`), `references` (hub records to attach,
-as in the page chat; a record of another workspace is dropped) and `voice`
+as in the page chat; a record of another workspace is dropped), `attachments`
+(files, as a chat turn takes them: an upload's text or a workspace file by
+`file_id`, at most five, checked before the turn starts) and `voice`
 (whether the message was spoken). The `GET` answer adds `home`, `mode`,
 `workspaces` (where this person can run a turn) and `service_available`.
 

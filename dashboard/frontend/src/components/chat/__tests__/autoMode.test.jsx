@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider, useI18n } from '../../../i18n';
 
@@ -25,6 +25,7 @@ import { ChatPageContext } from '../context';
 import { useChatSteering } from '../useChatSteering';
 import { ToolApprovalCard } from '../ToolApprovalCard';
 import { upsertApproval } from '../toolApprovals';
+import { PHONE_QUERY } from '../../../lib/phone';
 
 // Auto mode (common/auto_mode.py): a conversation whose person said yes in
 // advance to every confirmation. A toggle under the box (and Shift+Tab), a
@@ -65,7 +66,7 @@ describe('useAutoMode', () => {
   });
 });
 
-function Page({ autoMode, conv = { id: 'c1', messages: [] } }) {
+function Page({ autoMode, conv = { id: 'c1', messages: [] }, extra = {} }) {
   const { t } = useI18n();
   const base = {
     addReferences: () => {}, attachMenuOpen: false, attachmentError: '', commandMenuIndex: 0,
@@ -81,7 +82,7 @@ function Page({ autoMode, conv = { id: 'c1', messages: [] } }) {
     toggleAttachmentStore: () => {}, targetMode: 'agent', currentConvId: conv.id,
     conversations: [conv], currentConv: conv, setConversations: vi.fn(), autoMode,
     renderedMessages: [], messages: [], liveMessages: [], agents: [], flows: [], teams: [],
-    artifacts: {}, runTimelineByRunId: {}, viewMode: 'chat',
+    artifacts: {}, runTimelineByRunId: {}, viewMode: 'chat', ...extra,
   };
   const steering = useChatSteering(base);
   const page = { ...base, steering };
@@ -93,7 +94,7 @@ function Page({ autoMode, conv = { id: 'c1', messages: [] } }) {
   );
 }
 
-const show = (autoMode) => render(<MemoryRouter><I18nProvider><Page autoMode={autoMode} /></I18nProvider></MemoryRouter>);
+const show = (autoMode, extra) => render(<MemoryRouter><I18nProvider><Page autoMode={autoMode} extra={extra} /></I18nProvider></MemoryRouter>);
 
 describe('auto mode in the chat page', () => {
   beforeEach(() => { window.localStorage.clear(); });
@@ -121,6 +122,57 @@ describe('auto mode in the chat page', () => {
   it('disables the toggle where an administrator turned auto mode off', () => {
     show({ on: false, allowed: false, toggle: vi.fn(), setOn: vi.fn() });
     expect(screen.getByTestId('auto-mode-toggle').disabled).toBe(true);
+  });
+});
+
+describe('auto mode on a phone', () => {
+  // The phone's media query answers yes (lib/phone.js); everything else as jsdom has it.
+  const real = window.matchMedia;
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.matchMedia = (query) => ({ ...real(query), matches: query === PHONE_QUERY });
+  });
+  afterEach(() => { window.matchMedia = real; });
+
+  it('is a switch in the plus button\'s menu, not under the box', () => {
+    const autoMode = { on: false, allowed: true, toggle: vi.fn(), setOn: vi.fn() };
+    show(autoMode, { attachMenuOpen: true });
+    expect(screen.queryByTestId('auto-mode-toggle')).toBeNull();
+    const row = screen.getByTestId('composer-setting-auto-mode');
+    expect(screen.getByTestId('composer-add-menu')).toContainElement(row);
+    expect(row).toHaveAttribute('role', 'switch');
+    expect(row).toHaveAttribute('aria-checked', 'false');
+    expect(row.textContent).toContain('Auto: off');
+    fireEvent.click(row);
+    expect(autoMode.toggle).toHaveBeenCalledTimes(1);
+    // Shift+Tab switches it there too (the box has no placeholder on a phone, only its label).
+    fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Tab', shiftKey: true });
+    expect(autoMode.toggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the plus usable while a turn runs, with only what attaches closed', () => {
+    show({ on: true, allowed: true, toggle: vi.fn(), setOn: vi.fn() }, { attachMenuOpen: true, loading: true });
+    expect(screen.getByTestId('composer-add')).not.toBeDisabled();
+    expect(screen.getByText('Attach files').closest('button')).toBeDisabled();
+    expect(screen.getByTestId('composer-setting-auto-mode')).not.toBeDisabled();
+    expect(screen.getByTestId('composer-setting-auto-mode')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('composer-box').className).toContain('border-amber-400');
+  });
+
+  it('says why the switch is off where an administrator turned auto mode off', () => {
+    show({ on: false, allowed: false, toggle: vi.fn(), setOn: vi.fn() }, { attachMenuOpen: true });
+    const row = screen.getByTestId('composer-setting-auto-mode');
+    expect(row).toBeDisabled();
+    expect(row.textContent).toContain('turned auto mode off');
+  });
+});
+
+describe('the plus button on a wide screen', () => {
+  it('holds what attaches and no settings, and is closed while a turn runs', () => {
+    show({ on: false, allowed: true, toggle: vi.fn(), setOn: vi.fn() }, { attachMenuOpen: true, loading: true });
+    expect(screen.getByTestId('composer-add')).toBeDisabled();
+    expect(screen.queryByTestId('composer-setting-auto-mode')).toBeNull();
+    expect(screen.getByTestId('auto-mode-toggle')).toBeInTheDocument();
   });
 });
 

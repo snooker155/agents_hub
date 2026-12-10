@@ -24,6 +24,10 @@ Writes replace the whole document, the way the browser used to rewrite the whole
 localStorage key. A conversation is small next to a run payload, and a
 full-document write keeps the store honest about being a mirror of the client's
 state rather than a second source of truth that can drift from it.
+The exceptions change one thing about a stored conversation and leave the rest
+as it is, in one transaction: a turn the server appends for a page that is
+gone, a handoff's new agent, and the title or the project the chat list sets
+on a conversation it has not loaded (:func:`set_details`).
 
 Two bounds keep one runaway chat from growing without limit: ``MAX_MESSAGES``
 per chat (oldest bubbles drop first, the same order localStorage used) and
@@ -490,6 +494,46 @@ def set_agent(chat_id: str, agent_id: str) -> bool:
             (agent_id, doc["updated_at"], db.dumps(doc), str(chat_id)),
         )
     return True
+
+
+# What the chat list changes about a conversation from its row's menu.
+DETAIL_FIELDS = ("title", "project_id")
+
+
+def set_details(chat_id: str, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Rename a stored chat or move it to a project (``project_id`` None: to
+    none). Returns the chat without its transcript, None when it is not stored.
+
+    The chat list does this to a conversation whose transcript it never
+    loaded, so the page cannot send the whole document as :func:`save_chat`
+    expects, and reading it to write it back could drop a turn the server
+    appended in between. Only the named fields move, in one transaction.
+
+    A title set here is a person's: ``title_named`` goes with it, so the model
+    does not name the conversation over it (chat/titles.py). ``updated_at``
+    stays: the list is ordered by it, and a rename is not the conversation
+    going on.
+    """
+    fields = {k: changes[k] for k in DETAIL_FIELDS if k in changes}
+    if not chat_id:
+        return None
+    with db.transaction() as conn:
+        row = conn.execute("SELECT doc FROM chats WHERE chat_id = ?",
+                           (str(chat_id),)).fetchone()
+        chat = _row_to_chat(row) if row else None
+        if chat is None:
+            return None
+        doc = {**chat, **fields}
+        if "title" in fields:
+            doc["title_named"] = True
+        if doc != chat:
+            conn.execute(
+                "UPDATE chats SET title = ?, project_id = ?, doc = ? WHERE chat_id = ?",
+                (doc.get("title"), doc.get("project_id"), db.dumps(doc), str(chat_id)),
+            )
+    if doc != chat:
+        _mirror(str(chat_id), doc.get("origin"))
+    return _summary(doc)
 
 
 def delete_chat(chat_id: str) -> bool:

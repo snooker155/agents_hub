@@ -11,8 +11,10 @@ import { AArrowDown, AArrowUp, ChevronDown, ChevronLeft, ChevronUp, Code2, Exter
 import { Link } from 'react-router-dom';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getWorkspaceFileContent } from '../../api';
+import { artifactFileKey, artifactFileRef } from './artifactFile';
 import CodeBlock from '../CodeBlock';
 import { codeLanguageFor } from '../../lib/codeLanguage';
+import { SOURCE_EDGE } from '../../lib/phone';
 import { renderContent } from './markdown';
 import { ARTIFACT_OP_META, listedArtifacts } from './artifactOps';
 import { CodeDetail, CodeSection } from './CodePanel';
@@ -174,16 +176,21 @@ const addedText = (artifact) => (artifact.diff || '').split('\n')
 const fileHeads = new Map();
 
 function useFileHead(workspace, artifact, enabled) {
-  const key = `${workspace}:${artifact.path}:${artifact.diff?.length || 0}:${artifact.additions || 0}:${artifact.deletions || 0}`;
+  // Asked for as its own link names it (artifactFile.js): the path a turn
+  // gives is from the agent's folder, which in a project is not the workspace's.
+  const fileRef = artifactFileRef(artifact);
+  const refKey = artifactFileKey(fileRef);
+  const key = `${workspace}:${refKey}:${artifact.diff?.length || 0}:${artifact.additions || 0}:${artifact.deletions || 0}`;
   const [state, setState] = useState(() => fileHeads.get(key) ?? null);
   useEffect(() => {
     if (!enabled || !workspace || fileHeads.has(key)) return undefined;
     let cancelled = false;
-    getWorkspaceFileContent(workspace, artifact.path)
+    getWorkspaceFileContent(workspace, artifactFileRef(artifact))
       .then((r) => { fileHeads.set(key, r.data?.content ?? ''); if (!cancelled) setState(fileHeads.get(key)); })
       .catch(() => { if (!cancelled) setState(''); });
     return () => { cancelled = true; };
-  }, [enabled, workspace, key, artifact.path]);
+    // `key` names the file and its change; the entry itself is a fresh object per render.
+  }, [enabled, workspace, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return enabled ? (fileHeads.get(key) ?? state) : null;
 }
 
@@ -244,21 +251,25 @@ function FileCard({ artifact, onPick, mode, workspace }) {
   );
 }
 
-/** The file as it is now in the workspace folder, read when asked for. */
-function ArtifactContent({ workspace, path }) {
+/** The file as it is now in the workspace folder, read when asked for.
+ *  `fileRef` is how the workspace knows it (artifactFile.js); `path` is the
+ *  name it is shown under. */
+function ArtifactContent({ workspace, path, fileRef = path }) {
   const { t } = useI18n();
   // Mounted per file (keyed by path above), so the fetch runs once per file.
   const [state, setState] = useState({ loading: Boolean(workspace) });
+  const refKey = artifactFileKey(fileRef);
   useEffect(() => {
     if (!workspace) return undefined;
     let cancelled = false;
-    getWorkspaceFileContent(workspace, path)
+    getWorkspaceFileContent(workspace, fileRef)
       .then((r) => { if (!cancelled) setState({ content: r.data?.content ?? '' }); })
       .catch((e) => {
         if (!cancelled) setState({ error: e?.response?.data?.detail || t('chat.artifactContentFailed') });
       });
     return () => { cancelled = true; };
-  }, [workspace, path, t]);
+    // `refKey` is `fileRef` as a string: an id's object is new on every render.
+  }, [workspace, refKey, t]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!workspace) return <div className="p-3 text-xs text-red-600">{t('chat.artifactNoWorkspace')}</div>;
   if (state.loading) {
     return (
@@ -275,8 +286,9 @@ function ArtifactContent({ workspace, path }) {
     return <div className="px-4 py-3 text-sm text-gray-800" data-testid="artifact-markdown" data-quote-source={path}>{renderContent(state.content || '')}</div>;
   }
   // The file verbatim in its <pre>: a passage selected there is quoted with
-  // its lines (chat/quote.js).
-  if (language) return <div className="p-3" data-quote-source={path} data-quote-lines><CodeBlock language={language} code={state.content} /></div>;
+  // its lines (chat/quote.js). The block runs to the panel's edges, square
+  // and with no gap around it, as a file's code does on the pages (SOURCE_EDGE).
+  if (language) return <div className={SOURCE_EDGE} data-quote-source={path} data-quote-lines><CodeBlock language={language} code={state.content} /></div>;
   return <pre className="p-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-words text-gray-700" data-quote-source={path} data-quote-lines>{state.content}</pre>;
 }
 
@@ -383,7 +395,7 @@ function ArtifactDetail({ artifact, workspace, mode, onModeChange = null, onBack
             aria-pressed={Boolean(showEditor)}
             data-testid="artifact-editor"
             className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs transition-colors ${
-              showEditor ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:border-indigo-300 hover:bg-indigo-50'}`}
+              showEditor ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700' : 'border-gray-200 text-gray-600 hover:border-indigo-300 hover:bg-indigo-50'}`}
           >
             <Code2 className="h-3 w-3" />
             {t('chat.code.editor')}
@@ -394,14 +406,14 @@ function ArtifactDetail({ artifact, workspace, mode, onModeChange = null, onBack
       </div>
       {showEditor ? (
         <div className="flex-1 min-h-0 flex flex-col" data-testid="artifact-file-editor" data-quote-source={artifact.path}>
-          <FileWorkbench workspace={workspace} path={artifact.path} chat={chat} className="flex-1 min-h-0" />
+          <FileWorkbench workspace={workspace} path={artifact.path} fileRef={artifactFileRef(artifact)} chat={chat} className="flex-1 min-h-0" />
         </div>
       ) : (
       <div className="flex-1 min-h-0 overflow-auto" data-testid="artifact-detail">
         {/* zoom scales the text and its layout together, whatever the inner sizes. */}
         <div style={{ zoom: font.scale }} data-font-scale={font.scale}>
         {mode === 'content' ? (
-          <ArtifactContent key={`${workspace}:${artifact.path}`} workspace={workspace} path={artifact.path} />
+          <ArtifactContent key={`${workspace}:${artifact.path}`} workspace={workspace} path={artifact.path} fileRef={artifactFileRef(artifact)} />
         ) : artifact.binary ? (
           <div className="px-3 py-2 text-xs text-gray-400 italic">
             {artifact.truncated ? t('chat.fileTooLarge') : t('chat.binaryFile')}

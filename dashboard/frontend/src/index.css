@@ -269,6 +269,100 @@ html.dark .react-flow__minimap-mask {
   fill: rgba(7, 13, 24, 0.6);
 }
 
+/* ── chat: the transcript going out under the message box (ChatComposer) ── */
+/* The box lies over the foot of the conversation, which scrolls behind it.
+   The text is whole down to the box's upper edge (0.5rem into the frame)
+   and fades into the page from there down, behind the box, so beside the
+   box and under it nothing is left to read. The page's own surface, by its
+   token, so it holds in both themes. */
+.chat-composer-fade {
+  background: linear-gradient(to bottom, transparent 0.5rem, var(--surface-page) 3rem);
+}
+/* With the assistant in the conversation the fade starts higher: the frame
+   is the page's surface all the way up, and the messages fade out over the
+   stretch above it, behind the assistant's mark, so the text does not run
+   up against buttons that have no box round them. The stretch is as tall
+   as the room the transcript keeps over the frame for it
+   (`--chat-fade-height`, set by ChatComposer), so the end of an answer,
+   which stops above it, is not dimmed. */
+.chat-composer-fade-high { background: var(--surface-page); }
+.chat-composer-fade-high::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: var(--chat-fade-height, 1.5rem);
+  background: linear-gradient(to bottom, transparent, var(--surface-page));
+  pointer-events: none;
+}
+
+/* ── chat: the assistant's mark over the messages (pages/Assistant.jsx) ── */
+/* The plate the mark stands on while the assistant is called into a
+   conversation: the messages scroll behind it, so it is set off from them
+   on every side, a halo all the way round and a deeper fall under it. The
+   dark theme has its own, heavier one (theme.css). */
+.assistant-plate {
+  box-shadow:
+    0 0 0 8px rgba(15, 23, 42, 0.06),
+    0 0 44px 14px rgba(15, 23, 42, 0.30),
+    0 30px 60px -12px rgba(15, 23, 42, 0.40);
+}
+/* With the message box right under the plate (the assistant with its text
+   field): the halo is lifted and the fall under it is short, so the shadow
+   does not lie on the box. */
+.assistant-plate.assistant-plate-near {
+  box-shadow:
+    0 0 0 8px rgba(15, 23, 42, 0.06),
+    0 -14px 36px 6px rgba(15, 23, 42, 0.30),
+    0 4px 8px -4px rgba(15, 23, 42, 0.40);
+}
+
+/* The assistant inside the Chat page comes in softly, and when it is sent
+   away its mark starts back to rest and fades on the way there, well before
+   it has settled on idle (SETTLE_MS in LiveMark, 800 ms): the leave is
+   quick. The delay and the fade add up to ASSISTANT_LEAVE_MS in
+   pages/Chat.jsx, which takes it off the page then. A message box that was
+   switched off (Voice only) comes back only then, and softly
+   (`composer-appear`, ChatComposer). */
+.assistant-enter { animation: assistant-in 320ms ease-out; }
+.assistant-leave { animation: assistant-out 250ms ease-in 350ms forwards; pointer-events: none; }
+/* The assistant's buttons in the message box go out with its mark: the same
+   wait and the same fade, without the shrinking. */
+.assistant-leave-fade { animation: assistant-fade 250ms ease-in 350ms forwards; pointer-events: none; }
+@keyframes assistant-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.composer-appear { animation: composer-appear 200ms ease-out; }
+@keyframes composer-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes assistant-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes assistant-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-enter { animation: none; }
+  .assistant-leave { animation: none; opacity: 0; }
+  .assistant-leave-fade { animation: none; opacity: 0; }
+  .composer-appear { animation: none; }
+}
+
+/* The Session sheet of the Chat page's plus button (a phone,
+   ComposerAttachments.jsx) rises from the foot of the screen as it opens. */
+.sheet-rise { animation: sheet-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes sheet-rise {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sheet-rise { animation: none; } }
+
 /* ── chat: a live step taking the place of the one before ─────────────── */
 .chat-step-enter { animation: chat-step-in 180ms ease-out; }
 @keyframes chat-step-in {

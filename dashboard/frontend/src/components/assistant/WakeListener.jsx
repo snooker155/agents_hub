@@ -3,8 +3,11 @@
  * with "Wake phrase" chosen there, the microphone stays open while the hub is
  * open in this browser, and "Assistant, what failed today?" said on the
  * Tasks page opens /assistant with that request as its turn ("Assistant"
- * alone opens it listening). The Assistant page listens for itself, so
- * nothing is mounted there, nor in a page it shows beside itself.
+ * alone opens it listening). Said on the Chat page over a conversation
+ * already begun, the assistant is called into that conversation instead and
+ * the request is a turn of it (assistantCall.js). The Assistant listens for itself, so nothing is
+ * mounted on its page, over the Chat page's conversation while it is open
+ * there (assistantPresence.js), nor in a page it shows beside itself.
  *
  * A pill at the bottom says the microphone is on and turns it off.
  */
@@ -16,6 +19,8 @@ import { useWorkspace } from '../workspace';
 import { AssistantError, getAssistant, transcribeRecording } from '../../api/assistant';
 import useHandsFree, { handsFreeSupported } from './useHandsFree';
 import { earTuning, readPrefs, writePrefs } from './assistantState';
+import { useAssistantPresent } from './assistantPresence';
+import { callAssistantHere } from './assistantCall';
 import { DEFAULT_WAKE, findWake, wakePhrases } from './voiceCommands';
 import { chime } from './chime';
 
@@ -48,6 +53,8 @@ function WakeEar({ prefs, onOff }) {
     if (!hit) return;
     if (!latest.current.chimed) chime();
     latest.current.chimed = false;
+    // The page on the screen may take the call itself (the Chat page).
+    if (callAssistantHere(hit.rest)) return;
     navigate('/assistant', { state: { wake: { command: hit.rest } } });
   }, [navigate]);
   const onInterim = useCallback((text) => {
@@ -91,13 +98,15 @@ function WakeEar({ prefs, onOff }) {
 export default function WakeListener() {
   const location = useLocation();
   const [version, setVersion] = useState(0);
-  // Read again on every page: the Assistant page is where the mode is chosen.
+  const assistantShown = useAssistantPresent();
+  // Read again on every page and once the Assistant is closed: that is where
+  // the mode is chosen.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const prefs = useMemo(() => readPrefs(), [location.pathname, version]);
+  const prefs = useMemo(() => readPrefs(), [location.pathname, version, assistantShown]);
   const onOff = useCallback(() => {
     writePrefs({ ...readPrefs(), listen: 'hold' });
     setVersion((v) => v + 1);
   }, []);
-  if (prefs.listen !== 'wake' || location.pathname.startsWith('/assistant')) return null;
+  if (prefs.listen !== 'wake' || assistantShown || location.pathname.startsWith('/assistant')) return null;
   return <WakeEar prefs={prefs} onOff={onOff} />;
 }

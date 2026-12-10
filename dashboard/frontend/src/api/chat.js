@@ -82,6 +82,12 @@ export const getChat = (chatId) => api.get(`/chats/${chatId}`);
 export const saveChat = (chat, clientId) => api.put(`/chats/${chat.id}`, chat, {
   headers: clientId ? { 'X-Client-Id': clientId } : undefined,
 });
+// A new title or project (`{ title }`, `{ project_id }`, null for none) for a
+// conversation, the rest of it kept: the chat list's rename and move, which
+// work on a conversation whose transcript the page has not loaded.
+export const setChatDetails = (chatId, changes, clientId) => api.patch(`/chats/${chatId}`, changes, {
+  headers: clientId ? { 'X-Client-Id': clientId } : undefined,
+});
 export const deleteChat = (chatId) => api.delete(`/chats/${chatId}`);
 export const importChats = (chats) => api.post('/chats/import', { chats });
 // The turn a conversation is in the middle of, for a page that arrived after it

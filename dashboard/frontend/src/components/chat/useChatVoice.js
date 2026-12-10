@@ -4,8 +4,10 @@ import useRecorder from '../assistant/useRecorder';
 import useBrowserRecognition from '../assistant/useBrowserRecognition';
 
 /**
- * A voice message from the Chat page's composer: hold the microphone (or
- * Space) and speak, let go and what was said is sent as the message.
+ * Dictation in the Chat page's composer: the microphone listens, and what
+ * was said comes back as text for the message being written (`onText`). The
+ * box decides when it starts and ends (a click and a second click, the
+ * button or Space held) and may throw a take away (`cancel`).
  *
  * The same two ears as the Assistant page: the workspace's transcription
  * model when it has one (`/api/assistant/transcribe`), else the browser's own
@@ -13,10 +15,11 @@ import useBrowserRecognition from '../assistant/useBrowserRecognition';
  * `/api/assistant/voice`, which leaves the Assistant's live conversation
  * where it is.
  *
- *   const voice = useChatVoice({ workspace, language, onText: (text) => send(text) });
+ *   const voice = useChatVoice({ workspace, language, onText: (text) => insert(text) });
  *   voice.available   // a microphone this page can use
- *   voice.start()     // on press
- *   voice.end()       // on release: transcribes and calls onText
+ *   voice.start()     // begins listening
+ *   voice.end()       // stops, transcribes and calls onText
+ *   voice.cancel()    // stops and keeps nothing
  */
 export default function useChatVoice({ workspace, language, mode, onText, onError }) {
   const [serverStt, setServerStt] = useState(false);
@@ -106,8 +109,17 @@ export default function useChatVoice({ workspace, language, mode, onText, onErro
   }, [browserRec, heard, language, mode, recorder, workspace]);
   useEffect(() => { endRef.current = end; }, [end]);
 
+  const cancel = useCallback(() => {
+    const was = how.current;
+    if (!was) return;
+    how.current = null;
+    setTalking(false);
+    if (was === 'browser') browserRec.stop();  // what it heard is dropped
+    else recorder.cancel();
+  }, [browserRec, recorder]);
+
   return {
-    available, talking, transcribing, level: recorder.level, start, end,
+    available, talking, transcribing, level: recorder.level, start, end, cancel,
     active: () => Boolean(how.current),
   };
 }

@@ -12,7 +12,9 @@ The browser remains the author of a conversation's shape (it is what renders the
 bubbles), so a write replaces the whole document rather than patching it. The
 endpoints are therefore few and blunt: list without transcripts, read one with
 its transcript, replace one, delete one, and a one-time import for the history a
-browser is still holding from before this existed.
+browser is still holding from before this existed. One endpoint does patch: the
+chat list renames a conversation or moves it to a project from its row, without
+having loaded the transcript a replace would need.
 """
 from __future__ import annotations
 
@@ -71,6 +73,15 @@ class ChatIn(BaseModel):
     messages: List[Dict[str, Any]] = []
 
     model_config = {"extra": "allow"}
+
+
+class ChatDetailsIn(BaseModel):
+    """What the chat list changes about a conversation from its row's menu.
+    A field left out stays as it is; ``project_id`` null takes the chat out of
+    its project."""
+
+    title: Optional[str] = Field(default=None, max_length=300)
+    project_id: Optional[str] = None
 
 
 class ImportIn(BaseModel):
@@ -152,7 +163,12 @@ def _refuse_assistant_write(chat_id: str) -> None:
         raise HTTPException(status_code=409, detail={
             "code": "read_only",
             "message": "A conversation with the Assistant is continued through /api/assistant, "
-                       "on the Assistant page or the Chat page, and cleared on the Assistant page."})
+                       "on the Assistant page or the Chat page; here it can only be renamed or deleted."})
+
+
+def _is_assistant_thread(chat_id: str) -> bool:
+    from routes.assistant import CHAT_ID_PREFIX
+    return chat_id.startswith(CHAT_ID_PREFIX)
 
 
 @router.get("/search")
@@ -267,6 +283,63 @@ async def save_chat(request: Request, chat_id: str, payload: ChatIn,
     return stored
 
 
+@router.patch("/{chat_id}")
+async def set_chat_details(request: Request, chat_id: str, payload: ChatDetailsIn,
+                           x_client_id: Optional[str] = Header(default=None)):
+    """Rename one conversation or move it to a project, the rest of it kept.
+
+    For the chat list, which holds a conversation without its transcript and
+    so cannot replace it. Returns the conversation as the list holds it.
+    Announced like a save, so another tab with it open takes the change in.
+
+    A conversation with the Assistant takes a title only: it is the person's
+    own and no project's.
+    """
+    if _is_assistant_thread(chat_id):
+        if "project_id" in payload.model_fields_set:
+            raise HTTPException(status_code=400,
+                                detail="A conversation with the Assistant is not moved to a project")
+        title = (payload.title or "").strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="A chat's title cannot be empty")
+        from routes.assistant import rename_chat_thread
+        renamed = rename_chat_thread(chat_id, title)
+        if renamed is None:
+            raise HTTPException(status_code=404, detail="Chat not found")
+        await _announce_save(chat_id, x_client_id)
+        return renamed
+    chat = chat_store.get_chat(chat_id)
+    if chat is None:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    _require_chat_visible(request, chat)
+    changes: Dict[str, Any] = {}
+    if "title" in payload.model_fields_set:
+        title = (payload.title or "").strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="A chat's title cannot be empty")
+        changes["title"] = title
+    if "project_id" in payload.model_fields_set:
+        project_id = (payload.project_id or "").strip() or None
+        if project_id:
+            from projects.storage import ProjectStore
+            project = ProjectStore().get(project_id)
+            if project is None:
+                raise HTTPException(status_code=404, detail="Project not found")
+            # A project is a workspace's, and so is a chat: a chat scoped to
+            # another workspace's project would run its turns in one
+            # workspace against the files of another.
+            if (project.workspace or "default") != (chat.get("workspace") or "default"):
+                raise HTTPException(status_code=400,
+                                    detail="The project is in another workspace than the chat")
+        changes["project_id"] = project_id
+    stored = chat_store.set_details(chat_id, changes)
+    if stored is None:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    if changes:
+        await _announce_save(chat_id, x_client_id)
+    return stored
+
+
 async def _announce_save(chat_id: str, origin_client: Optional[str]) -> None:
     from chat.broadcast import channel_for
     from common.session_broker import broker
@@ -284,8 +357,20 @@ async def _announce_save(chat_id: str, origin_client: Optional[str]) -> None:
 
 @router.delete("/{chat_id}")
 async def delete_chat(chat_id: str, request: Request):
-    """Drop one conversation. Its runs stay in the ledger."""
-    _refuse_assistant_write(chat_id)
+    """Drop one conversation. Its runs stay in the ledger.
+
+    One with the Assistant too: a past one is deleted, the live one dropped
+    so the next turn starts a new one (409 ``busy`` while a turn runs in it).
+    """
+    if _is_assistant_thread(chat_id):
+        from routes.assistant import delete_chat_thread
+        done = delete_chat_thread(chat_id)
+        if done is None:
+            raise HTTPException(status_code=404, detail="Chat not found")
+        if not done:
+            raise HTTPException(status_code=409, detail={
+                "code": "busy", "message": "A turn is still running in this conversation: wait for it or stop it."})
+        return {"deleted": True}
     chat = chat_store.get_chat(chat_id)
     if chat is None:
         raise HTTPException(status_code=404, detail="Chat not found")

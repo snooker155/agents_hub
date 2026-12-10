@@ -73,6 +73,8 @@ _ID_OK = re.compile(r"[^A-Za-z0-9_:.@+-]")
 MAX_KEY_CHARS = 120
 #: References per turn, as for the page chat.
 MAX_REFS = 8
+#: Files and quoted passages per turn, as the Chat page allows.
+MAX_ATTACHMENTS = 5
 
 #: Largest recording ``transcribe`` takes, in bytes, and longest, in seconds
 #: (checked for WAV; a compressed recording is held to the size). The page
@@ -105,6 +107,10 @@ class AssistantTurnIn(BaseModel):
     #: ``personal`` or ``service`` (an administrator's service thread).
     mode: str = MODE_PERSONAL
     references: List[AssistantRef] = []
+    #: Files sent with the message, as a chat turn takes them
+    #: (``chat.models.ChatAttachment``): an upload's text, or a workspace file
+    #: by ``file_id``. Checked and read before the turn starts.
+    attachments: List[Dict[str, Any]] = []
     #: Whether the message was spoken: a transcript from ``/transcribe``.
     voice: bool = False
     #: The browser's IANA timezone (``Intl``), so "every morning at 8" means the
@@ -377,6 +383,54 @@ def chat_thread(chat_id: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _own_thread(chat_id: str) -> Optional[Tuple[str, str]]:
+    """``(thread key, session id)`` of a Chat page id that names one of the
+    caller's own threads, else None."""
+    if not str(chat_id).startswith(CHAT_ID_PREFIX):
+        return None
+    key, _, session_id = str(chat_id)[len(CHAT_ID_PREFIX):].rpartition("~")
+    if not key or not session_id or key not in own_thread_ids():
+        return None
+    return key, session_id
+
+
+def rename_chat_thread(chat_id: str, title: str) -> Optional[Dict[str, Any]]:
+    """Name one of the caller's conversations (the Chat page's row menu).
+    The conversation as the list holds it, or None when it is not theirs."""
+    from common.entity_chat_store import entity_chat_store
+    own = _own_thread(chat_id)
+    if own is None or not entity_chat_store().rename_session(ASSISTANT_CHAT_KIND, own[0], own[1], title):
+        return None
+    for thread in entity_chat_store().threads(ASSISTANT_CHAT_KIND, own[0]):
+        if thread["id"] == own[1]:
+            return _chat_record(own[0], thread, with_messages=False)
+    return None
+
+
+def delete_chat_thread(chat_id: str) -> Optional[bool]:
+    """Drop one of the caller's conversations (the Chat page's row menu): a
+    past one is deleted, the live one is dropped as **Clear** on the
+    Assistant page drops it, and the next turn starts a new one. Its runs
+    stay on the Runs page and in the costs. None when it is not theirs,
+    False while a turn runs in the live one."""
+    from chat.entity_chat import entity_run_active
+    from common.entity_chat_store import entity_chat_store
+    own = _own_thread(chat_id)
+    if own is None:
+        return None
+    key, session_id = own
+    store = entity_chat_store()
+    live = store.session_id(store.get_session_epoch(ASSISTANT_CHAT_KIND, key)) == session_id
+    if not live:
+        return True if store.delete_session(ASSISTANT_CHAT_KIND, key, session_id) else None
+    if entity_run_active(ASSISTANT_CHAT_KIND, key):
+        return False
+    if not any(t["id"] == session_id for t in store.threads(ASSISTANT_CHAT_KIND, key)):
+        return None
+    store.clear(ASSISTANT_CHAT_KIND, key, new_session=True, archive=False)
+    return True
+
+
 def reachable_workspaces(principal: Any) -> List[str]:
     """The workspaces this person can work in through the assistant: what
     they can see, without other people's personal workspaces
@@ -434,6 +488,36 @@ def _reference_lines(refs: List[AssistantRef], workspace: str) -> List[str]:
     ])
     resolve_references(holder, workspace=workspace)
     return build_reference_lines(holder.references, ASSISTANT_AGENT_ID)
+
+
+def _attachment_lines(ctx: SimpleNamespace) -> List[str]:
+    """The files sent with the message, as prompt lines, after the same checks
+    and the same handling a chat turn gives them (``chat.attachments``): size
+    limits, a workspace file read by id (only from the turn's workspace), an
+    upload marked to be kept written into the workspace. Raises the
+    materializer's own ``HTTPException`` on a file it refuses, before the turn
+    starts. Sets ``ctx.attached`` to the names, for the transcript."""
+    from chat.attachments import materialize_attachments
+    from chat.context import build_attachment_lines
+    from chat.models import ChatAttachment
+
+    raw = list(ctx.payload.attachments or [])
+    ctx.attached = []
+    if not raw:
+        return []
+    if len(raw) > MAX_ATTACHMENTS:
+        raise HTTPException(status_code=413, detail=f"At most {MAX_ATTACHMENTS} attachments per message.")
+    try:
+        attachments = [ChatAttachment(**a) for a in raw]
+    except Exception as e:  # noqa: BLE001 - surfaced as a normal validation error
+        raise HTTPException(status_code=422, detail=str(e))
+    holder = SimpleNamespace(
+        attachments=attachments, workspace=ctx.workspace,
+        conversation_id=_conversation_id(ctx.entity_id), conversation_title="Assistant",
+        message=ctx.payload.message)
+    materialize_attachments(holder)
+    ctx.attached = [a.filename for a in holder.attachments if a.quote_of is None and a.filename]
+    return build_attachment_lines(holder.attachments)
 
 
 def _setup_lines(principal: Any) -> List[str]:
@@ -504,6 +588,10 @@ def assistant_prompt(ctx: SimpleNamespace, history: List[dict], user_message: st
     refs = _reference_lines(ctx.payload.references, ctx.workspace)
     if refs:
         parts += ["", *refs]
+    # Read and checked when the send was loaded (_load_send).
+    attached = getattr(ctx, "attachment_lines", None)
+    if attached:
+        parts += ["", *attached]
     # Already bounded by the fold (EntityChatSpec.fold_history), summary first.
     talk = transcript_block(history[:-1], limit=None)
     if talk:
@@ -630,6 +718,9 @@ def _load_send(request: Request, body: Dict[str, Any]) -> SimpleNamespace:
     ctx.reachable = reachable_workspaces(ctx.principal)
     _check_budget(ctx.workspace)
     ctx.personal_pool = _personal_pool(ctx.workspace)
+    # Here, not in the prompt: a refused file is an error of the request, not
+    # of a turn already streaming.
+    ctx.attachment_lines = _attachment_lines(ctx)
     return ctx
 
 
@@ -652,8 +743,19 @@ def _spec(ctx: SimpleNamespace) -> EntityChatSpec:
         # Where the turn ran rides on the person's message, so a past
         # conversation can be found by workspace (tools/assistant_conversations.py).
         user_meta={"workspace": ctx.workspace,
-                   **({"voice": True} if getattr(getattr(ctx, "payload", None), "voice", False) else {})},
+                   **({"voice": True} if getattr(getattr(ctx, "payload", None), "voice", False) else {}),
+                   # What came with the message, by name, for the transcript.
+                   **({"attached": _attached_names(ctx)} if _attached_names(ctx) else {})},
     )
+
+
+def _attached_names(ctx: SimpleNamespace) -> List[str]:
+    """The files and the hub records sent with the message, as the person
+    named them."""
+    refs = getattr(getattr(ctx, "payload", None), "references", None) or []
+    names = [*(getattr(ctx, "attached", None) or []),
+             *[(r.label or f"{r.kind} {r.id}").strip() for r in refs[:MAX_REFS]]]
+    return [n[:120] for n in names if n]
 
 
 def _context_setup(ctx: SimpleNamespace) -> None:
@@ -833,12 +935,32 @@ class SpeakIn(BaseModel):
     voice: str = ""
 
 
+def _chat_turn_of_assistant(principal: Any, run: Dict[str, Any]) -> bool:
+    """Whether ``run`` is a turn the person gave the Assistant in a
+    conversation of the Chat page: the assistant called into a chat already
+    begun answers there, as that chat's agent (docs/chat.md), and reads its
+    answer aloud like a turn of its own thread."""
+    if run.get("agent_id") != ASSISTANT_AGENT_ID or run.get("message_origin") != "chat":
+        return False
+    if run.get("parent_run_id"):
+        return False
+    return not _multi() or str(run.get("launched_by") or "") == str(getattr(principal, "id", ""))
+
+
 def _thread_run(principal: Any, run_id: str) -> Dict[str, Any]:
-    """The run, once it is a turn of one of this person's assistant threads."""
+    """The run, once it is a turn of one of this person's assistant threads,
+    or one they gave the Assistant on the Chat page."""
     from managers.run_manager import get_run_by_id
     run = get_run_by_id(str(run_id or "").strip()) if run_id else None
     if run is None:
         raise HTTPException(status_code=404, detail="No such run")
+    if _chat_turn_of_assistant(principal, run):
+        own = own_thread_ids()
+        if not own:
+            raise HTTPException(status_code=403, detail="That run is not a turn of your assistant")
+        # Billed and voiced as the person's own thread is: its home workspace.
+        run["_thread_key"] = own[0]
+        return run
     task = str(run.get("task_id") or "")
     prefix = f"{ASSISTANT_CHAT_KIND}chat:"
     rest = task[len(prefix):] if task.startswith(prefix) else ""

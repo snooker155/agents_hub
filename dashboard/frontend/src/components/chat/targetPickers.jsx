@@ -67,9 +67,10 @@ export function PickerDropdown({
       </button>
 
       {open && (
-        // On a phone the list opens under the top bar across the screen
-        // (the `phone:` classes), wherever its button sits in the bar.
-        <div className={`absolute top-full left-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-50 ${width} py-1 max-h-64 overflow-y-auto phone:fixed phone:inset-x-2 phone:top-[calc(3.5rem+env(safe-area-inset-top))] phone:mt-0 phone:w-auto phone:max-h-[60vh]`}>
+        // On a phone the list opens under the top bar across the whole
+        // screen, edge to edge with no sides of its own (the `phone:`
+        // classes), wherever its button sits in the bar.
+        <div className={`absolute top-full left-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-50 ${width} py-1 max-h-64 overflow-y-auto phone:fixed phone:inset-x-0 phone:top-[calc(3.5rem+env(safe-area-inset-top))] phone:mt-0 phone:w-auto phone:max-h-[60vh] phone:rounded-none phone:border-x-0`}>
           {items.length === 0 && emptyText && (
             <div className="px-4 py-2 text-xs text-gray-400">{emptyText}</div>
           )}

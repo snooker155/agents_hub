@@ -21,6 +21,27 @@ export function usePhone() {
   return phone;
 }
 
+// A screen narrower than Tailwind's `sm`: what the `max-sm:` classes draw
+// for, which is a phone held upright and not one on its side (PHONE_QUERY
+// takes both). For what the code has to decide where those classes lay a
+// thing out (a drawer that is one only there).
+export const NARROW_QUERY = '(max-width: 639px)';
+
+/** Whether the screen is narrower than `sm` (NARROW_QUERY), as it changes. */
+export function useNarrowScreen() {
+  const query = () => (typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia(NARROW_QUERY).matches : false);
+  const [narrow, setNarrow] = useState(query);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia(NARROW_QUERY);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return narrow;
+}
+
 // A page's content edge to edge on a phone: the page's side gutter undone
 // (px-4, sm:px-6 on a phone on its side) and its cards, the block's own or
 // one level down (a grid of them), square with no side borders.
@@ -34,9 +55,10 @@ export const PHONE_BLEED = 'max-sm:-mx-4 sm:phone:-mx-6 '
 export const PHONE_ROW_BLEED = 'max-sm:-mx-4 sm:phone:-mx-6';
 export const PHONE_ROW_PAD = 'max-sm:px-4 sm:phone:px-6';
 
-// A file's text on a phone with nothing around it: the pane's padding gone
-// when what it holds is a code block (its own padding and header suffice) or
-// plain text (kept a hair off the edge), the block square and edge to edge.
-export const PHONE_SOURCE_EDGE = 'phone:has-[>.hl-code-block]:p-0 '
-  + 'phone:[&>.hl-code-block]:m-0 phone:[&>.hl-code-block]:rounded-none phone:[&>.hl-code-block]:border-0 '
+// A file's code with nothing around it, on any screen: the pane's padding
+// gone when what it holds is a code block (its header and line numbers frame
+// it), the block square and edge to edge. Plain text keeps the pane's
+// padding, on a phone a hair off the edge.
+export const SOURCE_EDGE = 'has-[>.hl-code-block]:p-0 '
+  + '[&>.hl-code-block]:m-0 [&>.hl-code-block]:rounded-none [&>.hl-code-block]:border-0 '
   + 'phone:has-[>pre]:p-2';

@@ -1,8 +1,8 @@
-import AgentExamples, { FlowExamples } from './AgentExamples';
+import { EmptyExamples, EmptyHeading } from './ChatEmptyState';
 import { BuildMessage } from './BuildMessage';
 import { MessageBubble, TypingIndicator } from './MessageBubble';
 import HandoffDivider from './HandoffDivider';
-import { AudioLines, Bot, Copy, Radio, UsersRound, Workflow } from 'lucide-react';
+import { AudioLines, Copy, Radio } from 'lucide-react';
 import { connectorMeta } from './connectorChats';
 import React from 'react';
 import { Link } from 'react-router-dom';
@@ -39,10 +39,9 @@ function groupTurns(messages) {
  */
 export default function ChatMessageList() {
   const {
-    agentName, agents, backgroundRuns, currentConv, currentConvId, currentConnectorBinding, flows, jumpToArtifact,
-    liveMessages, liveTurn, loading, messages, onTranscriptScroll, renderedMessages,
-    runTimelineByRunId, selectedFlow, selectedTeam, selectedWorkspace, sendMessage, t,
-    targetMode, teams, connectorReplyAllowed, viewMode,
+    agentName, agents, assistantStage, backgroundRuns, currentConv, currentConvId, currentConnectorBinding, jumpToArtifact,
+    landing, liveMessages, liveTurn, loading, messages, onTranscriptScroll, openAssistant, renderedMessages,
+    runTimelineByRunId, sendMessage, t, connectorReplyAllowed, viewMode,
   } = useChatPage();
   const lastUserId = [...renderedMessages].reverse().find((m) => m.role === 'user')?.id ?? null;
   const { scrollerRef, contentRef, onScroll, onPromptClick } = useChatScroll({
@@ -199,64 +198,58 @@ export default function ChatMessageList() {
               {' '}· {t('chat.assistantThread.hint')}
             </div>
             {currentConv.assistant_thread?.active && (
-              <Link to="/assistant" className="px-2 py-0.5 rounded bg-indigo-600 text-white font-medium hover:bg-indigo-700">
-                {t('chat.assistantThread.continue')}
-              </Link>
+              openAssistant ? (
+                // Over this conversation, in this page (Chat.jsx).
+                <button type="button" onClick={openAssistant} data-testid="assistant-thread-continue"
+                  className="px-2 py-0.5 rounded bg-indigo-600 text-white font-medium hover:bg-indigo-700">
+                  {t('chat.assistantThread.continue')}
+                </button>
+              ) : (
+                <Link to="/assistant" className="px-2 py-0.5 rounded bg-indigo-600 text-white font-medium hover:bg-indigo-700">
+                  {t('chat.assistantThread.continue')}
+                </Link>
+              )
             )}
           </div>
         )}
 
-        {/* Messages */}
-        <div className="relative flex-1 min-h-0 flex flex-col">
+        {/* An empty conversation on a wide screen: who it is with, at the
+            foot of the upper half of the page, so the message box after it
+            (ChatComposer) is in the middle whatever stands under it. With
+            the assistant open that place is its mark, and once something
+            was said to it, its conversation, as tall as the transcript it
+            stands for (one element in both shapes, so the assistant is the
+            same one throughout). */}
+        {assistantStage ? (
+          <div className={landing
+            ? 'flex-1 shrink-0 flex flex-col items-center justify-end text-center px-6 pt-8 pb-6'
+            : 'flex-1 min-h-0 flex flex-col'}
+            data-testid={landing ? 'chat-landing-heading' : 'chat-assistant-conversation'}>
+            {assistantStage}
+          </div>
+        ) : landing ? (
+          <div className="flex-1 shrink-0 flex flex-col items-center justify-end text-center px-6 pt-8 pb-6"
+            data-testid="chat-landing-heading">
+            <EmptyHeading />
+          </div>
+        ) : null}
+
+        {/* Messages (kept, hidden, while the page is the landing or the
+            assistant's: the scroller is what the page's scrolling is tied to) */}
+        <div className={`relative flex-1 min-h-0 flex-col ${landing || assistantStage ? 'hidden' : 'flex'}`}>
         {/* The composer is over the foot of this scroller (ChatComposer sets
             the variable to its height), so the last message can still be
             scrolled clear of it. */}
         <div ref={scrollerRef} onScroll={(e) => { onScroll(e); onTranscriptScroll?.(e.currentTarget); }} className="flex-1 overflow-y-auto"
-             style={{ paddingBottom: 'var(--chat-composer-height, 0px)' }}>
+            style={{ paddingBottom: 'calc(var(--chat-composer-height, 0px) + var(--chat-mark-room, 0px))' }}>
           <div ref={contentRef} className="chat-transcript max-w-full mx-auto px-3 pt-4 sm:px-6 sm:pt-8">
-            {messages.length === 0 && !loading && (
+            {/* An empty conversation where the box stays at the foot (a phone,
+                or a conversation still being read): who it is with and
+                example requests, in one column. */}
+            {messages.length === 0 && !loading && !landing && (
               <div className="flex flex-col items-center justify-center h-full min-h-[40vh] text-center">
-                {targetMode === 'team' ? (
-                  <>
-                    <div className="w-16 h-16 bg-amber-100 rounded-2xl flex items-center justify-center mb-5 shadow-sm">
-                      <UsersRound className="w-8 h-8 text-amber-600" />
-                    </div>
-                    <h2 className="text-xl font-semibold text-gray-800 mb-2">
-                      {teams.find((tm) => tm.team_id === selectedTeam)?.name || t('chat.selectATeam')}
-                    </h2>
-                    <p className="text-sm text-gray-500 max-w-sm leading-relaxed">
-                      {t('chat.emptyTeam')}
-                    </p>
-                  </>
-                ) : targetMode === 'flow' ? (
-                  <>
-                    <div className="w-16 h-16 bg-emerald-100 rounded-2xl flex items-center justify-center mb-5 shadow-sm">
-                      <Workflow className="w-8 h-8 text-emerald-600" />
-                    </div>
-                    <h2 className="text-xl font-semibold text-gray-800 mb-2">
-                      {flows.find((f) => f.id === selectedFlow)?.name || t('chat.selectAFlow')}
-                    </h2>
-                    <p className="text-sm text-gray-500 max-w-sm leading-relaxed">
-                      {t('chat.emptyFlow')}
-                    </p>
-                    <FlowExamples />
-                  </>
-                ) : (
-                  <>
-                    <div className="w-16 h-16 bg-indigo-100 rounded-2xl flex items-center justify-center mb-5 shadow-sm">
-                      <Bot className="w-8 h-8 text-indigo-600" />
-                    </div>
-                    <h2 className="text-xl font-semibold text-gray-800 mb-2">
-                      {agentName}
-                    </h2>
-                    <p className="text-sm text-gray-500 max-w-sm leading-relaxed">
-                      {t('chat.emptyAgent')}
-                      {/* Where the agent works, on a line of its own. */}
-                      {selectedWorkspace && <span className="block">{t('chat.agentWorksIn')} <strong className="text-gray-700">{selectedWorkspace}</strong> {t('chat.workspace')}</span>}
-                    </p>
-                    <AgentExamples />
-                  </>
-                )}
+                <EmptyHeading />
+                <EmptyExamples />
               </div>
             )}
 

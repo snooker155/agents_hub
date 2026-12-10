@@ -7,6 +7,7 @@
  * whole folder can be picked at once; the choice is remembered per browser.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check, ChevronDown, ChevronRight, FileText, Folder, FolderOpen, FolderTree, List, Loader, Minus, Search, Upload, X,
 } from 'lucide-react';
@@ -218,10 +219,16 @@ export default function WorkspaceFilePicker({
     load(q);
   };
 
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50" role="dialog"
+  // A window in the middle of a wide screen; the whole screen on a phone.
+  // Drawn over the page (a portal): the message box it is opened from is a
+  // layer of its own, under the app's top bar, which would otherwise lie
+  // over the window's heading and its close button there.
+  return createPortal(
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 max-sm:p-0 z-[60]" role="dialog"
       aria-label={t('files.picker.title')}>
-      <div className="bg-white rounded-xl max-w-lg w-full shadow-xl flex flex-col max-h-[80vh]">
+      <div className="bg-white rounded-xl max-w-lg w-full shadow-xl flex flex-col max-h-[80vh]
+        max-sm:h-full max-sm:max-h-none max-sm:max-w-none max-sm:rounded-none max-sm:pt-safe max-sm:pb-safe"
+        data-testid="workspace-file-picker">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <h3 className="text-base font-semibold text-gray-800">{t('files.picker.title')}</h3>
           <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600"
@@ -326,6 +333,7 @@ export default function WorkspaceFilePicker({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

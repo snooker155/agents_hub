@@ -67,6 +67,11 @@ describe('ChatComposer while a turn runs', () => {
     expect(screen.getByRole('radio', { name: 'Steer' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: 'Interrupt' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Queue' })).toBeTruthy();
+    // The modes alone, in the middle: what one does is on its button, not written beside them.
+    const group = screen.getByRole('radiogroup');
+    expect(screen.getByTestId('steer-bar').textContent).toBe(group.textContent);
+    expect(group.parentElement.className).toContain('justify-center');
+    expect(screen.getByRole('radio', { name: 'Steer' }).title).not.toBe('');
   });
 
   it('sends Enter to the running turn in the chosen mode', async () => {

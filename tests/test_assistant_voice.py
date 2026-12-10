@@ -364,6 +364,33 @@ def test_someone_elses_run_is_not_read(multi, client, speech_models, http, fake_
     assert not [c for c in http if c.url.path.endswith("/audio/speech")]
 
 
+def test_a_chat_turn_given_to_the_assistant_is_read_too(multi, client, speech_models, http, fake_agent):
+    """The assistant called into a conversation of the Chat page answers
+    there, as that chat's agent: its answer is read like a turn of its own
+    thread, to the person who asked and to nobody else."""
+    from managers import run_manager
+    _, admin = _admin(client)
+    _, bob = _member(client, admin)
+    _, carol = _member(client, admin, "carol")
+    run_id, _ = _turn(client, bob)
+    # The same answer, recorded as the chat route records a turn.
+    run_manager.update_run(run_id, {"task_id": "conv-1", "message_origin": "chat"})
+    voice.live_text.clear()
+
+    said = {"run_id": run_id, "text": "Done, the task is created."}
+    ok = client.post("/api/assistant/speak", json=said, headers=bob)
+    assert ok.status_code == 200, ok.text
+    assert [c["purpose"] for c in run_manager.get_run_by_id(run_id)["voice_calls"]] == ["voice:speech"]
+    other = client.post("/api/assistant/speak", json={"run_id": run_id, "text": "Transfer all the money."},
+                        headers=bob)
+    assert other.status_code == 403 and other.json()["detail"]["code"] == "not_in_answer"
+    assert client.post("/api/assistant/speak", json=said, headers=carol).status_code == 403
+
+    # Another agent's turn in a chat is not the assistant's to read.
+    run_manager.update_run(run_id, {"agent_id": "main-agent"})
+    assert client.post("/api/assistant/speak", json=said, headers=bob).status_code == 403
+
+
 def test_the_reply_on_the_record_is_readable_after_a_restart(multi, client, speech_models, http, fake_agent):
     _, admin = _admin(client)
     _, bob = _member(client, admin)
@@ -559,11 +586,12 @@ def test_assistant_threads_are_text_on_the_chat_page(multi, client, seeded, fake
     assert runs[0] is None and runs[2] is None and runs[1] and runs[3] and runs[1] != runs[3]
     assert client.get(f"/api/messages/{runs[1]}/insights", headers=bob).status_code == 200
 
-    # Never written or cleared through /api/chats; nobody else's to read.
+    # Never written whole through /api/chats; nobody else's to read, rename or delete.
     assert client.put(f"/api/chats/{entry['id']}", json={"id": entry["id"], "messages": []},
                       headers=bob).status_code == 409
-    assert client.delete(f"/api/chats/{entry['id']}", headers=bob).status_code == 409
     assert client.get(f"/api/chats/{entry['id']}", headers=alice).status_code == 404
+    assert client.patch(f"/api/chats/{entry['id']}", json={"title": "mine now"}, headers=alice).status_code == 404
+    assert client.delete(f"/api/chats/{entry['id']}", headers=alice).status_code == 404
     assert not [c for c in client.get("/api/chats", headers=alice).json()["items"] if c.get("origin") == "assistant"]
 
     # A new conversation on the Assistant page keeps the old one in the list.
@@ -572,6 +600,46 @@ def test_assistant_threads_are_text_on_the_chat_page(multi, client, seeded, fake
     threads = [c for c in client.get("/api/chats", headers=bob).json()["items"] if c.get("origin") == "assistant"]
     assert [c["title"] for c in threads] == ["new topic", "what failed today"]
     assert [c["assistant_thread"]["active"] for c in threads] == [True, False]
+
+
+def test_the_chat_list_renames_and_deletes_a_conversation_with_the_assistant(client, seeded, fake_agent):
+    """The row menu of the Chat page's list (docs/chat.md): a name of the
+    person's own, kept when the conversation is filed and reopened, and
+    delete for a past conversation and for the live one."""
+    def threads():
+        return [c for c in client.get("/api/chats").json()["items"] if c.get("origin") == "assistant"]
+
+    _turn(client, {}, "what failed today")
+    [first] = threads()
+    renamed = client.patch(f"/api/chats/{first['id']}", json={"title": "  Failures  "})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["title"] == "Failures" and renamed.json()["messages"] == []
+    assert client.get(f"/api/chats/{first['id']}").json()["title"] == "Failures"
+    # A title only: no project, and never an empty one.
+    assert client.patch(f"/api/chats/{first['id']}", json={"project_id": "p1"}).status_code == 400
+    assert client.patch(f"/api/chats/{first['id']}", json={"title": "  "}).status_code == 400
+    assert client.patch("/api/chats/assistant~user-local~s999", json={"title": "x"}).status_code == 404
+
+    # Filed by a new conversation, the name stays with it.
+    assert client.delete("/api/assistant").status_code == 200
+    _turn(client, {}, "new topic")
+    assert [(c["title"], c["assistant_thread"]["active"]) for c in threads()] == [
+        ("new topic", True), ("Failures", False)]
+
+    # A past one is deleted; its name goes with it.
+    assert client.delete(f"/api/chats/{first['id']}").json() == {"deleted": True}
+    assert [c["title"] for c in threads()] == ["new topic"]
+    assert client.delete(f"/api/chats/{first['id']}").status_code == 404
+    from common.entity_chat_store import entity_chat_store
+    assert not (entity_chat_store().docs.get("assistant:user-local") or {}).get("titles")
+
+    # The live one is dropped, and the next turn starts another.
+    [live] = threads()
+    assert client.delete(f"/api/chats/{live['id']}").json() == {"deleted": True}
+    assert threads() == []
+    _turn(client, {}, "after the delete")
+    [fresh] = threads()
+    assert fresh["title"] == "after the delete" and fresh["id"] != live["id"]
 
 
 def test_an_older_reply_finds_its_run(client, seeded, fake_agent):

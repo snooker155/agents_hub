@@ -14,10 +14,6 @@ export default {
   workspacePicker: {
     search: 'Поиск пространства',
     noMatch: 'Нет пространства по запросу «{{q}}»',
-    tasks_one: '{{count}} задача',
-    tasks_few: '{{count}} задачи',
-    tasks_many: '{{count}} задач',
-    tasks_other: '{{count}} задачи',
     attached: 'подключена папка',
     manage: 'Управление пространствами',
   },
