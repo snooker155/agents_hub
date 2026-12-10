@@ -208,18 +208,19 @@ def discover_base() -> BaseInfo:
     from common.hostnet import in_container
     from common.paths import PROJECT_ROOT
     if not in_container():
-        return BaseInfo(kind="host", host_root=str(PROJECT_ROOT),
+        return BaseInfo(kind="host", host_root=str(PROJECT_ROOT), reason_code="host",
                         reason="The hub runs as a process on the host, not from docker compose: "
                                "versions can be built and previewed, but none can be made primary.")
     info = self_container()
     if info is None:
-        return BaseInfo(kind="unknown", reason="The hub runs in a container it cannot inspect: "
+        return BaseInfo(kind="unknown", reason_code="no_socket",
+                        reason="The hub runs in a container it cannot inspect: "
                                                "mount /var/run/docker.sock and add the socket's group.")
     labels = (info.get("Config") or {}).get("Labels") or {}
     project = str(labels.get("com.docker.compose.project") or "")
     backend = str(info.get("Name") or "").lstrip("/")
     if not project:
-        return BaseInfo(kind="unknown", backend_container=backend,
+        return BaseInfo(kind="unknown", backend_container=backend, reason_code="not_compose",
                         reason="The hub's container was not started by docker compose.")
     service = str(labels.get("com.docker.compose.service") or "")
     if service != "backend":
@@ -227,6 +228,7 @@ def discover_base() -> BaseInfo:
         # A switch stops one backend and starts one; it does not know how to
         # replace a set of them.
         return BaseInfo(kind="unknown", backend_container=backend,
+                        reason_code="ha_service", reason_params={"service": service},
                         reason=f"The hub runs as the compose service {service!r}, one of several "
                                "processes on the same data: versions are switched only on the "
                                "single backend of the default compose file.")
@@ -234,6 +236,7 @@ def discover_base() -> BaseInfo:
                                       "com.docker.compose.service": "frontend"})
     if not web:
         return BaseInfo(kind="unknown", backend_container=backend,
+                        reason_code="no_frontend", reason_params={"project": project},
                         reason=f"No frontend container in the compose project {project}.")
     host_root = os.environ.get("HOST_PROJECT_ROOT", "").strip().rstrip("/")
     if not host_root:

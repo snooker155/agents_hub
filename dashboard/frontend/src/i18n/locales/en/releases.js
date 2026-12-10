@@ -14,6 +14,16 @@ export default {
   },
   off: 'Versions are off. Set the domain the hub answers at to turn them on.',
   blocked: 'Versions can be built and previewed here, but none can be made primary:',
+  // Why none can be made primary: the sentence that ends `blocked` above.
+  blockedReasons: {
+    host: 'the hub runs as a process on the host, not from docker compose.',
+    preview: 'this hub is a preview of a version.',
+    off: 'versions are not turned on.',
+    no_socket: 'the hub runs in a container it cannot inspect. Mount /var/run/docker.sock and add the socket\'s group.',
+    not_compose: 'the hub\'s container was not started by docker compose.',
+    ha_service: 'the hub runs as the compose service {{service}}, one of several processes on the same data. Versions are switched only on the single backend of the default compose file.',
+    no_frontend: 'there is no frontend container in the compose project {{project}}.',
+  },
   previousBadge: 'Previous',
   domainGoesTo: 'Domain {{domain}} · the primary is {{name}}',
   base: {
@@ -44,8 +54,9 @@ export default {
     title: 'New version',
     ref: 'Branch',
     pick: 'Choose a branch',
+    search: 'Find a branch',
+    noMatch: 'No branch matches',
     system: 'From the maintenance loop',
-    other: 'Other branches',
     button: 'Build version',
     started: 'The build has started',
     noRefs: 'The copy has no branches yet: sync it on the Health page.',

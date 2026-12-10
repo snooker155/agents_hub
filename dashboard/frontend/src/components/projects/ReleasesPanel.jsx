@@ -9,6 +9,7 @@ import {
   stopReleasePreview, removeRelease, getReleaseLogs, getReleasePlan, switchRelease,
 } from '../../api/system';
 import ConfirmModal from '../ConfirmModal';
+import SearchSelect from '../SearchSelect';
 import { useI18n } from '../../i18n';
 import { useToast, errorDetail } from '../toast';
 
@@ -40,10 +41,17 @@ const STATUS_STYLE = {
   stopped: 'bg-gray-50 text-gray-500 border-gray-200',
 };
 
+// The reasons no version can be made primary that the page says in its own
+// language (`switch_blocked_code` of GET /api/system/releases; releases/models.py
+// BaseInfo.reason_code). Any other comes as the server's sentence.
+const BLOCKED_REASONS = ['host', 'preview', 'off', 'no_socket', 'not_compose', 'ha_service', 'no_frontend'];
+
 const field = 'w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none';
 const label = 'block text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1';
 const ghost = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 const solid = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 disabled:opacity-50';
+// The one button a version starts from: as tall as the field beside it.
+const build = 'inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50';
 
 function StatusPill({ status, t }) {
   const busy = status === 'building' || status === 'starting';
@@ -337,17 +345,29 @@ export default function ReleasesPanel() {
   const base = data.base || {};
   const primary = data.primary;
   const canSwitch = data.can_switch && !opActive;
-  const systemRefs = refs.filter((r) => r.system);
-  const otherRefs = refs.filter((r) => !r.system);
+  // The branches a version can be built from: the maintenance loop's first,
+  // marked with a dot. A row is the branch's name with its commit under it,
+  // so a long commit message is cut in its own line and never stretches the
+  // field.
+  const refItems = [...refs.filter((r) => r.system), ...refs.filter((r) => !r.system)].map((r) => ({
+    id: r.ref,
+    name: r.ref,
+    subtitle: [r.system ? t('releases.build.system') : null, r.commit.slice(0, 7), r.subject].filter(Boolean).join(' · '),
+    dot: r.system ? 'bg-indigo-500' : undefined,
+  }));
+  const pickedRef = refs.find((r) => r.ref === ref) || null;
   const logsRelease = releases.find((r) => r.id === logsFor) || null;
   const showOp = op && !(dismissed === op.id && !opActive);
   const wasPrimary = (id) => (data.history || []).some((h) => h.target === id);
+  const blockedReason = BLOCKED_REASONS.includes(data.switch_blocked_code)
+    ? t(`releases.blockedReasons.${data.switch_blocked_code}`, data.switch_blocked_params || {})
+    : data.switch_blocked || '';
 
   // `quiet`: a rollback, or a version that has already failed to start, is
   // offered without the page's one strong button.
   const switchButton = (target, isRollback, quiet = isRollback) => (
     <button type="button" className={quiet ? ghost : solid} disabled={!canSwitch || !!busy}
-      title={canSwitch ? undefined : data.switch_blocked || undefined} onClick={() => askSwitch(target)}>
+      title={canSwitch ? undefined : blockedReason || undefined} onClick={() => askSwitch(target)}>
       {busy === `plan-${target}` || busy === `switch-${target}` ? <Loader className="w-3.5 h-3.5 animate-spin" />
         : isRollback ? <Undo2 className="w-3.5 h-3.5" /> : <Crown className="w-3.5 h-3.5" />}
       {isRollback ? t('releases.actions.rollback') : t('releases.actions.promote')}
@@ -391,7 +411,7 @@ export default function ReleasesPanel() {
       {data.enabled && !data.can_switch && data.switch_blocked && (
         <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>{t('releases.blocked')} {data.switch_blocked}</span>
+          <span data-testid="rel-blocked">{t('releases.blocked')} {blockedReason}</span>
         </div>
       )}
 
@@ -403,29 +423,37 @@ export default function ReleasesPanel() {
             {refs.length === 0 ? (
               <p className="text-sm text-gray-500">{t('releases.build.noRefs')}</p>
             ) : (
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="flex-1 min-w-[220px]">
-                  <label className={label} htmlFor="rel-ref">{t('releases.build.ref')}</label>
-                  <select id="rel-ref" className={field} value={ref} onChange={(e) => setRef(e.target.value)}>
-                    <option value="">{t('releases.build.pick')}</option>
-                    {systemRefs.length > 0 && (
-                      <optgroup label={t('releases.build.system')}>
-                        {systemRefs.map((r) => <option key={r.ref} value={r.ref}>{r.ref} · {r.commit.slice(0, 7)} · {r.subject}</option>)}
-                      </optgroup>
-                    )}
-                    {otherRefs.length > 0 && (
-                      <optgroup label={t('releases.build.other')}>
-                        {otherRefs.map((r) => <option key={r.ref} value={r.ref}>{r.ref} · {r.commit.slice(0, 7)} · {r.subject}</option>)}
-                      </optgroup>
-                    )}
-                  </select>
+              <>
+                <div className="flex flex-wrap items-end gap-3">
+                  {/* 27.6rem: the 24rem it had and 15% more, room for a branch's full name. */}
+                  <div className="w-full max-w-[27.6rem] min-w-0">
+                    <span className={label}>{t('releases.build.ref')}</span>
+                    <SearchSelect
+                      testId="rel-ref"
+                      singleLine
+                      items={refItems}
+                      value={ref}
+                      onChange={setRef}
+                      placeholder={t('releases.build.pick')}
+                      searchPlaceholder={t('releases.build.search')}
+                      noMatchText={t('releases.build.noMatch')}
+                    />
+                  </div>
+                  <button type="button" className={build} disabled={!ref || !!busy || opActive} data-testid="rel-build"
+                    onClick={() => act('build', () => createRelease(ref), t('releases.build.started')).then((ok) => ok && setRef(''))}>
+                    {busy === 'build' ? <Loader className="w-4 h-4 animate-spin" /> : <Hammer className="w-4 h-4" />}
+                    {t('releases.build.button')}
+                  </button>
                 </div>
-                <button type="button" className={solid} disabled={!ref || !!busy || opActive}
-                  onClick={() => act('build', () => createRelease(ref), t('releases.build.started')).then((ok) => ok && setRef(''))}>
-                  {busy === 'build' ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Hammer className="w-3.5 h-3.5" />}
-                  {t('releases.build.button')}
-                </button>
-              </div>
+                {/* What the picked branch ends at: the commit a version is
+                    built from, its message in full under the field. */}
+                {pickedRef && (
+                  <p className="max-w-2xl text-xs text-gray-600 break-words" data-testid="rel-ref-commit">
+                    <span className="font-mono text-gray-800 bg-gray-100 rounded px-1 py-0.5 mr-1.5">{pickedRef.commit.slice(0, 7)}</span>
+                    {pickedRef.subject}
+                  </p>
+                )}
+              </>
             )}
             <p className="text-xs text-gray-500">{t('releases.build.warning')}</p>
           </div>

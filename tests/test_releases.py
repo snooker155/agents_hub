@@ -939,6 +939,9 @@ def test_routes(client, docker, copy, monkeypatch):
                             json={"enabled": True, "domain": "hub.example.com", "tls": "off"}).json()
     assert configured["enabled"] and configured["primary_url"] == "http://hub.example.com"
     assert "docker compose" in configured["switch_blocked"]
+    # The sentence is English; the page says it in its own language by this word.
+    assert configured["switch_blocked_code"] == "host" and configured["switch_blocked_params"] == {}
+    assert status["switch_blocked_code"] == "off"
 
     assert {r["ref"] for r in client.get("/api/system/releases/refs").json()["items"]} == {
         "main", "system/2026-12-08-fix"}
@@ -964,3 +967,27 @@ def test_routes_404_when_the_system_workspace_is_off(client, monkeypatch):
     monkeypatch.setattr(sw, "enabled", lambda: False)
     assert client.get("/api/system/releases").status_code == 404
     assert client.post("/api/system/releases/switch", json={"target": "base"}).status_code == 404
+
+
+def test_the_reason_a_hub_cannot_be_switched_has_a_word_for_the_page(monkeypatch):
+    from releases import service, topology
+    from releases.models import BaseInfo
+
+    assert topology.discover_base().reason_code == "host"     # the tests run on the host
+
+    def described(base):
+        reg.mutate(lambda r: (setattr(r.config, "enabled", True), setattr(r.config, "domain", "hub.example.com"),
+                              setattr(r, "base", base)))
+        d = service.describe(refresh_status=False)
+        return d["switch_blocked_code"], d["switch_blocked_params"], d["switch_blocked"]
+
+    code, params, text = described(BaseInfo(kind="unknown", reason_code="ha_service",
+                                            reason_params={"service": "backend-api"},
+                                            reason="The hub runs as the compose service 'backend-api'."))
+    assert (code, params) == ("ha_service", {"service": "backend-api"}) and "backend-api" in text
+    # A registry written before the words existed: the kind says it for a hub on the host,
+    # and a reason nobody has a word for goes to the page as the sentence alone.
+    assert described(BaseInfo(kind="host", reason="on the host"))[0] == "host"
+    assert described(BaseInfo(kind="unknown", reason="Something new."))[:1] == ("",)
+    assert described(BaseInfo(kind="compose"))[0] == ""
+

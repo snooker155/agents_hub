@@ -1066,7 +1066,8 @@ RELOAD_DIRS = [
        "instances", "managers", "workspace", "reasoning", "memory", "connectors",
        "connections", "deployments", "environments", "evals", "guardrails", "loops",
        "mcp_client", "notify", "plans", "proactive", "runtime", "sandbox", "teams",
-       "watchers", "widgets", "views", "a2a", "declarative", "files", "kits", "projects")),
+       "watchers", "widgets", "views", "a2a", "declarative", "files", "kits", "projects",
+       "releases")),
 ]
 #: How long a reload waits for open connections before closing them.
 RELOAD_GRACE_SECONDS = 5

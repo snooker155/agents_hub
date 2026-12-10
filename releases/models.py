@@ -130,6 +130,12 @@ class BaseInfo(BaseModel):
     #: but nothing can be made primary. ``unknown``: a container we cannot read.
     kind: Literal["compose", "host", "unknown"] = "unknown"
     reason: str = ""
+    #: Why it cannot be switched, as a word the page has a sentence for in
+    #: its own language (``reason`` is that sentence in English): ``host``,
+    #: ``no_socket``, ``not_compose``, ``ha_service``, ``no_frontend``.
+    #: ``reason_params`` are the names such a sentence holds.
+    reason_code: str = ""
+    reason_params: Dict[str, str] = Field(default_factory=dict)
     backend_container: str = ""
     web_container: str = ""
     #: The checkout on the host that is mounted at /app (HOST_PROJECT_ROOT).

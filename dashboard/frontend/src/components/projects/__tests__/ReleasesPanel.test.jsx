@@ -119,6 +119,20 @@ describe('ReleasesPanel', () => {
     expect(screen.getByText('releases.actions.promote').closest('button')).toBeDisabled();
   });
 
+  it('says the reason in the page\'s own language when the server names it by its word', async () => {
+    api.getReleases.mockImplementation(() => ok({
+      ...STATUS, can_switch: false, switch_blocked: 'The hub runs as a process on the host, not from docker compose.',
+      switch_blocked_code: 'host', switch_blocked_params: {},
+    }));
+    render(<ReleasesPanel />);
+    const banner = await screen.findByTestId('rel-blocked');
+    // The translation's key with its names (this file's `t` writes both out), not the
+    // server's English sentence.
+    expect(banner).toHaveTextContent('releases.blocked releases.blockedReasons.host {}');
+    expect(banner).not.toHaveTextContent('The hub runs as a process');
+    expect(screen.getByText('releases.actions.promote').closest('button')).toHaveAttribute('title', 'releases.blockedReasons.host {}');
+  });
+
   it('follows a switch: the steps while it runs, then how it ended', async () => {
     api.getReleases.mockImplementation(() => ok({
       ...STATUS,
@@ -139,10 +153,21 @@ describe('ReleasesPanel', () => {
   it('builds a version from the chosen branch', async () => {
     api.createRelease.mockImplementation(() => ok({ id: 'bbbb2222', status: 'building' }));
     render(<ReleasesPanel />);
-    const select = await screen.findByLabelText('releases.build.ref');
-    expect(screen.getByText('releases.build.button').closest('button')).toBeDisabled();
-    fireEvent.change(select, { target: { value: 'system/2026-12-08-fix' } });
-    fireEvent.click(screen.getByText('releases.build.button'));
+    const select = await screen.findByTestId('rel-ref');
+    expect(screen.getByTestId('rel-build')).toBeDisabled();
+    fireEvent.click(select);
+    // A row is the branch with its commit under it; the loop's branches come first.
+    const rows = screen.getAllByRole('option');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'system/2026-12-08-fixreleases.build.system · abc1234 · fix stale runs',
+      'main0123456 · first',
+    ]);
+    fireEvent.click(rows[0]);
+    // The field holds the branch alone, and its commit is written out under it.
+    expect(select).toHaveTextContent('system/2026-12-08-fix');
+    expect(select).not.toHaveTextContent('fix stale runs');
+    expect(screen.getByTestId('rel-ref-commit')).toHaveTextContent('abc1234fix stale runs');
+    fireEvent.click(screen.getByTestId('rel-build'));
     await waitFor(() => expect(api.createRelease).toHaveBeenCalledWith('system/2026-12-08-fix'));
   });
 

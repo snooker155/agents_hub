@@ -719,7 +719,8 @@ def describe(*, secrets_visible: bool = False, refresh_status: bool = True) -> D
         return {"role": "preview", "current": current_version(), "enabled": False,
                 "config": ReleaseConfig().model_dump(mode="json"), "releases": [], "primary": None,
                 "previous": None, "operation": None, "history": [], "base": None, "can_switch": False,
-                "switch_blocked": "This hub is a preview of a version."}
+                "switch_blocked": "This hub is a preview of a version.",
+                "switch_blocked_code": "preview", "switch_blocked_params": {}}
     registry = reg.load()
     if refresh_status and registry.config.enabled:
         try:
@@ -728,11 +729,20 @@ def describe(*, secrets_visible: bool = False, refresh_status: bool = True) -> D
             log.debug("could not refresh the previews", exc_info=True)
     config = registry.config
     releases = sorted(registry.releases.values(), key=lambda r: r.created_at, reverse=True)
+    # Why no version can be made primary here: the sentence in English, and
+    # the word for it the page says in its own language (BaseInfo.reason_code).
     blocked = ""
+    blocked_code = ""
+    blocked_params: Dict[str, str] = {}
     if not config.enabled:
-        blocked = "Versions are not turned on."
+        blocked, blocked_code = "Versions are not turned on.", "off"
     elif registry.base.kind != "compose":
-        blocked = registry.base.reason or "The hub does not run from docker compose."
+        base = registry.base
+        blocked = base.reason or "The hub does not run from docker compose."
+        # A registry written before the codes existed has the sentence alone:
+        # the kind still says which it is for a hub on the host.
+        blocked_code = base.reason_code or ("host" if base.kind == "host" else "not_compose" if not base.reason else "")
+        blocked_params = dict(base.reason_params)
     with _building_lock:
         building = sorted(_building)
     return {
@@ -749,6 +759,8 @@ def describe(*, secrets_visible: bool = False, refresh_status: bool = True) -> D
         "history": [h.model_dump(mode="json") for h in reversed(registry.history)][:20],
         "can_switch": not blocked,
         "switch_blocked": blocked,
+        "switch_blocked_code": blocked_code,
+        "switch_blocked_params": blocked_params,
         "building": building,
     }
 

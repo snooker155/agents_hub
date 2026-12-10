@@ -14,6 +14,16 @@ export default {
   },
   off: 'Versionen sind aus. Geben Sie die Domain an, unter der der Hub antwortet, um sie einzuschalten.',
   blocked: 'Versionen können hier gebaut und angesehen werden, aber keine kann primär werden:',
+  // Warum keine primär werden kann: der Satz, mit dem `blocked` oben endet.
+  blockedReasons: {
+    host: 'Der Hub läuft als Prozess auf dem Host, nicht über docker compose.',
+    preview: 'Dieser Hub ist selbst die Vorschau einer Version.',
+    off: 'Versionen sind nicht eingeschaltet.',
+    no_socket: 'Der Hub läuft in einem Container, den er nicht untersuchen kann. /var/run/docker.sock einbinden und die Gruppe des Sockets hinzufügen.',
+    not_compose: 'Der Container des Hubs wurde nicht von docker compose gestartet.',
+    ha_service: 'Der Hub läuft als Compose-Dienst {{service}}, einer von mehreren Prozessen auf denselben Daten. Versionen werden nur auf dem einzelnen Backend der Standard-Compose-Datei gewechselt.',
+    no_frontend: 'Im Compose-Projekt {{project}} gibt es keinen Frontend-Container.',
+  },
   previousBadge: 'Vorherige',
   domainGoesTo: 'Domain {{domain}} · primär ist jetzt: {{name}}',
   base: {
@@ -44,8 +54,9 @@ export default {
     title: 'Neue Version',
     ref: 'Branch',
     pick: 'Branch wählen',
+    search: 'Branch suchen',
+    noMatch: 'Kein Branch passt',
     system: 'Aus der Wartungsschleife',
-    other: 'Andere Branches',
     button: 'Version bauen',
     started: 'Der Build hat begonnen',
     noRefs: 'Die Kopie hat noch keine Branches: Synchronisieren Sie sie auf der Seite „Zustand“.',
