@@ -1,7 +1,8 @@
 /**
  * The Repository tab's card of what is changed in the project's own
- * repository: the branch checked out, the button that commits the changes
- * (CommitChangesModal), and the changed files set straight in the card, one a
+ * repository: the branch checked out with the buttons that switch it and
+ * merge another branch into it (BranchModal), the button that commits the
+ * changes (CommitChangesModal), and the changed files set straight in the card, one a
  * row with its mark and the lines it gained and lost. A row opens the file in
  * a window, as its diff and as the file itself (ChangedFileModal).
  *
@@ -18,15 +19,17 @@
  * @param {string} [props.defaultBranch] the branch a commit never goes onto.
  * @param {Function} props.onCommit      `(repository, files)`: open the commit window.
  * @param {Function} props.onOpenFile    `(file)`: open the file's window.
+ * @param {Function} [props.onBranch]    `(mode, fileCount)`: open the branch window to
+ *   `switch` the branch or to `merge` one into it. Without it the card has no such buttons.
  */
-import { GitCommitHorizontal, Upload } from 'lucide-react';
+import { ArrowLeftRight, GitCommitHorizontal, GitMerge, Upload } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { ChangeLines, ChangeMark, ChangeName } from './ChangeParts';
 
 const HEADING = 'text-xs font-semibold text-gray-500 uppercase tracking-wide';
 
 export default function RepoChanges({
-  branch = '', statusText = '', changes, canPush = false, defaultBranch = 'main', onCommit, onOpenFile,
+  branch = '', statusText = '', changes, canPush = false, defaultBranch = 'main', onCommit, onOpenFile, onBranch,
 }) {
   const { t } = useI18n();
   const repo = (changes?.repositories || []).find((r) => r.primary) || null;
@@ -45,6 +48,17 @@ export default function RepoChanges({
         <h4 className={`${HEADING} min-w-0 truncate`}>
           {t('projectDetails.branch')}: <span className="text-gray-900 normal-case font-bold">{shownBranch || t('common.unknown')}</span>
         </h4>
+        {onBranch && !repo?.error && (
+          <span className="inline-flex items-center gap-1">
+            {[['switch', ArrowLeftRight], ['merge', GitMerge]].map(([mode, Icon]) => (
+              <button key={mode} type="button" onClick={() => onBranch(mode, files.length)} data-testid={`repo-branch-${mode}`}
+                title={t(`projectDetails.branches.${mode}Title`)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50">
+                <Icon className="w-3.5 h-3.5" /> {t(`projectDetails.branches.${mode}Button`)}
+              </button>
+            ))}
+          </span>
+        )}
         {commitButton && (
           <button type="button" onClick={() => onCommit(repo, files)} data-testid="repo-commit"
             className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">

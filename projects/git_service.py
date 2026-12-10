@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from connectors.git import git_ops
-from connectors.git.git_ops import GitOpsError
+from connectors.git.git_ops import GitOpsError, MergeConflict
 from connectors.git.issue_sync import sync_issues as _sync_project_issues
 from connectors.git.providers import GitProviderError, get_provider
 from projects.errors import ServiceError
@@ -259,6 +259,105 @@ def git_pull(project, ws_folder: Path) -> Dict[str, Any]:
     return {"output": output, "returncode": 0, "skills": sync_project_skills(project)}
 
 
+def _local_repo(project, ws_folder: Path) -> Path:
+    """The project's own repository on disk, or a 404."""
+    repo_path = ws_folder / project_repo_path(project, ws_folder=ws_folder)
+    if not repo_path.exists():
+        raise ServiceError(404, "Repo directory not found. Clone first.")
+    return repo_path
+
+
+def _default_branch(project, repo_path: Path) -> str:
+    """The branch the project follows, else the remote's default as the
+    clone recorded it; '' when neither is known."""
+    return (str(getattr(project.repo, "branch", "") or "").strip()
+            or git_ops.remote_default_branch(repo_path) or "")
+
+
+def branches(project, ws_folder: Path) -> Dict[str, Any]:
+    """``GET /{project_id}/git/branches``: the branch checked out, the
+    default one and every branch of the repository, its own and the remote's
+    as the last fetch left them (``git_ops.list_branches``)."""
+    repo_path = _local_repo(project, ws_folder)
+    try:
+        return {
+            "current": git_ops.current_branch(repo_path),
+            "default": _default_branch(project, repo_path),
+            "branches": git_ops.list_branches(repo_path),
+        }
+    except GitOpsError as e:
+        raise ServiceError(500, str(e))
+
+
+def checkout_branch(project, ws_folder: Path, branch: str) -> Dict[str, Any]:
+    """``POST /{project_id}/git/checkout``: switch the repository to another
+    branch. Uncommitted changes come along, and git refuses the switch when
+    it would overwrite one (400, nothing changed)."""
+    repo_path = _local_repo(project, ws_folder)
+    try:
+        now = git_ops.checkout(repo_path, branch)
+    except GitOpsError as e:
+        raise ServiceError(504 if "timed out" in str(e) else 400, str(e))
+    # Another branch is other files: its skills are picked up as after a pull.
+    return {"branch": now, "skills": sync_project_skills(project)}
+
+
+def merge_branch(project, ws_folder: Path, branch: str) -> Dict[str, Any]:
+    """``POST /{project_id}/git/merge``: merge a branch into the one checked
+    out. 409 with the files when the two conflict (the merge is undone), 400
+    for anything else git refuses, uncommitted changes among them."""
+    repo_path = _local_repo(project, ws_folder)
+    try:
+        result = git_ops.merge(repo_path, branch)
+    except MergeConflict as e:
+        raise ServiceError(409, str(e))
+    except GitOpsError as e:
+        raise ServiceError(504 if "timed out" in str(e) else 400, str(e))
+    return {**result, "skills": sync_project_skills(project)}
+
+
+def sync_repo(project, ws_folder: Path) -> Dict[str, Any]:
+    """``POST /{project_id}/git/sync``: bring the remote's branches up to
+    date in the clone, and the default branch with them when that is a fast
+    forward and it is not the branch checked out. The working tree is not
+    touched: a branch checked out is updated by a pull or a merge.
+
+    For the system workspace's project this is the hub's own sync of its
+    copy (``common.system_workspace.ensure_clone``, the Sync button of the
+    Health page), which also fast forwards a default branch that is checked
+    out and records when it ran.
+
+    ``{"default_branch", "default_updated", "warning"}``; ``default_updated``
+    is None when it is not known.
+    """
+    repo_path = _local_repo(project, ws_folder)
+    if is_system_copy(project):
+        from common.system_workspace import ensure_clone
+        result = ensure_clone()
+        if result.get("error") and not result.get("exists"):
+            raise ServiceError(400, str(result["error"]))
+        return {"default_branch": _default_branch(project, repo_path), "default_updated": None,
+                "warning": result.get("error")}
+    if not git_ops.remote_url(repo_path):
+        raise ServiceError(400, "The repository has no remote to synchronise with")
+    try:
+        git_ops.fetch(repo_path, provider=repo_provider(project), workspace=project.workspace)
+        default = _default_branch(project, repo_path)
+        updated = git_ops.fast_forward(repo_path, default) if default else False
+    except GitOpsError as e:
+        raise ServiceError(504 if "timed out" in str(e) else 500, str(e))
+    return {"default_branch": default, "default_updated": updated, "warning": None}
+
+
+def is_system_copy(project) -> bool:
+    """The system workspace's project: the hub's copy of its own repository."""
+    try:
+        from common import system_workspace as sw
+        return sw.enabled() and str(project.id) == sw.PROJECT_ID
+    except Exception:  # noqa: BLE001 - without the module there is no such project
+        return False
+
+
 def publish(
     project_id: str, *, branch: Optional[str], title: str, body: str = "",
     base: Optional[str] = None, draft: bool = True, open_pr: bool = True,
@@ -294,4 +393,5 @@ def commit_branch(project_id: str, *, branch: Optional[str], title: str,
 __all__ = [
     "repo_provider", "run_issue_sync", "sync_issues", "resolve_repo_info",
     "clone_from_provider", "clone_repo", "git_status", "git_pull", "publish", "commit_branch",
+    "branches", "checkout_branch", "merge_branch", "sync_repo", "is_system_copy",
 ]

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   getProject, updateProject, deleteProject, getProjectTasks,
-  cloneProjectRepo, getProjectGitStatus, pullProjectRepo,
+  cloneProjectRepo, getProjectGitStatus, pullProjectRepo, syncProjectRepo,
   getProjectFiles, getProjectChanges, getProjectFileContent, getProjectFileBlob, getProjectFileId, uploadProjectFile, deleteProjectFile,
   syncProjectIssues,
 } from '../api';
@@ -12,6 +12,7 @@ import DeployPanel from '../components/projects/DeployPanel';
 import ReleasesPanel from '../components/projects/ReleasesPanel';
 import TrackerCard from '../components/projects/TrackerCard';
 import ChangedFileModal from '../components/projects/ChangedFileModal';
+import BranchModal from '../components/projects/BranchModal';
 import CommitChangesModal from '../components/projects/CommitChangesModal';
 import ProjectChanges from '../components/projects/ProjectChanges';
 import RecentCommits from '../components/projects/RecentCommits';
@@ -27,7 +28,7 @@ import {
   FolderGit2, Globe, Server, GitBranch, Github, Gitlab, ChevronLeft,
   RefreshCw, Play, Download, ExternalLink, CheckSquare, AlertCircle,
   Edit3, Save, X, Code2, BookOpen, FileText, Tag, Clock,
-  ArrowUpDown, Terminal, Folder, FolderOpen, ChevronRight, ChevronDown,
+  ArrowUpDown, CloudDownload, Terminal, Folder, FolderOpen, ChevronRight, ChevronDown,
   Search, ChevronUp, Zap, Link2, PanelRightOpen, PanelRightClose, Trash2, Eye,
   Smartphone, Upload, Loader2,
 } from 'lucide-react';
@@ -183,11 +184,19 @@ export default function ProjectDetails() {
   const [gitLoading, setGitLoading] = useState(false);
   const [cloning, setCloning] = useState(false);
   const [pulling, setPulling] = useState(false);
+  // What the Repository tab's card says after an action, and whether it is
+  // a failure (drawn in red). Set together through sayGit.
   const [gitMsg, setGitMsg] = useState('');
+  const [gitMsgBad, setGitMsgBad] = useState(false);
+  const sayGit = (message, bad = false) => { setGitMsg(message); setGitMsgBad(bad); };
   // The commit window, opened from the Repository tab (CommitChangesModal):
   // the repository it was opened for. Its changed files are read from
   // `changes` as they are now, so the window follows a commit it made.
   const [commitFor, setCommitFor] = useState(null);
+  // The branch window there (BranchModal): which of its two uses is open,
+  // `switch` or `merge`, and how many files were changed when it opened.
+  const [branchFor, setBranchFor] = useState(null);
+  const [syncingRepo, setSyncingRepo] = useState(false);
   // The changed file open in a window there (ChangedFileModal).
   const [changedFile, setChangedFile] = useState(null);
   const [showConnect, setShowConnect] = useState(false);
@@ -410,15 +419,17 @@ export default function ProjectDetails() {
     finally { setTasksLoading(false); }
   };
 
-  const loadGitStatus = async () => {
+  // `keepMessage` leaves what the card says in place: the reload after an
+  // action that just wrote its result there.
+  const loadGitStatus = async ({ keepMessage = false } = {}) => {
     setGitLoading(true);
-    setGitMsg('');
+    if (!keepMessage) sayGit('');
     try {
       const resp = await getProjectGitStatus(id);
       setGitStatus(resp.data);
     } catch (e) {
       setGitStatus(null);
-      setGitMsg(e.response?.data?.detail || t('projectDetails.errors.gitStatus'));
+      sayGit(e.response?.data?.detail || t('projectDetails.errors.gitStatus'), true);
     } finally { setGitLoading(false); }
   };
 
@@ -434,38 +445,68 @@ export default function ProjectDetails() {
 
   const handleClone = async () => {
     setCloning(true);
-    setGitMsg('');
+    sayGit('');
     try {
       const resp = await cloneProjectRepo(id);
-      setGitMsg(`Cloned successfully to ${resp.data.path}`);
-      loadGitStatus();
+      sayGit(`Cloned successfully to ${resp.data.path}`);
+      loadGitStatus({ keepMessage: true });
     } catch (e) {
-      setGitMsg(e.response?.data?.detail || t('projectDetails.errors.clone'));
+      sayGit(e.response?.data?.detail || t('projectDetails.errors.clone'), true);
     } finally { setCloning(false); }
   };
 
   const handlePull = async () => {
     setPulling(true);
-    setGitMsg('');
+    sayGit('');
     try {
       const resp = await pullProjectRepo(id);
-      setGitMsg(resp.data.output || t('projectDetails.pulled'));
-      loadGitStatus();
+      sayGit(resp.data.output || t('projectDetails.pulled'));
+      loadGitStatus({ keepMessage: true });
+      loadChanges();
     } catch (e) {
-      setGitMsg(e.response?.data?.detail || t('projectDetails.errors.pull'));
+      sayGit(e.response?.data?.detail || t('projectDetails.errors.pull'), true);
     } finally { setPulling(false); }
+  };
+
+  // Sync: the remote's branches as they are now, and the default branch
+  // with them when it can fast forward. Nothing of the branch checked out
+  // moves, so the message says what did.
+  const handleSyncRepo = async () => {
+    setSyncingRepo(true);
+    sayGit('');
+    try {
+      const { data: r } = await syncProjectRepo(id);
+      const said = r?.warning
+        ? t('projectDetails.branches.syncedWarning', { warning: r.warning })
+        : r?.default_updated
+          ? t('projectDetails.branches.syncedUpdated', { branch: r.default_branch })
+          : t('projectDetails.branches.synced');
+      sayGit(said, Boolean(r?.warning));
+      loadGitStatus({ keepMessage: true });
+      loadChanges();
+    } catch (e) {
+      sayGit(e.response?.data?.detail || t('projectDetails.errors.sync'), true);
+    } finally { setSyncingRepo(false); }
+  };
+
+  // After a switch or a merge the card says what happened and reads the
+  // repository again: other files, other commits.
+  const handleBranchDone = (message) => {
+    sayGit(message);
+    loadGitStatus({ keepMessage: true });
+    loadChanges();
   };
 
   const handleSyncIssues = async () => {
     setSyncingIssues(true);
-    setGitMsg('');
+    sayGit('');
     try {
       const resp = await syncProjectIssues(id);
       const r = resp.data || {};
-      setGitMsg(`Issues synced: ${r.imported || 0} new, ${r.updated || 0} updated (of ${r.total || 0})`);
+      sayGit(`Issues synced: ${r.imported || 0} new, ${r.updated || 0} updated (of ${r.total || 0})`);
       loadTasks();
     } catch (e) {
-      setGitMsg(e.response?.data?.detail || t('projectDetails.errors.issueSync'));
+      sayGit(e.response?.data?.detail || t('projectDetails.errors.issueSync'), true);
     } finally { setSyncingIssues(false); }
   };
 
@@ -475,9 +516,9 @@ export default function ProjectDetails() {
     let msg = result?.cloned ? t('projectDetails.repoConnectedCloned') : t('projectDetails.repoConnected');
     if (issues?.error) msg += ` — issue import failed: ${issues.error}`;
     else if (issues) msg += ` — ${issues.imported} issue${issues.imported === 1 ? '' : 's'} imported as tasks`;
-    setGitMsg(msg);
+    sayGit(msg, Boolean(issues?.error));
     fetchProject();
-    loadGitStatus();
+    loadGitStatus({ keepMessage: true });
   };
 
   const isConnectedRepo = ['github', 'gitlab', 'bitbucket', 'gitea'].includes(project?.repo?.type) && project?.repo?.remote_id;
@@ -1164,9 +1205,18 @@ export default function ProjectDetails() {
                     <RefreshCw className={`w-3.5 h-3.5 ${syncingIssues ? 'animate-spin' : ''}`} /> <span className="phone:hidden">{syncingIssues ? t('projectDetails.syncing') : t('projectDetails.syncIssues')}</span>
                   </button>
                 )}
-                {/* Pull needs a clone to pull into. Connecting a repository
+                {/* Sync and Pull need a clone to work on. Connecting a repository
                     clones it, so Clone is offered only where there is none
-                    (the note under this card). */}
+                    (the note under this card). Sync brings the remote's
+                    branches; Pull moves the branch checked out. */}
+                {project.repo?.url && gitStatus && (
+                  <button title={t('projectDetails.branches.syncTitle')} data-testid="repo-sync"
+                    onClick={handleSyncRepo} disabled={syncingRepo}
+                    className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 text-xs font-medium rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    <CloudDownload className={`w-3.5 h-3.5 ${syncingRepo ? 'animate-pulse' : ''}`} /> <span className="phone:hidden">{syncingRepo ? t('projectDetails.syncing') : t('projectDetails.branches.sync')}</span>
+                  </button>
+                )}
                 {project.repo?.url && gitStatus && (
                   <button title={'Pull'}
                     onClick={handlePull} disabled={pulling}
@@ -1180,9 +1230,8 @@ export default function ProjectDetails() {
                 </button>
               </div>
               {gitMsg && (
-                <div className={`mt-3 p-3 rounded-lg text-xs whitespace-pre-wrap ${
-                  gitMsg.toLowerCase().includes('fail') || gitMsg.toLowerCase().includes('error')
-                    ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'
+                <div data-testid="repo-message" className={`mt-3 p-3 rounded-lg text-xs whitespace-pre-wrap ${
+                  gitMsgBad ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'
                 }`}>{gitMsg}</div>
               )}
             </div>
@@ -1204,6 +1253,7 @@ export default function ProjectDetails() {
                     path: repo.path || '', branch: repo.branch || '', unpublished: repo.unpublished || 0,
                   })}
                   onOpenFile={setChangedFile}
+                  onBranch={(mode, changedCount) => setBranchFor({ mode, changedCount })}
                 />
                 {/* No padding under the list: the commits fill the card down
                     to its bottom edge, however tall the row makes it, and
@@ -1253,6 +1303,19 @@ export default function ProjectDetails() {
             connected={Boolean(isConnectedRepo)}
             onClose={() => setCommitFor(null)}
             onDone={() => { loadChanges(); loadGitStatus(); }}
+          />
+        )}
+
+        {/* Switch the branch or merge one into it, from the Repository tab */}
+        {branchFor && (
+          <BranchModal
+            projectId={id}
+            mode={branchFor.mode}
+            current={gitStatus?.branch || ''}
+            changedCount={branchFor.changedCount}
+            hasRemote={hasRepoRemote}
+            onDone={handleBranchDone}
+            onClose={() => setBranchFor(null)}
           />
         )}
 

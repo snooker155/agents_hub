@@ -25,6 +25,8 @@ PULL_TIMEOUT = 120
 BRANCH_TIMEOUT = 15
 COMMIT_TIMEOUT = 30
 PUSH_TIMEOUT = 120
+FETCH_TIMEOUT = 120
+MERGE_TIMEOUT = 60
 
 # Never staged by commit_all, regardless of what the caller asks to include —
 # a workspace's own .gitignore is the first line of defence (git add -A never
@@ -40,6 +42,15 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 class GitOpsError(Exception):
     """Raised when a git command fails (message is UI-safe)."""
+
+
+class MergeConflict(GitOpsError):
+    """``merge`` met changes on both sides it could not put together. The
+    merge was undone and nothing changed; ``files`` are the paths in conflict."""
+
+    def __init__(self, message: str, files: list[str]):
+        super().__init__(message)
+        self.files = files
 
 
 class NothingToCommit(GitOpsError):
@@ -326,3 +337,142 @@ def push(repo_dir: Path, branch: str, *, provider: Optional[str] = None, set_ups
     if result.returncode != 0:
         raise GitOpsError(result.stderr.strip() or "git push failed")
     return result.stdout + result.stderr
+
+
+# ── branches: list, switch, merge, fetch ────────────────────────────────────
+
+def _ref_exists(repo_dir: Path, ref: str) -> bool:
+    return _run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=repo_dir, timeout=10).returncode == 0
+
+
+def list_branches(repo_dir: Path) -> list[dict]:
+    """The repository's branches, its own first and then the ones it knows
+    of its remotes (as the last fetch left them), each list newest first.
+
+    ``{"name", "remote", "sha", "date", "subject", "upstream"}``: a remote
+    branch is named with its remote (``origin/main``); ``upstream`` is the
+    remote branch a local one follows, ``""`` when it follows none.
+    """
+    sep = "%1f"     # for-each-ref writes a byte as %xx (git log would want %x1f)
+    fmt = sep.join(["%(refname)", "%(objectname:short)", "%(committerdate:iso-strict)",
+                    "%(subject)", "%(upstream:short)"])
+    result = _run(["git", "for-each-ref", "--sort=-committerdate", f"--format={fmt}",
+                   "refs/heads", "refs/remotes"], cwd=repo_dir, timeout=15)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or "git for-each-ref failed")
+    local: list[dict] = []
+    remote: list[dict] = []
+    for line in result.stdout.splitlines():
+        parts = line.split("\x1f")
+        if len(parts) != 5:
+            continue
+        ref, sha, date, subject, upstream = parts
+        if ref.startswith("refs/heads/"):
+            local.append({"name": ref[len("refs/heads/"):], "remote": False, "sha": sha,
+                          "date": date, "subject": subject, "upstream": upstream})
+        elif ref.startswith("refs/remotes/") and not ref.endswith("/HEAD"):
+            remote.append({"name": ref[len("refs/remotes/"):], "remote": True, "sha": sha,
+                           "date": date, "subject": subject, "upstream": ""})
+    return local + remote
+
+
+def checkout(repo_dir: Path, branch: str) -> str:
+    """Check out *branch* and return the name of the branch now checked out.
+
+    A branch of the repository's own is switched to. A remote branch
+    (``origin/feature``) is switched to as the local branch of that name,
+    made to follow it when there is none yet. Changes in the working tree
+    come along; when the switch would overwrite one of them git refuses and
+    nothing changes.
+    """
+    name = (branch or "").strip()
+    if not name:
+        raise GitOpsError("no branch was named")
+    if _ref_exists(repo_dir, f"refs/heads/{name}"):
+        args = ["git", "checkout", name]
+        target = name
+    elif _ref_exists(repo_dir, f"refs/remotes/{name}") and "/" in name:
+        target = name.split("/", 1)[1]
+        if _ref_exists(repo_dir, f"refs/heads/{target}"):
+            args = ["git", "checkout", target]
+        else:
+            args = ["git", "checkout", "--track", name]
+    else:
+        raise GitOpsError(f"no branch named {name!r} in this repository")
+    result = _run(args, cwd=repo_dir, timeout=BRANCH_TIMEOUT)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or f"could not switch to branch {target!r}")
+    return target
+
+
+def merge(repo_dir: Path, branch: str) -> dict:
+    """Merge *branch* (the repository's own, or a remote one such as
+    ``origin/main``) into the branch checked out.
+
+    Refused while a file git follows is changed and not committed: a merge
+    that has to be undone could not put those changes back for certain. A
+    merge that conflicts is undone (``git merge --abort``) and raises
+    MergeConflict with the files; nothing is left half merged.
+
+    Returns ``{"into", "merged", "commit", "updated", "fast_forward"}``;
+    ``updated`` is False when the branch already held everything.
+    """
+    name = (branch or "").strip()
+    if not name:
+        raise GitOpsError("no branch was named")
+    if not (_ref_exists(repo_dir, f"refs/heads/{name}") or _ref_exists(repo_dir, f"refs/remotes/{name}")):
+        raise GitOpsError(f"no branch named {name!r} in this repository")
+    into = current_branch(repo_dir)
+    if not into:
+        raise GitOpsError("no branch is checked out (detached HEAD): switch to a branch first")
+    if name == into:
+        raise GitOpsError(f"{name!r} is the branch checked out: there is nothing to merge it into")
+    dirty = _run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo_dir, timeout=10)
+    if dirty.returncode != 0:
+        raise GitOpsError(dirty.stderr.strip() or "git status failed")
+    if dirty.stdout.strip():
+        raise GitOpsError("there are changes that are not committed: commit them first, then merge")
+
+    before = head_sha(repo_dir)
+    result = _run(["git", "merge", "--no-edit", name], cwd=repo_dir, timeout=MERGE_TIMEOUT)
+    if result.returncode != 0:
+        unmerged = _run(["git", "diff", "--name-only", "--diff-filter=U", "-z"], cwd=repo_dir, timeout=10)
+        files = [f for f in unmerged.stdout.split("\0") if f] if unmerged.returncode == 0 else []
+        # No merge was started when git refused outright; then this is a no-op.
+        _run(["git", "merge", "--abort"], cwd=repo_dir, timeout=MERGE_TIMEOUT)
+        if files:
+            raise MergeConflict(
+                f"{name} does not merge into {into} by itself: both branches changed "
+                f"{', '.join(files)}. The merge was undone and nothing changed.", files)
+        raise GitOpsError(result.stderr.strip() or result.stdout.strip() or "git merge failed")
+    after = head_sha(repo_dir)
+    parents = _run(["git", "rev-list", "--parents", "-n", "1", "HEAD"], cwd=repo_dir, timeout=10)
+    merge_commit = parents.returncode == 0 and len(parents.stdout.split()) > 2
+    return {"into": into, "merged": name, "commit": after, "updated": after != before,
+            "fast_forward": after != before and not merge_commit}
+
+
+def fetch(repo_dir: Path, *, provider: Optional[str] = None, workspace: Optional[str] = None) -> str:
+    """Bring the remote's branches up to date in this clone (``git fetch
+    origin --prune``): no branch of the repository's own and no file changes."""
+    result = _run(["git", *_auth_args(provider, workspace), "fetch", "origin", "--prune"],
+                  cwd=repo_dir, timeout=FETCH_TIMEOUT)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or "git fetch failed")
+    return result.stdout + result.stderr
+
+
+def fast_forward(repo_dir: Path, branch: str) -> bool:
+    """Move local *branch* up to ``origin/<branch>`` as the last fetch left
+    it, when that is a fast forward and the branch is not the one checked
+    out (the working tree is never touched). True when the branch moved."""
+    if not branch or current_branch(repo_dir) == branch:
+        return False
+    local, remote = f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"
+    if not (_ref_exists(repo_dir, local) and _ref_exists(repo_dir, remote)):
+        return False
+    before = _run(["git", "rev-parse", local], cwd=repo_dir, timeout=10).stdout.strip()
+    # Without a leading "+", git moves the branch only when it is a fast forward.
+    moved = _run(["git", "fetch", ".", f"{remote}:{local}"], cwd=repo_dir, timeout=BRANCH_TIMEOUT)
+    after = _run(["git", "rev-parse", local], cwd=repo_dir, timeout=10).stdout.strip()
+    return moved.returncode == 0 and after != before

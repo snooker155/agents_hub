@@ -41,6 +41,15 @@ describe('RepoChanges', () => {
     expect(onOpenFile).toHaveBeenCalledWith(FILES[1]);
   });
 
+  it('has the buttons that switch the branch and merge one into it', () => {
+    const onBranch = vi.fn();
+    wrap(<RepoChanges branch="main" changes={CHANGES} onCommit={vi.fn()} onOpenFile={vi.fn()} onBranch={onBranch} />);
+    fireEvent.click(screen.getByTestId('repo-branch-switch'));
+    expect(onBranch).toHaveBeenLastCalledWith('switch', 2);
+    fireEvent.click(screen.getByTestId('repo-branch-merge'));
+    expect(onBranch).toHaveBeenLastCalledWith('merge', 2);
+  });
+
   it('commits from the card, and offers a push when only commits are left', () => {
     const onCommit = vi.fn();
     const { unmount } = wrap(<RepoChanges branch="main" changes={CHANGES} onCommit={onCommit} onOpenFile={vi.fn()} />);

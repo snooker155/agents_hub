@@ -24,6 +24,14 @@ export const projectRegistryChatUrl = (workspace) =>
 export const cloneProjectRepo = (id) => api.post(`/projects/${id}/clone-repo`);
 export const getProjectGitStatus = (id) => api.get(`/projects/${id}/git-status`);
 export const pullProjectRepo = (id) => api.post(`/projects/${id}/git-pull`);
+// The repository's branches: { current, default, branches: [{ name, remote, sha, date, subject, upstream }] }.
+export const getProjectBranches = (id) => api.get(`/projects/${id}/git/branches`);
+// Check another branch out; a remote one (`origin/x`) lands on the local branch of its name.
+export const checkoutProjectBranch = (id, data) => api.post(`/projects/${id}/git/checkout`, data);
+// Merge a branch into the one checked out; 409 names the files when the two conflict.
+export const mergeProjectBranch = (id, data) => api.post(`/projects/${id}/git/merge`, data);
+// Bring the remote's branches up to date in the clone (and the default branch when it can fast forward).
+export const syncProjectRepo = (id) => api.post(`/projects/${id}/git/sync`);
 // Commit, push a branch and open a PR/MR: the same path the git_publish tool takes.
 // Commit the project's changes to a branch on this machine; nothing is pushed.
 export const commitProjectBranch = (id, data) => api.post(`/projects/${id}/git/commit`, data);

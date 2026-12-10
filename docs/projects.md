@@ -111,8 +111,47 @@ commit nothing and send those commits (`paths: []`); **Only on this
 machine** waits for a tick.
 
 **Clone** is shown only for a repository that has no local copy yet, under
-the note that says so: connecting a repository already clones it. **Pull**
-shows once there is a clone.
+the note that says so: connecting a repository already clones it. **Sync**
+and **Pull** show once there is a clone.
+
+### Branches: sync, switch, merge
+
+Three things work on the repository's branches, all on this machine: none of
+them pushes.
+
+- **Sync**, in the tab's first card, brings the remote's branches up to date
+  in the clone (`POST /api/projects/{id}/git/sync`, a `git fetch origin
+  --prune`). The default branch is moved up with them when that is a fast
+  forward and it is not the branch checked out. Nothing of the branch
+  checked out changes, and no file does: **Pull** updates the branch checked
+  out from the branch it follows, and a merge takes another branch's
+  commits. For the system workspace's project this is the hub's own sync of
+  its copy, the Sync button of the Health page
+  ([the system workspace](system-workspace.md)), and needs an administrator
+  under `AUTH_MODE=multi`.
+- **Switch**, beside the branch's name, checks another branch out
+  (`POST /api/projects/{id}/git/checkout` with `branch`). A remote branch
+  (`origin/feature`) is checked out as the local branch of its name, made to
+  follow it when there is none. Changes that are not committed come along;
+  when the switch would overwrite one of them git refuses, and nothing
+  changes.
+- **Merge**, next to it, merges a branch into the one checked out
+  (`POST /api/projects/{id}/git/merge` with `branch`), one of the
+  repository's own or a remote one: `origin/main` after a Sync is how a
+  branch takes what the default branch gained. The window says how it went:
+  merged, fast forward, or nothing to take. A merge is refused while a file
+  git follows is changed and not committed (400; files git does not follow
+  yet are no obstacle). When the two branches change the same lines the
+  merge is undone, nothing is left half merged, and the answer names the
+  files (409): such a merge is made by hand or by an agent, in the
+  repository. Merging into the default branch is allowed and stays on this
+  machine, since the default branch is never pushed from here.
+
+The window that switches and merges lists the branches with a search
+(`GET /api/projects/{id}/git/branches`: `current`, `default` and
+`branches`, each with `name`, `remote`, `sha`, `date`, `subject` and
+`upstream`): the repository's own first, then the remote's as the last Sync
+left them.
 
 The view reads `GET /api/projects/{id}/changes` (the files, with
 `additions` and `deletions`) and `GET /api/projects/{id}/changes/diff?path=`

@@ -961,6 +961,10 @@ export type FromWorkspaceFile = {
   "file_id": string;
 };
 
+export type GitBranchRequest = {
+  "branch": string;
+};
+
 export type GitCommitRequest = {
   "branch"?: string | null;
   "title": string;
@@ -4492,11 +4496,23 @@ export interface ApiPaths {
   "/api/projects/{project_id}/git-status": {
     get: { response: unknown };
   };
+  "/api/projects/{project_id}/git/branches": {
+    get: { response: unknown };
+  };
+  "/api/projects/{project_id}/git/checkout": {
+    post: { body: GitBranchRequest; response: unknown };
+  };
   "/api/projects/{project_id}/git/commit": {
     post: { body: GitCommitRequest; response: unknown };
   };
+  "/api/projects/{project_id}/git/merge": {
+    post: { body: GitBranchRequest; response: unknown };
+  };
   "/api/projects/{project_id}/git/publish": {
     post: { body: GitPublishRequest; response: unknown };
+  };
+  "/api/projects/{project_id}/git/sync": {
+    post: { response: unknown };
   };
   "/api/projects/{project_id}/graph": {
     get: { response: unknown };

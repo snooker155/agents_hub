@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import List, Optional, cast
 
 import httpx
-from fastapi import Depends, APIRouter, HTTPException, Query
+from fastapi import Depends, APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from workspace import (get_workspace_folder, resolve_project_root, project_folder_name,
@@ -354,6 +354,77 @@ async def git_pull(project_id: str):
 
     try:
         return await asyncio.to_thread(git_service.git_pull, project, ws_folder)
+    except ServiceError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+def _project_and_folder(project_id: str):
+    """The project and its workspace folder, or the 404 of the one missing."""
+    project = store().get(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    ws_folder = get_workspace_folder(project.workspace)
+    if ws_folder is None:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    return project, ws_folder
+
+
+class GitBranchRequest(BaseModel):
+    # A branch of the repository's own (``feature/menu``) or one of its
+    # remote's (``origin/main``), as ``GET .../git/branches`` names them.
+    branch: str
+
+
+@router.get("/{project_id}/git/branches")
+async def git_branches_route(project_id: str):
+    """The branches of the project's repository: ``current`` (checked out),
+    ``default`` and ``branches``, each ``{name, remote, sha, date, subject,
+    upstream}``. The remote's branches are as the last sync left them."""
+    project, ws_folder = _project_and_folder(project_id)
+    try:
+        return await asyncio.to_thread(git_service.branches, project, ws_folder)
+    except ServiceError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+@router.post("/{project_id}/git/checkout")
+async def git_checkout_route(project_id: str, payload: GitBranchRequest):
+    """Switch the project's repository to another branch. A remote branch is
+    checked out as the local branch of its name, made to follow it when there
+    is none. Uncommitted changes come along; 400 when the switch would
+    overwrite one, and nothing changes then."""
+    project, ws_folder = _project_and_folder(project_id)
+    try:
+        return await asyncio.to_thread(git_service.checkout_branch, project, ws_folder, payload.branch)
+    except ServiceError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+@router.post("/{project_id}/git/merge")
+async def git_merge_route(project_id: str, payload: GitBranchRequest):
+    """Merge a branch into the one checked out. 409 when the two conflict:
+    the merge is undone and the detail names the files. 400 while changes
+    are not committed. Nothing is pushed."""
+    project, ws_folder = _project_and_folder(project_id)
+    try:
+        return await asyncio.to_thread(git_service.merge_branch, project, ws_folder, payload.branch)
+    except ServiceError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+@router.post("/{project_id}/git/sync")
+async def git_sync_route(project_id: str, request: Request):
+    """Bring the remote's branches up to date in the clone (``git fetch
+    origin --prune``), and the default branch with them when it can fast
+    forward and is not checked out. For the system workspace's project this
+    is the hub's own sync of its copy (``POST /api/system/sync``), and like
+    it needs an administrator under ``AUTH_MODE=multi``."""
+    project, ws_folder = _project_and_folder(project_id)
+    if git_service.is_system_copy(project):
+        from common import identity
+        identity.require_role(identity.request_principal(request), admin=True)
+    try:
+        return await asyncio.to_thread(git_service.sync_repo, project, ws_folder)
     except ServiceError as e:
         raise HTTPException(status_code=e.status, detail=e.detail)
 

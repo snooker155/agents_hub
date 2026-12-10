@@ -35,6 +35,20 @@ turns that section into the next release.
   (`unpublished`). See docs/projects.md, "The Repository tab: changed files
   and committing them".
 
+- Branches of a project's repository from its Repository tab: **Sync**
+  brings the remote's branches up to date in the clone and moves the default
+  branch up when it can fast forward and is not checked out
+  (`POST /api/projects/{id}/git/sync`; for the system workspace's project it
+  is the hub's own sync of its copy, which had its button on the Health page
+  alone); **Switch** checks another branch out, a remote one as the local
+  branch of its name (`POST .../git/checkout`); **Merge** merges a branch,
+  the repository's own or a remote one, into the branch checked out
+  (`POST .../git/merge`). A merge is refused while a tracked file is changed
+  and not committed, and one that conflicts is undone and names the files
+  (409). The window lists the branches with a search
+  (`GET .../git/branches`). Nothing is pushed by any of them. See
+  docs/projects.md, "Branches: sync, switch, merge".
+
 - Comments on a task, and sending finished work back. The task page's
   **History** tab has a box to write a comment (`POST /api/tasks/{id}/comments`,
   `DELETE /api/tasks/{id}/comments/{comment_id}`); every later run on the task
@@ -488,6 +502,10 @@ turns that section into the next release.
   working folder holds. The note a worker's task run starts with names the
   repository's folder inside the working folder
   (`tasks.context.project_repo_note`).
+- On a project's Repository tab the result of a pull, a clone or a connect
+  stays in the card: the reload that follows used to clear it at once, so a
+  pull that went through said nothing. A failure there is red whatever its
+  wording; it used to be red only when the text held "fail" or "error".
 - `apply_unified_diff` reads the `*** Begin Patch` format (`*** Update File:`,
   `*** Add File:`, `*** Delete File:`, `*** Move to:`, `@@` anchors). The
   OpenAI models write it by habit, and every such edit came back "No file

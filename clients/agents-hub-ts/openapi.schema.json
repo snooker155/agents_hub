@@ -5668,6 +5668,19 @@
         "title": "FromWorkspaceFile",
         "type": "object"
       },
+      "GitBranchRequest": {
+        "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch"
+        ],
+        "title": "GitBranchRequest",
+        "type": "object"
+      },
       "GitCommitRequest": {
         "properties": {
           "branch": {
@@ -46831,6 +46844,96 @@
         ]
       }
     },
+    "/api/projects/{project_id}/git/branches": {
+      "get": {
+        "description": "The branches of the project's repository: ``current`` (checked out),\n``default`` and ``branches``, each ``{name, remote, sha, date, subject,\nupstream}``. The remote's branches are as the last sync left them.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Git Branches Route",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/git/checkout": {
+      "post": {
+        "description": "Switch the project's repository to another branch. A remote branch is\nchecked out as the local branch of its name, made to follow it when there\nis none. Uncommitted changes come along; 400 when the switch would\noverwrite one, and nothing changes then.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Git Checkout Route",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/projects/{project_id}/git/commit": {
       "post": {
         "description": "Commit the project's changes to a branch on this machine: nothing is\npushed and no pull/merge request is opened (the Changes view's \"only\nhere\"). The branch is made when it is new and reused when it exists; the\nrepository's default branch is refused, as a publish refuses it.\n``/git/publish`` sends such a branch later. With ``paths`` only those\nfiles are committed and the other changes stay in the working tree.",
@@ -46881,6 +46984,56 @@
         ]
       }
     },
+    "/api/projects/{project_id}/git/merge": {
+      "post": {
+        "description": "Merge a branch into the one checked out. 409 when the two conflict:\nthe merge is undone and the detail names the files. 400 while changes\nare not committed. Nothing is pushed.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Git Merge Route",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/projects/{project_id}/git/publish": {
       "post": {
         "description": "Commit, push a branch and open a PR/MR: the dashboard button for git_publish.\n\nDelegates to git_service.publish, which itself delegates to\ntools.git_publish.run_git_publish \u2014 the same function the git_publish\nagent tool calls, so the branch-protection refusals (never the default\nbranch, never a PR/MR from a branch onto itself) apply exactly the same\nway here as they do to an agent's own call.",
@@ -46926,6 +47079,46 @@
           }
         },
         "summary": "Git Publish Route",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/git/sync": {
+      "post": {
+        "description": "Bring the remote's branches up to date in the clone (``git fetch\norigin --prune``), and the default branch with them when it can fast\nforward and is not checked out. For the system workspace's project this\nis the hub's own sync of its copy (``POST /api/system/sync``), and like\nit needs an administrator under ``AUTH_MODE=multi``.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Git Sync Route",
         "tags": [
           "projects"
         ]
