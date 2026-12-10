@@ -167,6 +167,15 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
 # nothing to watch. Restart the container to pick up new code.
 CMD ["python", "-m", "uvicorn", "dashboard.backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
+# ---------- Node.js, for the agents image ----------
+# A coding agent checks a web frontend with the project's own commands (npm
+# ci, npm test, a build), and in docker mode its commands run in the agents
+# image (managers/container_manager.py build_shell_command): without Node
+# there the check cannot run and the work goes out unverified. Taken from the
+# official image, not from apt: Debian's Node is older than a current
+# frontend toolchain asks for. The version follows dashboard/frontend/Dockerfile.
+FROM node:22-bookworm-slim AS node
+
 # ============================================================
 # agents: the base image every agent container runs from
 # ============================================================
@@ -197,6 +206,21 @@ ENV AGENT_EXECUTION_MODE=local
 # entrypoint below creates it, since a read-only container's tmpfs starts
 # empty and nothing baked into the image at that path would survive it.
 ENV HOME=/tmp/agent-home
+
+# node, npm and npx (the node stage above). npm keeps its cache under HOME,
+# which is /tmp here: writable in a read-only container, gone with it.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && node --version && npm --version
+
+# pytest, so a project's Python tests can be run where the agent works. The
+# hub's own maintenance loop needs it too: in docker mode `system_run_tests`
+# runs `python -m pytest` in this image (common/system_workspace.py), and
+# without the package every such run ended at "No module named pytest". It is
+# what CI installs on top of the requirements (.github/workflows/ci.yml).
+RUN pip install --no-cache-dir "pytest>=8,<10"
 
 # ---------- security: non-root user ----------
 RUN groupadd -g 1001 agent \

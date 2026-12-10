@@ -128,7 +128,7 @@ container, `docker cp` it out, and fetch from the bundle.
 
 - When the system workspace runs agents in docker and a daemon answers, the
   run is a container with `--network none`, the copy mounted at `/repo`, and
-  the agent image.
+  the agent image, which holds `pytest` for this.
 - Otherwise it is a subprocess on the host with the copy as its working
   directory, a stripped environment (no API keys, no database URL, no token)
   and a throwaway state directory. It still has the host's network, so test
