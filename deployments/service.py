@@ -74,6 +74,18 @@ def project_root(project) -> Optional[Path]:
     return root if root.is_dir() else None
 
 
+def is_hub_copy(project_id: str) -> bool:
+    """The system workspace's project: a copy of this repository. Bringing
+    its own compose file up as an app would start a second hub on the same
+    ports; it is built and switched as a version of the hub instead
+    (releases/, docs/releases.md)."""
+    try:
+        from common.system_workspace import PROJECT_ID
+    except Exception:  # noqa: BLE001 - without the module there is no such project
+        return False
+    return str(project_id) == PROJECT_ID
+
+
 def require_project(project_id: str):
     project = _projects().get(str(project_id))
     if project is None:
@@ -292,6 +304,10 @@ def deploy(dep: ProjectDeployment, *, by: Optional[str] = None, build: bool = Tr
     take (call it off the event loop); the status moves through ``building``
     and ``starting`` on the record meanwhile, so a page polling it sees the
     progress. Health is settled by :func:`refresh` afterwards."""
+    if is_hub_copy(dep.project_id):
+        raise DeploymentError(
+            "This project is the hub's own copy. It is not deployed as an app: build it as a "
+            "version of the hub on its Deploy tab (docs/releases.md).", 409)
     if not dep.services:
         raise DeploymentError("The deployment has no services: detect or add some first", 422)
     if not _claim(dep.id):

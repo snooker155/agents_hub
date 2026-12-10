@@ -200,6 +200,9 @@ EXEMPT: dict = {
     ("/api/cluster/members/", "member_id"): _OPERATOR,
     ("/api/cluster/workers/", "member_id"): _OPERATOR,
     ("/api/deployment/members/", "member_id"): _OPERATOR,
+    # Versions of the hub itself.
+    ("/api/system/releases/", "release_id"):
+        "a version of the hub, not workspace data; admin only (routes/releases.py _require_admin)",
     # Linked hubs, nodes and sync.
     ("/api/nodes/", "node_id"): "a person's own node: routes/hublink.py _own_or_admin checks its owner",
     ("/api/node-link/", "node_id"): _NODE_LINK,

@@ -40,6 +40,16 @@ processes, `service.py` is every transition (deploy, refresh, stop, links),
 published pages under `/apps/<slug>/` through the same proxy as the preview
 iframe. See docs/project-deployments.md.
 
+Releases (`releases/`) are the same idea turned on the hub itself: a
+version built from a commit of the system workspace's copy, run as a preview
+on a subdomain, made the primary and rolled back. `releases/service.py` is
+what the routes (`dashboard/backend/routes/releases.py`) call;
+`releases/switcher.py` carries a switch through in a one-off container,
+because the hub that asks for it is the first thing it stops;
+`releases/edge.py` renders the Caddy configuration that sends the domain to
+the primary; the registry is a file under the state directory, not a table.
+See docs/releases.md.
+
 Agents Hub is split into two main runtime layers:
 
 1. Backend API

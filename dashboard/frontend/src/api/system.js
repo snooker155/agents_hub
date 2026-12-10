@@ -31,3 +31,39 @@ export const pruneSystemBranches = (olderThanDays) =>
 // The branches list on its own, for a refresh after sync/prune without
 // refetching the whole /system payload.
 export const getSystemBranches = () => api.get('/system/branches');
+
+// ---- Versions of the hub itself (docs/releases.md) ----
+// The Deploy tab of the system workspace's project: build a version from a
+// branch of the copy, preview it on a subdomain, make it primary, roll back.
+
+// The configuration, the versions, which is primary, the switch in progress
+// and the history. `role` is 'preview' on a hub that is itself a preview.
+export const getReleases = () => api.get('/system/releases');
+
+// { enabled, domain, tls: 'off' | 'auto' | 'internal', http_port, https_port,
+//   acme_email, preview_auth }. Turning it on starts the edge.
+export const configureReleases = (config) => api.put('/system/releases/config', config);
+
+// The branches of the copy a version can be built from.
+export const getReleaseRefs = () => api.get('/system/releases/refs');
+
+// Build a version from a branch or a commit and start its preview. Answers
+// at once; the status moves on while the page polls.
+export const createRelease = (ref) => api.post('/system/releases', { ref });
+
+export const startReleasePreview = (id) => api.post(`/system/releases/${id}/start`);
+export const stopReleasePreview = (id) => api.post(`/system/releases/${id}/stop`);
+export const removeRelease = (id) => api.delete(`/system/releases/${id}`);
+
+// source: 'build' | 'backend' | 'web'
+export const getReleaseLogs = (id, source = 'build', tail = 200) =>
+  api.get(`/system/releases/${id}/logs`, { params: { source, tail } });
+
+// What making `target` (a version id, or 'base') the primary would do:
+// { allowed, reason, kind: 'promote' | 'rollback', data_loss, snapshot_at, ... }.
+export const getReleasePlan = (target) => api.get('/system/releases/plan', { params: { target } });
+
+// Make a version (or 'base') the primary. The hub that answers is replaced a
+// moment later, so the calls that follow may fail until the new one is up.
+export const switchRelease = (target, confirmDataLoss = false) =>
+  api.post('/system/releases/switch', { target, confirm_data_loss: confirmDataLoss });

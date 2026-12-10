@@ -7,6 +7,10 @@ own browser so it can test what it built. The Deploy tab of a
 [project](projects.md) is where this lives; the Projects page lists every
 deployed app of the workspace below the projects.
 
+One project is different: the system workspace's **Agents Hub (copy)** is
+the hub itself, and its Deploy tab builds versions of the hub and switches
+between them ([versions of the hub](releases.md)).
+
 ## What a deployment is
 
 One record per project (`deployments/models.py`, the `project_deployments`
@@ -195,5 +199,6 @@ workspace; reads need the workspace to be visible.
 
 Related: [projects](projects.md), [containers](containers.md),
 [browser](browser.md), [environments](environments.md),
+[releases](releases.md) (versions of the hub itself),
 [automations](deployments.md) (scheduled jobs, a different thing with a
 similar name).

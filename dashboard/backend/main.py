@@ -342,6 +342,20 @@ async def lifespan(app: FastAPI):
         except Exception as e:  # noqa: BLE001 - the hub starts without it; deployments stay down
             log.warning(f"⚠ Could not start the deployment supervisor: {e}")
 
+    # The release registry (releases/service.py): a build or a switch that a
+    # restart cut short is marked so, and the edge is brought back in line.
+    # Off the event loop (it asks docker), and never in the way of startup.
+    if hub_role() != "worker":
+        async def _reconcile_releases() -> None:
+            try:
+                from releases import service as _releases
+                changed = await asyncio.to_thread(_releases.on_startup)
+                if changed:
+                    log.info(f"✓ Release registry reconciled: {changed}")
+            except Exception as e:  # noqa: BLE001 - the hub runs without it
+                log.warning(f"⚠ Could not reconcile the release registry: {e}")
+        asyncio.create_task(_reconcile_releases())
+
     # Worker autoscaling (common/worker_autoscale.py): only an API replica
     # decides, under a lease, and only once the Cluster page turned it on.
     if hub_role() == "api":
@@ -979,6 +993,11 @@ app.include_router(cluster_router.deployment_alias_router)
 # System workspace domain: the repository copy, the maintenance loop and its
 # branches (docs/system-workspace.md).
 app.include_router(system_router.router)
+# Versions of the hub itself: built from the system workspace's copy, each in
+# containers of its own, previewed on a subdomain and made primary (or rolled
+# back to) with a button. See docs/releases.md.
+from routes import releases as releases_router
+app.include_router(releases_router.router)
 
 # Demo workspace domain: present or not, add or remove (docs/demo.md).
 app.include_router(demo_router.router)

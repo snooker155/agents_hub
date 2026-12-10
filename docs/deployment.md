@@ -358,6 +358,12 @@ commit as `AGENTS_HUB_VERSION` and `AGENTS_HUB_GIT_SHA`, and as OCI labels.
 
 ## Rolling back
 
+A hub run from `docker-compose.yml` can build, try and switch versions of
+itself from the dashboard, with the copy of the database and the way back
+handled for it: see [versions of the hub](releases.md). What follows is the
+procedure by hand, which that feature follows and which every other
+topology uses.
+
 An older build cannot open a database a newer one has migrated: its migration
 runner refuses a ledger that names versions it does not know, on purpose,
 since old code writing to a newer schema is how data goes quietly wrong. So a
