@@ -19,6 +19,34 @@ log = logging.getLogger(__name__)
 
 _MAX_OUTPUT = 20_000  # chars — keeps context window manageable
 
+# How long one command may run, in seconds. The default covers a test file or
+# a build step; the ceiling is for what takes minutes by nature, a dependency
+# install or a whole test suite, and is what a command gets only when the
+# agent asks for it. They were 30 and 120: an install of a frontend's packages
+# and the hub's own test suite fit in neither.
+DEFAULT_TIMEOUT = 120
+MAX_TIMEOUT = 600
+
+
+def max_timeout() -> int:
+    """The ceiling in effect: ``AGENTS_HUB_SHELL_MAX_TIMEOUT`` (seconds, 30 to
+    3600) when set to a number, else MAX_TIMEOUT."""
+    raw = os.environ.get("AGENTS_HUB_SHELL_MAX_TIMEOUT", "").strip()
+    try:
+        return max(30, min(int(raw), 3600)) if raw else MAX_TIMEOUT
+    except ValueError:
+        return MAX_TIMEOUT
+
+
+def effective_timeout(asked: Optional[int]) -> int:
+    """The seconds a command gets: what was asked for, the default when
+    nothing was, never less than one and never past the ceiling."""
+    try:
+        seconds = int(asked) if asked else DEFAULT_TIMEOUT
+    except (TypeError, ValueError):
+        seconds = DEFAULT_TIMEOUT
+    return max(1, min(seconds, max_timeout()))
+
 # Variable names ending in one of these are treated as secrets regardless of
 # provider, so a new integration's key is scrubbed without needing a code change.
 _SECRET_NAME_SUFFIXES = ("_API_KEY", "_SECRET", "_TOKEN", "_PASSWORD")
@@ -216,12 +244,16 @@ def _run_in_container(command: str, workspace: str, timeout: int) -> subprocess.
 class RunShellInput(BaseModel):
     command: str = Field(..., description="Shell command to run inside the workspace")
     timeout: Optional[int] = Field(
-        30, description="Timeout in seconds (default 30, max 120)"
+        DEFAULT_TIMEOUT,
+        description=(
+            f"Timeout in seconds (default {DEFAULT_TIMEOUT}, max {MAX_TIMEOUT}). Ask for more than "
+            "the default only for what takes minutes: installing dependencies, a whole test suite"
+        ),
     )
 
 
 @tool("run_shell", args_schema=RunShellInput)
-def run_shell(command: str, timeout: Optional[int] = 30) -> str:
+def run_shell(command: str, timeout: Optional[int] = DEFAULT_TIMEOUT) -> str:
     """Run a shell command inside the agent workspace and return its output.
 
     Use this to verify your work:
@@ -232,7 +264,9 @@ def run_shell(command: str, timeout: Optional[int] = 30) -> str:
     - Execute scripts: 'python main.py'
 
     Returns stdout, stderr, and exit code so you can detect failures and fix them.
-    Always check the exit_code: 0 = success, non-zero = failure.
+    Always check the exit_code: 0 = success, non-zero = failure. A command that
+    ran out of time answers "command timed out": it did not finish, and it
+    verified nothing. Run it again with a longer `timeout` or narrow it.
     """
     allowlist = _shell_allowlist()
     if allowlist is not None and not _command_allowed(command, allowlist):
@@ -242,7 +276,7 @@ def run_shell(command: str, timeout: Optional[int] = 30) -> str:
         )
 
     workspace = _resolve_shell_cwd()
-    timeout = min(int(timeout or 30), 120)
+    timeout = effective_timeout(timeout)
 
     # An isolated workspace (common/isolation.py): the command runs in a
     # throwaway container with no network and only this folder mounted, never

@@ -38,3 +38,39 @@ def test_shell_cwd_is_never_the_repo_root():
     cwd = Path(shell._resolve_shell_cwd()).resolve()
     root = Path(WORKSPACES_ROOT).resolve()
     assert cwd == root or root in cwd.parents
+
+
+def test_a_command_gets_two_minutes_by_default_and_ten_when_asked(monkeypatch):
+    from tools import shell
+
+    assert shell.effective_timeout(None) == 120
+    assert shell.effective_timeout(0) == 120
+    assert shell.effective_timeout(45) == 45
+    assert shell.effective_timeout(600) == 600
+    assert shell.effective_timeout(100_000) == 600      # never past the ceiling
+    assert shell.effective_timeout(-5) == 1
+    monkeypatch.setenv("AGENTS_HUB_SHELL_MAX_TIMEOUT", "1800")
+    assert shell.effective_timeout(100_000) == 1800
+    monkeypatch.setenv("AGENTS_HUB_SHELL_MAX_TIMEOUT", "not a number")
+    assert shell.effective_timeout(100_000) == 600
+
+
+def test_the_limit_reaches_the_command_and_a_timeout_is_said(monkeypatch):
+    import subprocess
+    from tools import shell
+
+    seen = {}
+
+    def fake_run(command, **kwargs):
+        seen["timeout"] = kwargs.get("timeout")
+        raise subprocess.TimeoutExpired(command, kwargs.get("timeout"))
+
+    monkeypatch.setattr(shell.subprocess, "run", fake_run)
+    monkeypatch.setattr(shell, "_shell_in_container", lambda: False)
+
+    out = run_shell.invoke({"command": "npm ci", "timeout": 5000})
+
+    assert seen["timeout"] == 600
+    assert "timed out after 600s" in out
+    out = run_shell.invoke({"command": "pytest -q"})
+    assert seen["timeout"] == 120
