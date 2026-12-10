@@ -33,6 +33,7 @@ coverage/
 .coverage
 .coverage.*
 htmlcov/
+.venv
 
 # Public site (site/). The guide is copied out of docs/ at build time by
 # site/scripts/sync-docs.mjs, so it is generated, not source. node_modules/ and

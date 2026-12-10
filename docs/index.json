@@ -860,6 +860,7 @@
         "browser",
         "environments",
         "deployments",
+        "releases",
         "tools-and-capabilities"
       ],
       "headings": [
@@ -871,6 +872,31 @@
         "API",
         "Settings",
         "Gotchas"
+      ]
+    },
+    {
+      "id": "releases",
+      "title": "Versions of the hub",
+      "summary": "Deploying the hub itself: a version built from a branch of the system workspace's copy runs in containers of its own as a preview on a subdomain, becomes the primary with a button, and is rolled back the same way by switching the domain. A version that does not start is undone on its own.",
+      "surface": "Projects",
+      "related": [
+        "system-workspace",
+        "deployment",
+        "project-deployments",
+        "backup",
+        "containers"
+      ],
+      "headings": [
+        "The pieces",
+        "Setting it up",
+        "Building a version",
+        "The preview",
+        "Making a version primary",
+        "When a version does not start",
+        "Rolling back",
+        "Reboots and docker compose",
+        "API",
+        "Settings"
       ]
     },
     {
@@ -1341,6 +1367,7 @@
         "What a workspace holds",
         "Per-workspace memory",
         "The Settings tab",
+        "Reading a file",
         "One workspace per run",
         "Managing workspaces from the chat",
         "The default workspace",
@@ -1567,6 +1594,7 @@
         "local-models",
         "browser",
         "project-deployments",
+        "releases",
         "changelog",
         "pwa"
       ],
@@ -1756,6 +1784,8 @@
         "service-health",
         "loops",
         "workspaces",
+        "projects",
+        "releases",
         "tools-and-capabilities"
       ],
       "headings": [
@@ -1770,7 +1800,7 @@
         "Pruning",
         "What the doctor checks",
         "Routes",
-        "Deferred"
+        "Trying a branch before it is pushed"
       ]
     },
     {
@@ -1811,6 +1841,7 @@
         "Ready local set",
         "Downloads from Hugging Face",
         "Load and unload and memory",
+        "Logs",
         "The provider hub-local",
         "Routes",
         "Gotchas"

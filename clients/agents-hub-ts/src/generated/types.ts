@@ -16,6 +16,7 @@ export type AgentAssign = {
   "params"?: Record<string, unknown> | null;
   "require_approval"?: boolean;
   "executor"?: ExecutorSpec | null;
+  "comment"?: string | null;
 };
 
 export type AgentCapabilityOverrideUpdate = {
@@ -394,6 +395,11 @@ export type ChatAttachment = {
   "stored_workspace_path"?: string | null;
   "file_id"?: string | null;
   "quote_of"?: string | null;
+};
+
+export type ChatDetailsIn = {
+  "title"?: string | null;
+  "project_id"?: string | null;
 };
 
 export type ChatHistoryMessage = {
@@ -955,6 +961,12 @@ export type FromWorkspaceFile = {
   "file_id": string;
 };
 
+export type GitCommitRequest = {
+  "branch"?: string | null;
+  "title": string;
+  "paths"?: string[] | null;
+};
+
 export type GitConfigUpdate = {
   "provider": string;
   "token"?: string | null;
@@ -970,6 +982,7 @@ export type GitPublishRequest = {
   "base"?: string | null;
   "draft"?: boolean;
   "open_pr"?: boolean;
+  "paths"?: string[] | null;
 };
 
 export type GitTestRequest = {
@@ -1666,6 +1679,25 @@ export type RegistrySettingsUpdate = {
   "mcp_allowlist_only"?: boolean | null;
 };
 
+export type ReleaseConfigIn = {
+  "enabled"?: boolean | null;
+  "domain"?: string | null;
+  "tls"?: string | null;
+  "http_port"?: number | null;
+  "https_port"?: number | null;
+  "acme_email"?: string | null;
+  "preview_auth"?: boolean | null;
+};
+
+export type ReleaseCreateIn = {
+  "ref": string;
+};
+
+export type ReleaseSwitchIn = {
+  "target": string;
+  "confirm_data_loss"?: boolean;
+};
+
 export type RepeatEvalIn = {
   "repeats"?: number;
   "provider"?: string | null;
@@ -2101,6 +2133,15 @@ export type TaskApproval = {
   "approved"?: boolean;
   "note"?: string;
   "budget_usd"?: number | null;
+  "auto_approve"?: boolean;
+};
+
+export type TaskAutoApprove = {
+  "on"?: boolean;
+};
+
+export type TaskComment = {
+  "text": string;
 };
 
 export type TaskCreate = {
@@ -3205,6 +3246,7 @@ export interface ApiPaths {
   "/api/chats/{chat_id}": {
     get: { response: unknown };
     put: { body: ChatIn; response: unknown };
+    patch: { body: ChatDetailsIn; response: unknown };
     delete: { response: unknown };
   };
   "/api/chats/{chat_id}/background": {
@@ -4051,6 +4093,9 @@ export interface ApiPaths {
   "/api/models/local/runtime/load": {
     post: { body: LoadBody; response: Record<string, unknown> };
   };
+  "/api/models/local/runtime/logs": {
+    get: { response: Record<string, unknown> };
+  };
   "/api/models/local/runtime/models/{file}": {
     delete: { response: Record<string, unknown> };
   };
@@ -4384,6 +4429,12 @@ export interface ApiPaths {
   "/api/projects/{project_id}/api-request": {
     post: { body: ProjectApiRequest; response: unknown };
   };
+  "/api/projects/{project_id}/changes": {
+    get: { response: unknown };
+  };
+  "/api/projects/{project_id}/changes/diff": {
+    get: { response: unknown };
+  };
   "/api/projects/{project_id}/clone-repo": {
     post: { response: unknown };
   };
@@ -4440,6 +4491,9 @@ export interface ApiPaths {
   };
   "/api/projects/{project_id}/git-status": {
     get: { response: unknown };
+  };
+  "/api/projects/{project_id}/git/commit": {
+    post: { body: GitCommitRequest; response: unknown };
   };
   "/api/projects/{project_id}/git/publish": {
     post: { body: GitPublishRequest; response: unknown };
@@ -4939,6 +4993,34 @@ export interface ApiPaths {
   "/api/system/prune": {
     post: { body: PruneIn; response: unknown };
   };
+  "/api/system/releases": {
+    get: { response: unknown };
+    post: { body: ReleaseCreateIn; response: unknown };
+  };
+  "/api/system/releases/config": {
+    put: { body: ReleaseConfigIn; response: unknown };
+  };
+  "/api/system/releases/plan": {
+    get: { response: unknown };
+  };
+  "/api/system/releases/refs": {
+    get: { response: unknown };
+  };
+  "/api/system/releases/switch": {
+    post: { body: ReleaseSwitchIn; response: unknown };
+  };
+  "/api/system/releases/{release_id}": {
+    delete: { response: unknown };
+  };
+  "/api/system/releases/{release_id}/logs": {
+    get: { response: unknown };
+  };
+  "/api/system/releases/{release_id}/start": {
+    post: { response: unknown };
+  };
+  "/api/system/releases/{release_id}/stop": {
+    post: { response: unknown };
+  };
   "/api/system/schedule": {
     post: { body: ScheduleIn; response: unknown };
   };
@@ -4984,6 +5066,15 @@ export interface ApiPaths {
   };
   "/api/tasks/{task_id}/assign": {
     post: { body: AgentAssign; response: unknown };
+  };
+  "/api/tasks/{task_id}/auto-approve": {
+    put: { body: TaskAutoApprove; response: unknown };
+  };
+  "/api/tasks/{task_id}/comments": {
+    post: { body: TaskComment; response: unknown };
+  };
+  "/api/tasks/{task_id}/comments/{comment_id}": {
+    delete: { response: unknown };
   };
   "/api/tasks/{task_id}/decompose": {
     get: { response: unknown };

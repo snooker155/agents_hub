@@ -37,6 +37,17 @@
             ],
             "title": "Agent Id"
           },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
           "executor": {
             "anyOf": [
               {
@@ -1617,6 +1628,7 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1656,6 +1668,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1703,6 +1716,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1722,6 +1736,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1748,6 +1763,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -2216,6 +2232,36 @@
           }
         },
         "title": "ChatAttachment",
+        "type": "object"
+      },
+      "ChatDetailsIn": {
+        "description": "What the chat list changes about a conversation from its row's menu.\nA field left out stays as it is; ``project_id`` null takes the chat out of\nits project.",
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "ChatDetailsIn",
         "type": "object"
       },
       "ChatHistoryMessage": {
@@ -5622,6 +5668,44 @@
         "title": "FromWorkspaceFile",
         "type": "object"
       },
+      "GitCommitRequest": {
+        "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paths"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "GitCommitRequest",
+        "type": "object"
+      },
       "GitConfigUpdate": {
         "properties": {
           "base_url": {
@@ -5711,6 +5795,20 @@
             "default": true,
             "title": "Open Pr",
             "type": "boolean"
+          },
+          "paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paths"
           },
           "title": {
             "title": "Title",
@@ -9919,6 +10017,120 @@
         "title": "RegistrySettingsUpdate",
         "type": "object"
       },
+      "ReleaseConfigIn": {
+        "properties": {
+          "acme_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acme Email"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "http_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Port"
+          },
+          "https_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Https Port"
+          },
+          "preview_auth": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Auth"
+          },
+          "tls": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tls"
+          }
+        },
+        "title": "ReleaseConfigIn",
+        "type": "object"
+      },
+      "ReleaseCreateIn": {
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "ReleaseCreateIn",
+        "type": "object"
+      },
+      "ReleaseSwitchIn": {
+        "properties": {
+          "confirm_data_loss": {
+            "default": false,
+            "title": "Confirm Data Loss",
+            "type": "boolean"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "title": "ReleaseSwitchIn",
+        "type": "object"
+      },
       "RepeatEvalIn": {
         "properties": {
           "model": {
@@ -12601,6 +12813,11 @@
             "title": "Approved",
             "type": "boolean"
           },
+          "auto_approve": {
+            "default": false,
+            "title": "Auto Approve",
+            "type": "boolean"
+          },
           "budget_usd": {
             "anyOf": [
               {
@@ -12619,6 +12836,31 @@
           }
         },
         "title": "TaskApproval",
+        "type": "object"
+      },
+      "TaskAutoApprove": {
+        "description": "The task's auto mode switch (common/auto_mode.py).",
+        "properties": {
+          "on": {
+            "default": true,
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "title": "TaskAutoApprove",
+        "type": "object"
+      },
+      "TaskComment": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TaskComment",
         "type": "object"
       },
       "TaskCreate": {
@@ -25486,7 +25728,7 @@
     },
     "/api/chats/{chat_id}": {
       "delete": {
-        "description": "Drop one conversation. Its runs stay in the ledger.",
+        "description": "Drop one conversation. Its runs stay in the ledger.\n\nOne with the Assistant too: a past one is deleted, the live one dropped\nso the next turn starts a new one (409 ``busy`` while a turn runs in it).",
         "parameters": [
           {
             "in": "path",
@@ -25557,6 +25799,70 @@
           }
         },
         "summary": "Get Chat",
+        "tags": [
+          "chats"
+        ]
+      },
+      "patch": {
+        "description": "Rename one conversation or move it to a project, the rest of it kept.\n\nFor the chat list, which holds a conversation without its transcript and\nso cannot replace it. Returns the conversation as the list holds it.\nAnnounced like a save, so another tab with it open takes the change in.\n\nA conversation with the Assistant takes a title only: it is the person's\nown and no project's.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-client-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatDetailsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Chat Details",
         "tags": [
           "chats"
         ]
@@ -39673,7 +39979,7 @@
     },
     "/api/models/local/runtime/hf/search": {
       "get": {
-        "description": "Models on Hugging Face by text, purpose and license: GGUF models\n(chat, code, embeddings), each with whether it fits this machine and how\nfast it would write per quantization; or speech models (speech,\ntranscription) that the runtime's engines run, with their packages.",
+        "description": "Models on Hugging Face by text, purpose, license and format: GGUF\nmodels (chat, code, embeddings), each with whether it fits this machine\nand how fast it would write per quantization; on Apple silicon chat\nmodels in MLX format too (``format``: ``any``, ``gguf``, ``mlx``), each\nwith the same for the one quantization it is; or speech models (speech,\ntranscription) that the runtime's engines run, with their packages.",
         "parameters": [
           {
             "in": "query",
@@ -39723,6 +40029,16 @@
               "default": 20,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "any",
+              "title": "Format",
+              "type": "string"
             }
           }
         ],
@@ -39923,6 +40239,63 @@
           }
         },
         "summary": "Runtime Load",
+        "tags": [
+          "local-models"
+        ]
+      }
+    },
+    "/api/models/local/runtime/logs": {
+      "get": {
+        "description": "The end of the runtime's own log, or with ``model`` of that model's\nserver (what it wrote the last time it was loaded, or tried):\n``source``, ``text``, ``path``, ``size_bytes``, ``modified_at``,\n``truncated``, and ``models`` that have a log.\n\nA runtime the hub runs itself keeps its log in a file here, so its own\nlog is still answered when it is not running (``offline``): that is when\nthe log says why. An administrator's: a log carries paths and whatever a\nserver printed, more than the page shows.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Model",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lines",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Lines",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Runtime Logs Api Models Local Runtime Logs Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runtime Logs",
         "tags": [
           "local-models"
         ]
@@ -45343,6 +45716,95 @@
         ]
       }
     },
+    "/api/projects/{project_id}/changes": {
+      "get": {
+        "description": "The files of the project's repository that differ from its last\ncommit (changed, added, deleted, renamed, not followed by git yet), with\nthe lines added and removed in each: the Files tab's Changes view\n(projects/changes.py). ``repositories`` is empty for a project whose\nfiles are in no repository, and the tab then shows no such view.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Project Changes",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/changes/diff": {
+      "get": {
+        "description": "How one file differs from the repository's last commit, as a unified\ndiff; a file git does not follow yet is shown whole, as added.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Project File Diff",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/projects/{project_id}/clone-repo": {
       "post": {
         "description": "Clone the project's git repo into the workspace directory.",
@@ -46131,7 +46593,7 @@
     },
     "/api/projects/{project_id}/files": {
       "delete": {
-        "description": "Delete one file of the project's folder (by ``file_id`` or ``path``)\nor one of its folders with everything in it (by ``path``), the way a\nworkspace's are (routes/workspaces.py); never the project folder itself.\nThe registry records of what went are tombstoned, so a link to it\nanswers 404.",
+        "description": "Delete one file of the project's folder (by ``file_id`` or ``path``)\nor one of its folders with everything in it (by ``path``), the way a\nworkspace's are (routes/workspaces.py); never the project folder itself,\nnor the folder of the project's repository inside it (a file or a folder\nin the repository can go; the checkout as a whole cannot, from here).\nThe registry records of what went are tombstoned, so a link to it\nanswers 404.",
         "parameters": [
           {
             "in": "path",
@@ -46201,7 +46663,7 @@
         ]
       },
       "get": {
-        "description": "List the files inside the project's subfolder: hidden entries and\ndependency or build folders (node_modules, venv, dist...) left out,\nat most 5000. ``truncated`` says the list was cut.",
+        "description": "List the files inside the project's subfolder, its repository's among\nthem: hidden entries and dependency or build folders (node_modules, venv,\ndist...) left out, at most 5000. ``truncated`` says the list was cut.",
         "parameters": [
           {
             "in": "path",
@@ -46364,6 +46826,56 @@
           }
         },
         "summary": "Git Status",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/projects/{project_id}/git/commit": {
+      "post": {
+        "description": "Commit the project's changes to a branch on this machine: nothing is\npushed and no pull/merge request is opened (the Changes view's \"only\nhere\"). The branch is made when it is new and reused when it exists; the\nrepository's default branch is refused, as a publish refuses it.\n``/git/publish`` sends such a branch later. With ``paths`` only those\nfiles are committed and the other changes stay in the working tree.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Git Commit Route",
         "tags": [
           "projects"
         ]
@@ -55166,6 +55678,376 @@
         ]
       }
     },
+    "/api/system/releases": {
+      "get": {
+        "description": "The configuration, the versions, which one is primary, the switch in\nprogress and the history. Preview passwords only for an administrator.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Releases Status",
+        "tags": [
+          "releases"
+        ]
+      },
+      "post": {
+        "description": "Build a version from a branch or a commit of the copy and start its\npreview. Answers at once; the build goes on in the background.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases Create",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/api/system/releases/config": {
+      "put": {
+        "description": "Set the domain and how the edge listens, and turn versions on or off.\nTurning them on starts the edge.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases Configure",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/api/system/releases/plan": {
+      "get": {
+        "description": "What making ``target`` the primary would do: whether it is allowed,\nand whether an older copy of the database would be put back.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "title": "Target",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases Plan",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/api/system/releases/refs": {
+      "get": {
+        "description": "The branches of the copy a version can be built from.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Releases Refs",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/api/system/releases/switch": {
+      "post": {
+        "description": "Make a version (or ``base``) the primary. The same call promotes a\nnew version and rolls back to an earlier one. Answers at once with the\noperation; the hub that answers is replaced a moment later.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseSwitchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases Switch",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/api/system/releases/{release_id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "title": "Release Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases Remove",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/api/system/releases/{release_id}/logs": {
+      "get": {
+        "description": "``source``: ``build``, ``backend`` or ``web``.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "title": "Release Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "build",
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tail",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Tail",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases Logs",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/api/system/releases/{release_id}/start": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "title": "Release Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases Start",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/api/system/releases/{release_id}/stop": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "title": "Release Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Releases Stop",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
     "/api/system/schedule": {
       "post": {
         "description": "Turn the maintenance loop's schedule on or off and set its interval.\nReturns the loop section of the status.",
@@ -55909,7 +56791,7 @@
     },
     "/api/tasks/{task_id}/assign": {
       "post": {
-        "description": "Assign an executor to a task and start it.\n\nThe policy and the launch live in :func:`tasks.assign.assign_executor_to_task`\n(an agent's own path, :func:`tasks.assign.assign_agent_to_task`, is\nunchanged), so the terminal client assigns on exactly the same terms;\nthis maps its refusals onto HTTP. The body may name an executor\nexplicitly (``{\"executor\": {\"kind\": ..., \"id\": ...}, \"params\": {...}}``,\nany of the four kinds) or, for backward compatibility, just an\n``agent_id`` as before \u2014 the two original callers of this route (the\ndashboard, the terminal client) still send exactly that.",
+        "description": "Assign an executor to a task and start it.\n\n``comment`` is what the person wants done or changed: it is saved on the\ntask first, so the run that starts reads it with the task's other\ncomments, and taken back if the assignment is refused.\n\nThe policy and the launch live in :func:`tasks.assign.assign_executor_to_task`\n(an agent's own path, :func:`tasks.assign.assign_agent_to_task`, is\nunchanged), so the terminal client assigns on exactly the same terms;\nthis maps its refusals onto HTTP. The body may name an executor\nexplicitly (``{\"executor\": {\"kind\": ..., \"id\": ...}, \"params\": {...}}``,\nany of the four kinds) or, for backward compatibility, just an\n``agent_id`` as before \u2014 the two original callers of this route (the\ndashboard, the terminal client) still send exactly that.",
         "parameters": [
           {
             "in": "path",
@@ -55953,6 +56835,158 @@
           }
         },
         "summary": "Assign Agent",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/tasks/{task_id}/auto-approve": {
+      "put": {
+        "description": "Switch a task's auto mode on or off.\n\nWhile it is on, a tool call that would park the task for a person's\napproval runs instead (agents/hooks.py), for this task and its subtasks.\nA call a rule denies stays denied, and a run at its money cap still\npauses. A run already going reads the switch at its next gated call.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskAutoApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Task Auto Approve",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/tasks/{task_id}/comments": {
+      "post": {
+        "description": "Add a person's comment to a task.\n\nIt shows in the task's history, and the next run on the task reads it\n(tasks.context.comments_section). A run going on now does not: that one\nis talked to from its live output (docs/steering.md).",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskComment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Task Comment",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/tasks/{task_id}/comments/{comment_id}": {
+      "delete": {
+        "description": "Delete a comment: its author, or an admin.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Task Comment",
         "tags": [
           "tasks"
         ]

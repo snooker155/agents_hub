@@ -15,6 +15,73 @@ turns that section into the next release.
 
 ### Added
 
+- Committing a project's changes from its Repository tab. The card that
+  showed git's status as text now lists the changed files of the project's
+  own repository, a row each with its mark and lines; a row opens the file
+  in a window, as its diff and as the file itself. **Commit to a branch** in
+  that card opens a window that takes the commit message and the branch and
+  goes as far as asked. The window lists the changed files with a tick each:
+  the ticked ones go into the commit and the others stay changed (`paths` on
+  both routes and on the `git_publish` tool, connectors/git/git_ops.py
+  `commit_paths`). **Only
+  on this machine** is new (`POST /api/projects/{id}/git/commit`,
+  tools/git_publish.py `run_git_commit`): the branch is made or reused and
+  nothing is pushed. **Push the branch** and **Open a pull request** are the
+  former Publish branch. A branch committed here is pushed later from the
+  same window, also with nothing new to commit: `git/publish` and the
+  `git_publish` tool now send a branch whose commits no remote has, where
+  they refused a clean tree. `GET /api/projects/{id}/changes` marks the
+  project's own repository (`primary`) and counts its commits not pushed yet
+  (`unpublished`). See docs/projects.md, "The Repository tab: changed files
+  and committing them".
+
+- Comments on a task, and sending finished work back. The task page's
+  **History** tab has a box to write a comment (`POST /api/tasks/{id}/comments`,
+  `DELETE /api/tasks/{id}/comments/{comment_id}`); every later run on the task
+  reads the comments in its instruction, the ones written after the last
+  result marked as new (tasks/context.py `comments_section`). Once somebody
+  has worked on the task the box can also send it back to them, comment
+  included. The assign window has a comment field too
+  (`comment` on `POST /api/tasks/{id}/assign`). See docs/tasks.md, "Comments
+  and sending work back".
+
+- A project's Files tab has a **Changes** view when its files are in a git
+  repository: the files that differ from the last commit (modified, added,
+  new, deleted, renamed), each with the lines it gained and lost, and the
+  picked file's diff as a source control view shows it
+  (`GET /api/projects/{id}/changes`, `GET /api/projects/{id}/changes/diff`,
+  projects/changes.py). Read only; the repository's own hooks and diff
+  programs are not run (docs/projects.md, "Changes").
+
+- Auto mode on a task: the **Auto** toggle at the top of the task page
+  (`PUT /api/tasks/{id}/auto-approve`, `auto_approve` on the task). While it
+  is on, a tool call that would park the task for a person's approval runs
+  instead, for the task and its subtasks, recorded as `auto_mode_approved`
+  like a chat's auto mode. A coding agent used to end its run and start a new
+  one at every shell command. The approval card has **Approve and stop
+  asking**, which approves the waiting call and switches it on. Only a person
+  sets it; a denied call stays denied, the money cap still pauses the run,
+  and a workspace that turned auto mode off refuses it (docs/hooks.md).
+
+- Versions of the hub itself, on the Deploy tab of the system workspace's
+  project (`releases/`, docs/releases.md). A version is built from a branch
+  of the copy (`git archive | docker build`, backend and web images) and
+  starts as a **preview** in containers of its own: its own network, empty
+  state on a volume, no published port and no docker socket, at
+  `<name>.<domain>` behind a password. **Make primary** puts it in the
+  running hub's place: a one-off switcher container stops the primary,
+  copies the SQLite database aside, starts the version on the hub's data in
+  containers made like the base installation's, and sends the domain to it
+  when it answers. A version that does not start is removed, the database is
+  put back and the version that was running is started again. **Roll back**
+  is the same switch to an earlier version or to the base installation; over
+  a schema change it puts back the database that version left and says what
+  is lost before it does. An edge (a Caddy container, `agents-hub-edge`)
+  routes the domain and the preview subdomains and obtains certificates.
+  A person presses the buttons: there is no agent tool, and the writes
+  under `/api/system/releases` need an administrator. Other projects deploy
+  as before.
+
 - A welcome for an account an administrator made (`multi` mode): on the first
   sign in the hub's mark puts itself together and greets the person by name,
   then shows what is set up for them, read only (workspaces and roles, the
@@ -30,9 +97,237 @@ turns that section into the next release.
   window. With a name the display name is the two together. The welcome opens
   in the account's language (English unless set), and the one the person
   picks there is saved back to the account.
+- A log for the hub's model runtime, and the reason a model did not load
+  (docs/local-models.md, "Logs"). The Local tab of the Models page has a
+  **Log** button (administrators): the runtime's own log, which now has a
+  line with its time for every start, job, load, unload and failure, and
+  through the picker or the icon on a model's row the output of that model's
+  server from its last load. A load that fails answers with the reason read
+  off that output (`... did not load: llama.cpp b13077 does not know the
+  model architecture 'strata-ple'. The file is not a model this engine
+  runs`), not with its last 800 characters, and the reason stays on the
+  model's row, in the page's language, until the model loads or is deleted.
+  `GET /api/models/local/runtime/logs`, the runtime's `GET /logs`,
+  `MODELS_LOG_FILE`.
+- Chat models in MLX format can be found and downloaded on the Local tab
+  (Apple silicon; docs/local-models.md, "Finding a model"). The search
+  looked for GGUF repos only, and an MLX model could come only from LM
+  Studio. Now it also asks the Hub for `mlx` repos, with a **Format** filter
+  (any, GGUF, MLX): each MLX result shows its quantization, size and whether
+  it fits, and only repos mlx-lm can be given are kept. A picked repo is one
+  package, the model's folder, downloaded as a resumable job and then loaded
+  with mlx-lm. Before the download the model's type is checked against the
+  mlx-lm installed here, and a warning says when it has no code for it; a
+  load that fails for that reason names it too.
+- llama.cpp can be updated from the Local tab: the engines row shows the
+  installed build and an **Update** button, which runs the install job. It
+  fetches the newest release build, or ends at once when the one here is it;
+  a build that does not run leaves the engine as it was, and loaded models
+  keep theirs until they are loaded again. No button under a pinned
+  `LLAMA_SERVER_BIN` (the docker image).
 
 ### Changed
 
+- The Chat page's message box has no line on how to type under it any more:
+  the footer holds the auto mode switch and the context meter, and what the
+  agent set going in the background between them. While a turn runs, the
+  modes stand alone in the middle over the box, each with what it does under
+  the pointer, with no sentence beside them. On a phone the box has no
+  footer at all: the context reading joined auto mode under **Settings** in
+  the plus button's menu, and a dot on the plus says the context is getting
+  tight or is nearly used up.
+
+- The Chat page's transcript fades into the page from the message box's
+  upper edge down, so nothing is read beside the box or under it.
+
+- The Chat page on a phone. An answer is the text on the page, edge to edge,
+  with no bubble; a prompt keeps its bubble. The message box has no
+  placeholder. The plus button's menu is a sheet up from the foot of the
+  screen, as wide as the screen and over the box, headed **Session** with a
+  cross of its own (on a wide screen the plus itself is a cross while its
+  menu is open): three buttons across its top attach a file, a file of the
+  workspace or a record of the hub. The windows of the last two are the
+  whole screen there (the records' kinds in a strip that scrolls sideways),
+  drawn over the app's top bar, and leaving one with nothing picked goes
+  back to the sheet. Under the buttons is everything the bar gave up: a
+  switch across the sheet for agent, flow or team, then rows for the one
+  that answers, the project and the view, each named in full with its list
+  opening in the sheet's place at its height (the view's says what Chat and
+  Build are). Switching to flows or teams takes the first
+  there is, and with none the reason nothing attaches is written over the
+  three buttons. The app's top bar is the whole heading there: its first
+  button opens the list of chats in the menu's place, then the name of who
+  answers by the sign of its kind, then the Process and Artifacts buttons,
+  whose panels' headings are as tall as that bar. The list slides in from
+  the left and has the menu's button in the same corner of its heading; the
+  menu slides in over the list, which stays under it, so the menu's cross is
+  a step back to the list; the lists of the pickers
+  that remain in a bar open edge to edge. The drawer with the chats is
+  headed by the page's title, with the search at its right, and **New chat**
+  is at its foot, in the middle.
+
+- On a project's Repository tab **Publish branch** became **Commit to a
+  branch** in the card of changed files (see Added), the last commits are a
+  list in their card, an entry each, where they were one block of text, and
+  **Clone** is shown only for a repository that has no local copy yet, under
+  the note that says so: connecting a repository already clones it. **Pull**
+  shows once there is a clone.
+- A publish from a project with no provider no longer takes the checked-out
+  branch for the default one when the project names the branch it follows
+  or the clone recorded the remote's default: the branch a commit was just
+  made on could not be pushed.
+
+- The task page has four tabs where it had six: **History**, **Subtasks**,
+  **Runs** and **Files** (and **Live output** while an agent works). History
+  is the old Results and Activity in one list, newest first, with the
+  comments, and a filter for comments, results and events. Runs is the old
+  Execution and Logs as two readings of one card, **Steps** and **Log**.
+  The task's outcome (its rubric, attempt limit, grader and threshold) is set
+  and edited in a window; the form used to open inside the outcome card and
+  push the rest of the page down.
+
+- The Chat page's conversation list is split into **Recent** (the ten newest
+  conversations, ten more with each **Show more**), **Projects** (the
+  conversations by project, a group per project) and **Connectors** (a group
+  per connector); a group is a row with its name, folded until clicked. It
+  used to be every conversation in one list, with the connectors in an
+  accordion that took the list's place. A row is the conversation's title,
+  in larger type, without the agent's and the project's names under it,
+  and the column is 15% wider. The delete button on a row gave way to three
+  dots with a menu: **Rename** (in the row), **Move to project** and
+  **Delete**. `PATCH /api/chats/{id}` (`title`, `project_id`) does the first
+  two for a conversation the page has not loaded, changing that field alone;
+  a title set this way is not replaced by the model's. The button no longer
+  stays on a row after a click once the pointer has left it. A title too
+  long for its row moves along to its end under a pointer that rests on it
+  (docs/chat.md, "The conversation list").
+- The workspace picker under the logo lists the workspaces by name alone;
+  the count of tasks under each name is gone.
+- A row of tabs has no line under it on any page: the open tab's underline
+  is the only rule, and what the tab shows starts a gap below the row. The
+  line used to run the page's width with the content flush against it. The
+  same goes for the tabs inside a card or a window (a memory pool, a widget,
+  the n8n import).
+- The button that attaches to a message is a plus, in every box a message is
+  written in. On a phone the Chat page's **Auto** switch is a row of its
+  menu, under **Settings**, where any further switch of the box will go; it
+  used to stand under the box. The plus stays usable there while a turn
+  runs, with only what attaches closed.
+- The Chat page's microphone is dictation: a click and a second click (or
+  the button or Space held), and what was said is put into the message as
+  text, to be read over and sent. It used to send what was said the moment
+  the button was let go, with little to show that it was listening. While it
+  listens the box shows **Recording** with the time, a level meter and
+  **Cancel**, and the microphone is a red stop button. A second button, in
+  Send's place while the box is empty, opens the voice assistant. On a wide
+  screen it opens in the Chat page itself, as a spoken conversation: the
+  assistant's live mark stands where the agent's heading is, the examples
+  are gone, and it listens from the start. From the first line on the box is
+  at the foot and the conversation with the assistant is written out above
+  it, the mark at its end. Opened in a conversation already begun it leaves
+  that conversation on the page and answers in it: only its mark stands
+  over the box, and what is said or written is a turn of that conversation
+  with the Assistant as its agent (a handoff by the person, as `@assistant`
+  is), written there and read aloud, with no conversation of the
+  assistant's own made; the cross gives the chat back to what it talked to
+  before, and the wake phrase said over such a conversation calls the
+  assistant into it instead of opening its page. `POST /api/assistant/speak`
+  reads such a turn to the person who gave it. A conversation with the Assistant has no badge of its
+  own in the list of chats any more, and has the row menu of any chat:
+  rename (`PATCH /api/chats/{id}` with `title`, kept with the conversation)
+  and delete (`DELETE /api/chats/{id}`: a past one is deleted, the live one
+  dropped; 409 `busy` while a turn runs), where both were 409 `read_only`. The box writes to the assistant
+  meanwhile, with
+  the plus button's files and hub records; its microphone is a switch for
+  the listening, Stop stands beside it while the assistant works, a cross in
+  the button's place goes back to the chat, and what goes wrong is said
+  under the box's line. The assistant shows no button or switch of its own
+  there, and the wake phrase listener of the other pages stands down
+  meanwhile. A phone does the same in the page: in an empty conversation
+  the box stays at the foot and the mark stands in the middle above it; in a
+  conversation already begun the assistant is called into it, a smaller mark
+  over the box, with auto mode and the context meter in the plus button's
+  menu. The mark comes in
+  softly, and when the assistant is sent away it stops listening and
+  speaking at once while the mark goes back to rest and fades. The
+  assistant's own buttons stand in the box's line, before the microphone,
+  while it is open (on a phone in a line over the box, one at each end with
+  the mark between them): auto mode for its own conversation, its settings, and the sound (the
+  settings come up from the foot as a sheet with a cross of its own), and
+  the box's line has the microphone, Stop
+  and the cross (Send once something is written). *Voice only* there takes the box away: that line then
+  holds them all, at the foot, the mark still in the middle of it.
+  Calling the assistant moves nothing: the mark comes over the foot of the
+  conversation, and the transcript has more room to scroll into, so its end
+  can be brought clear of the mark and a new answer stops over it. Under the
+  box, on a wide screen, the line on how to type is back between the auto
+  mode switch and the context meter; the line that says the microphone is
+  listening no longer pushes the conversation up. *Push to talk* there (new, kept in the
+  browser as `pushToTalk`) closes the open microphone and makes the box's
+  microphone a larger button that is pressed to speak; over a begun
+  conversation, and before anything was said, it stands in the mark's
+  place, and the mark is back there while the assistant works or speaks.
+  What goes wrong is said under the mark, not by the box. *No sound* is no
+  longer a setting, there or on the Assistant page: it is the sound button
+  beside the settings. **Open
+  the Assistant** on a conversation with the Assistant (it read
+  **Open on the Assistant page**) opens it the same way (docs/chat.md,
+  "Voice").
+- On the Assistant page the three ways of listening (hold, conversation,
+  wake phrase) are chosen in the settings, under **How it listens**, with
+  the chosen way's explanation; they used to be a switch under the button.
+  On a phone the settings open as a sheet under the top bar, as wide as the
+  screen, and the button that listens is at the foot of the page, over the
+  text field when there is one, with no line under it on how to use it, and
+  the hint names no Space there. The hints ask for anything at all, not for
+  something about the workspaces. A note that a voice model is not added
+  stays while the page says that nothing was heard (it used to give way to
+  it); on a phone it stands under the hint, and what went wrong is hung
+  over the button, where it moves nothing. The chosen way's explanation
+  keeps the room of the longest, so the settings do not change height with
+  the choice.
+- On a phone the Session sheet of the Chat page's plus button rises from
+  the foot of the screen as it opens.
+  Its text field is the Chat page's message box (the same frame, text size
+  and round Send button, growing with the text), amber-framed in auto mode.
+  It has the same plus button: files and hub records go with a written
+  message (`attachments` in the body of `POST /api/assistant`, taken as a
+  chat turn takes them), and the transcript names them under the line.
+- In the Chat page's list a project's row has a button, shown as the pointer
+  comes to the row, that starts a new chat in that project. Every project
+  of the workspace has a row there, one with no chats yet too (it used to
+  be left out), so its first chat can be started from the list.
+- A message that hands the chat to an agent with `@agent` (or addresses a
+  team's member) is sent as it was written, the mention in it; the mention
+  used to be cut out of the message.
+- An empty conversation on the Chat page has the message box in the middle
+  of the page, who the message goes to above it and the example requests
+  under it; it used to stand at the foot under them. A phone keeps it at
+  the foot.
+- On the Assistant page a note that a voice model is not added is in the
+  warning's colour, not the pale gray of a remark.
+- On a task's Live output tab the box that talks to the running agent is a
+  strip across the foot of the card, under a line: it runs to the card's
+  sides and bottom edge. It used to be a framed box inside the card's
+  padding.
+- Code in the Files tab of a workspace, a project and a task is shown the
+  same way: a highlighted code block with numbered lines that fills the
+  preview with nothing around it. A workspace's and a task's Files tab
+  showed code as plain text, and a project's coloured only the languages the
+  chat needed first; Go, Rust, Java, Kotlin, C, C++, C#, Scala, Dart, Ruby,
+  Swift, Lua, R, Perl, PowerShell, XML, TOML, INI, Dockerfile and diffs have
+  grammars now (docs/workspaces.md, "Reading a file"). A `Dockerfile` is
+  read as one, not as shell.
+- A code file open in the chat's Artifacts panel fills the panel the same
+  way, with nothing around the block. It used to sit in the panel's padding
+  with rounded corners.
+- Deleting a workspace moved from a button in the page's header to the last
+  section of its Settings tab, **Delete**.
+- The agent roles of a workspace's Settings tab run to their card's sides
+  and its bottom edge, with no frame of their own inside it.
+- A task's Results and Files tabs fill their card: the results and the file
+  browser run to the card's sides and its bottom edge under one line, with no
+  frame of their own inside it; the heading above keeps the card's padding.
 - An agent writes to more than one pool: an additional pool whose description
   says what to save there takes writes, with `pool` (its name) on `remember`,
   `forget`, `record_episode` and `link`, and the prompt names it with that
@@ -160,6 +455,54 @@ turns that section into the next release.
 
 ### Fixed
 
+- A file changed by an agent in a chat that belongs to a project opens in
+  the chat's Artifacts panel again (its text, its card in Files mode, its
+  editor). The turn names the file from the project's folder, where the
+  agent works, and the panel asked the workspace for that path, which the
+  workspace does not have: every such file read "File not found". The panel
+  now asks for the file as its own link names it, by its id in the
+  workspace's files (chat/artifactFile.js), so the turns already in a
+  conversation open too.
+- A project's repository is inside the project folder, in a folder named
+  after the repository: `<project folder>/<repository name>`
+  (`workspace.project_repo_path`). An agent works in the project folder, and
+  a repository beside it was out of its sight: the system workspace kept its
+  copy at `system/repo`, so a task of **Agents Hub (copy)** ran in an empty
+  folder and wrote new files there instead of changing the code; clone-repo
+  with no local path did the same in any workspace. The copy now lives at
+  `system/Agents_Hub_copy/<repository name>`, connect, import and clone all
+  name the folder after the repository instead of `repo`, and at startup a
+  repository found outside its project folder is moved in with its history
+  and branches, the system copy included. The Files tab shows the project
+  folder and nothing beside it; it deletes files of the repository but not
+  the checkout as a whole. `system_repo_sync` and `GET /api/system` report
+  the copy's folder as `workspace_path`.
+- An agent no longer takes a project folder that holds a repository for an
+  empty one. With the repository one folder down, a coding agent's first two
+  calls both came back empty and it wrote a README beside the code:
+  `search_text` over `**/*.{py,js,ts,md}` matched no file, because braces in
+  a glob were read as plain characters, and `list_files('*')` dropped
+  folders. Braces are alternatives now; a listing without `**` also returns
+  the folders it matches (`dirs`, each ending in `/`); `search_text` reports
+  `files_searched`; and a glob that matches nothing answers with what the
+  working folder holds. The note a worker's task run starts with names the
+  repository's folder inside the working folder
+  (`tasks.context.project_repo_note`).
+- `apply_unified_diff` reads the `*** Begin Patch` format (`*** Update File:`,
+  `*** Add File:`, `*** Delete File:`, `*** Move to:`, `@@` anchors). The
+  OpenAI models write it by habit, and every such edit came back "No file
+  patches found in diff", so a coding agent fell back to rewriting files
+  through the shell. A unified diff whose line numbers are wrong is now
+  placed by its content, trailing whitespace in a context line is not a
+  mismatch, a rename is applied, and a patch that does not fit says which
+  hunk and which line it could not find. A patch that changes nothing is
+  refused instead of reported as applied.
+- A task that parks for a tool approval is no longer announced as completed.
+  The parked run's record closes like a finished one, and "Task completed"
+  went to the bell at every stop; the record now carries `parked`
+  (`awaiting_approval` or `awaiting_input`) and the notification is skipped.
+- A stopped task is not in the board's **Resolved** column: it has a
+  **Stopped** column, shown while a task is in it.
 - An instance in docker mode on Postgres started and went out again and
   again. Its container gets no database URL and is not on the database's
   network, so its process opened an SQLite file in the state mount: the ready
