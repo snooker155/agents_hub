@@ -15,6 +15,10 @@ import {
   highlightCodeSync, isKnownLanguage, isLanguageLoaded, normalizeLanguage, preloadLanguage,
 } from '../lib/highlight';
 
+// Past this many characters a block stays plain: colouring a file of
+// megabytes would hold the page for seconds and draw a span per token.
+const MAX_HIGHLIGHT_CHARS = 400000;
+
 // A trailing newline ends the last line, it does not start another.
 const countLines = (text) => (text ? text.replace(/\n$/, '').split('\n').length : 1);
 
@@ -44,7 +48,7 @@ export default function CodeBlock({
 }) {
   const { t } = useI18n();
   const lang = normalizeLanguage(language);
-  const known = Boolean(lang) && isKnownLanguage(lang);
+  const known = Boolean(lang) && isKnownLanguage(lang) && code.length <= MAX_HIGHLIGHT_CHARS;
   // Set when a grammar this block asked for arrives, to highlight what is
   // already on screen; a grammar loaded earlier is used on the first render.
   const [arrived, setArrived] = useState(null);

@@ -6,6 +6,8 @@ import { getWorkspace, getWorkspaceFilesByName, getWorkspaceFileContent, getAgen
 import { ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen, FileText, Users, ShoppingBag, Plus, Trash2, Shield, Search, CheckSquare, AlertTriangle, Lock, FolderGit2, Globe, Server, BarChart2, BookOpen, Save, Check, Upload, Eye, Code2, Workflow, Palette as PaletteIcon, RefreshCw, Loader, Settings as SettingsIcon, ShieldAlert, Sparkles, Repeat, Cpu, UserPlus } from 'lucide-react';
 import { isHtmlFile } from '../lib/fileKind';
 import MarkdownRenderer from '../components/MarkdownRenderer';
+import CodeBlock from '../components/CodeBlock';
+import { codeLanguageFor } from '../lib/codeLanguage';
 import TaskBoard from '../components/TaskBoard';
 import ProjectCard from '../components/projects/ProjectCard';
 import { PROJECT_GRID } from '../components/projects/projectCardConfig';
@@ -21,13 +23,13 @@ import { useAuth, isAdmin, isMultiUser } from '../components/auth';
 import { useTheme, resolvePalette } from '../components/theme';
 import { invalidateWorkspaceSummary } from '../api/workspaceSummary';
 import { PRESET_ORDER, PRESETS, SHADES, checkPalette, matchPreset, rampFromColor } from '../lib/palette';
-import { inputCls } from '../components/settingsUi';
+import { inputCls, SectionCard } from '../components/settingsUi';
 
 import { PageContainer, PageHeader } from '../components/PageLayout';
 import { TabRow } from '../components/PageTabs';
 import PageLoader from '../components/PageLoader';
 import { useI18n } from '../i18n';
-import { PHONE_BLEED, PHONE_SOURCE_EDGE, usePhone } from '../lib/phone';
+import { PHONE_BLEED, SOURCE_EDGE, usePhone } from '../lib/phone';
 import { FULL_SCREEN_CLS, useFullScreen } from '../lib/fullScreen';
 import FullScreenButton from '../components/FullScreenButton';
 // Tab ids the page can open, so a ?tab= deep-link can be validated before use.
@@ -644,16 +646,6 @@ const WorkspaceDetails = () => {
         description={ws.path}
         backTo="/workspaces"
         backLabel={t('workspaceDetails.workspaces')}
-        actions={ws.can_delete === false ? null : (
-          <button
-            onClick={handleDelete}
-            className="flex items-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-100"
-            title={t('workspaceDetails.deleteWorkspace')}
-          >
-            <Trash2 className="mr-2 h-4 w-4" />
-            {t('workspaceDetails.deleteWorkspace2')}
-          </button>
-        )}
       />
 
       <TabRow
@@ -916,15 +908,16 @@ const WorkspaceDetails = () => {
               </button>
             </div>
             {(files.length || folders.length) ? (
-              <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-0 border-t border-gray-200 overflow-hidden">
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(18rem,1fr)_minmax(0,5fr)] flex-1 min-h-0 border-t border-gray-200 overflow-hidden">
                 {/* One block: the tree, a divider, the file. The tree is a
-                    picker; the file is the thing being read. Two of twelve
-                    columns is enough for names, and the other ten stop wrapping
-                    every other line of the file beside it. */}
-                <div className={`lg:col-span-2 p-2 overflow-auto min-h-0 border-b lg:border-b-0 lg:border-r border-gray-200 ${phone && linkedFile ? 'hidden' : ''}`}>
+                    picker; the file is the thing being read. A sixth of the
+                    width is enough for names, and the rest stops wrapping
+                    every other line of the file beside it; never under 18rem,
+                    so a laptop screen still shows the names whole. */}
+                <div className={`p-2 overflow-auto min-h-0 border-b lg:border-b-0 lg:border-r border-gray-200 ${phone && linkedFile ? 'hidden' : ''}`}>
                   {renderFileNodes(fileTree)}
                 </div>
-                <div className={fileFull ? FULL_SCREEN_CLS : `lg:col-span-10 min-w-0 flex flex-col min-h-0 ${phone && !linkedFile ? 'hidden' : ''}`}>
+                <div className={fileFull ? FULL_SCREEN_CLS : `min-w-0 flex flex-col min-h-0 ${phone && !linkedFile ? 'hidden' : ''}`}>
                   <div className="px-4 py-2 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
                     {phone && (
                       <button type="button" onClick={closeFile} title={t('common.back')} aria-label={t('common.back')}
@@ -998,7 +991,7 @@ const WorkspaceDetails = () => {
                       </button>
                     </div>
                   </div>
-                  <div className={`${(selectedFileIsPdf && pdfViewMode === 'render') || (isHtmlFile({ name: selectedFilePath }) && mdViewMode === 'rendered') ? '' : `p-4 ${PHONE_SOURCE_EDGE}`} flex-1 min-h-0 overflow-auto`}>
+                  <div className={`${(selectedFileIsPdf && pdfViewMode === 'render') || (isHtmlFile({ name: selectedFilePath }) && mdViewMode === 'rendered') ? '' : `p-4 ${SOURCE_EDGE}`} flex-1 min-h-0 overflow-auto`}>
                     {fileContentLoading ? (
                       <p className="text-sm text-gray-500 p-4">{t('workspaceDetails.loadingFileContent')}</p>
                     ) : fileContentError ? (
@@ -1020,6 +1013,9 @@ const WorkspaceDetails = () => {
                         sandbox=""
                         className="w-full h-full min-h-[60vh] border-0 bg-white block"
                       />
+                    ) : selectedFilePath && !selectedFileIsPdf && codeLanguageFor(selectedFilePath) ? (
+                      // Code, and Markdown or HTML shown as its source: coloured, as a project's Files tab shows it.
+                      <CodeBlock language={codeLanguageFor(selectedFilePath)} code={selectedFileContent || ''} lineNumbers />
                     ) : selectedFilePath ? (
                       <pre className="text-xs text-gray-800 whitespace-pre-wrap break-words">{selectedFileContent}</pre>
                     ) : (
@@ -1235,6 +1231,10 @@ const WorkspaceDetails = () => {
           <WorkspaceSettingsTab
             workspace={name}
             agentRecords={allowedAgentIds.map((id) => agentById.get(id) || { id })}
+            // Deleting the workspace is a setting of it, its last section;
+            // not there for someone who may not (can_delete).
+            personal={Boolean(ws.personal)}
+            onDelete={ws.can_delete === false ? null : handleDelete}
           />
         )}
 
@@ -1314,15 +1314,19 @@ const SETTINGS_GROUPS = [
       // the list under Settings → Remote hub (docs/hub-sync.md).
       { id: 'remoteSync', icon: RefreshCw },
       { id: 'palette', icon: PaletteIcon, adminOnly: true },
+      // Last, apart from what is set: the one action that ends the workspace.
+      { id: 'delete', icon: Trash2, needsDelete: true },
     ],
   },
 ];
 
 /**
  * The workspace's own settings: agent roles, the special models, isolation,
- * secrets and the default palette. The open section lives in the URL (?tab=settings&section=…).
+ * secrets and the default palette, and last the deletion of the workspace
+ * (`onDelete`; without it the section is not listed). The open section lives
+ * in the URL (?tab=settings&section=…).
  */
-function WorkspaceSettingsTab({ workspace, agentRecords }) {
+function WorkspaceSettingsTab({ workspace, agentRecords, personal = false, onDelete = null }) {
   const { t } = useI18n();
   const auth = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1331,7 +1335,7 @@ function WorkspaceSettingsTab({ workspace, agentRecords }) {
   const canSeePalette = !isMultiUser(auth) || isAdmin(auth);
   const groups = SETTINGS_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !item.adminOnly || canSeePalette),
+    items: group.items.filter((item) => (!item.adminOnly || canSeePalette) && (!item.needsDelete || onDelete)),
   }));
   const items = groups.flatMap((group) => group.items);
   const active = items.find((item) => item.id === searchParams.get('section')) || items[0];
@@ -1413,6 +1417,22 @@ function WorkspaceSettingsTab({ workspace, agentRecords }) {
           {active.id === 'remoteSync' && <WorkspaceHubSync key={workspace} workspace={workspace} />}
           {/* This workspace's default palette (docs/settings.md "Palette"). */}
           {active.id === 'palette' && <WorkspacePaletteDefault workspace={workspace} />}
+          {active.id === 'delete' && (
+            <SectionCard title={t('workspaceDetails.deleteCard.title')}>
+              <p className="text-sm text-gray-500" data-testid="workspace-delete-text">
+                {t(personal ? 'workspaceDetails.deleteCard.textPersonal' : 'workspaceDetails.deleteCard.text', { name: workspace })}
+              </p>
+              <button
+                type="button"
+                onClick={onDelete}
+                className="inline-flex items-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-100"
+                data-testid="workspace-delete"
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                {t('workspaceDetails.deleteWorkspace2')}
+              </button>
+            </SectionCard>
+          )}
         </div>
       </div>
     </div>

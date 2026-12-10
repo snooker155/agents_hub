@@ -20,7 +20,7 @@ import {
   CATALOG_KINDS, browseCatalog, catalogError, getCatalogDiff, getCatalogItem, getCatalogSettings,
   getCatalogUpdates, installCatalogItem, planCatalogInstall, updateCatalogItem,
 } from '../api/catalog';
-import { TabStrip } from '../components/PageTabs';
+import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 const btnPrimary = 'flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50';
@@ -344,7 +344,7 @@ export default function Catalog() {
       )}
       {active && (
         <div className="space-y-4">
-          <div className={`border-b border-gray-200 ${PHONE_ROW_BLEED}`}>
+          <div className={`${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
             <TabStrip className={`gap-1 ${PHONE_ROW_PAD}`} role="tablist">
               {[...kinds, 'updates'].map((k) => (
                 <button key={k} type="button" role="tab" aria-selected={current === k} onClick={() => switchTab(k)} data-testid={`catalog-tab-${k}`}

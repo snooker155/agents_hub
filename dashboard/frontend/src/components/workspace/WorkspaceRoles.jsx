@@ -62,7 +62,9 @@ export default function WorkspaceRoles({ workspace }) {
         {t('workspaceDetails.roles.importHint')}{' '}
         <Link to="/agents" className="text-indigo-600 hover:text-indigo-800">{t('workspaceDetails.roles.openAgents')}</Link>
       </p>
-      <div className="divide-y divide-gray-100 rounded-lg border border-gray-200" data-testid="workspace-roles">
+      {/* The list runs to the card's sides and its bottom edge, under one
+          line, with no frame of its own; a row's text lines up with the card's. */}
+      <div className="-mx-6 !-mb-6 divide-y divide-gray-100 border-t border-gray-100" data-testid="workspace-roles">
         {rows.map((row) => {
           // The role's default first, then every other agent of the workspace.
           const options = [
@@ -73,7 +75,7 @@ export default function WorkspaceRoles({ workspace }) {
             options.push({ id: row.agent, name: row.agent_name || row.agent });
           }
           return (
-            <div key={row.role} className="flex flex-col gap-2 px-3 py-3 md:flex-row md:items-start md:justify-between">
+            <div key={row.role} className="flex flex-col gap-2 px-6 py-3 md:flex-row md:items-start md:justify-between">
               <div className="min-w-0 md:max-w-[55%]">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium text-gray-800">{t(`workspaceDetails.roles.names.${row.role}`)}</span>

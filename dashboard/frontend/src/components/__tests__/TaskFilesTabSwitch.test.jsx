@@ -34,4 +34,18 @@ describe('TaskFilesTab switching files', () => {
     show({ selectedFilePath: 'index.html', selectedFileContent: '', fileContentLoading: true });
     expect(screen.getByRole('status')).toBeInTheDocument();
   });
+
+  // A code file is shown as the project's Files tab shows it: a code block
+  // named by its language, not bare text; other text stays as it is.
+  it('shows a code file in a highlighted code block', () => {
+    const { unmount } = show({ selectedFilePath: 'styles.css', selectedFileContent: 'a { color: red; }', fileContentLoading: false });
+    const block = screen.getByTestId('code-block');
+    expect(block).toHaveTextContent('css');
+    expect(block).toHaveTextContent('a { color: red; }');
+    unmount();
+    show({ workspaceFiles: ['notes.txt'], fileTree: buildFileTree(['notes.txt']),
+      selectedFilePath: 'notes.txt', selectedFileContent: 'plain words', fileContentLoading: false });
+    expect(screen.queryByTestId('code-block')).toBeNull();
+    expect(screen.getByTestId('file-preview')).toHaveTextContent('plain words');
+  });
 });

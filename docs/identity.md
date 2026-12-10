@@ -89,7 +89,8 @@ request is about.
 A safe method (`GET`, `HEAD`) needs any membership; `POST`, `PUT`, `PATCH` and
 `DELETE` need `editor` or better. Administrators bypass membership entirely.
 Deleting a workspace needs `owner`, so readers and editors never see the
-button (`can_delete` on `GET /api/workspaces` and `GET /api/workspaces/{name}`);
+button on the Workspaces page or the Delete section of the workspace's
+Settings tab (`can_delete` on `GET /api/workspaces` and `GET /api/workspaces/{name}`);
 an administrator may delete any workspace except `default`, which the service
 falls back to.
 A request that names no workspace passes the guard for any signed-in account;

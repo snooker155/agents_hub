@@ -21,7 +21,7 @@ const show = (onChange = vi.fn()) => {
 };
 
 describe('WorkspacePicker', () => {
-  it('lists default first, with task counts and the linked folder', () => {
+  it('lists default first, by name, with the linked folder and no task counts', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: /workspace/i }));
     const options = screen.getAllByRole('option');
@@ -31,9 +31,9 @@ describe('WorkspacePicker', () => {
       expect.stringContaining('zerno'),
     ]);
     expect(options[2]).toHaveAttribute('aria-selected', 'true');
-    expect(options[2].textContent).toContain('3 tasks');
-    expect(options[2].textContent).toContain('linked folder');
-    expect(options[0].textContent).toContain('1 task');
+    // A row is the name, with a line under it for a linked folder only: no count of tasks.
+    expect(options[2].textContent).toBe('zerno linked folder');
+    expect(options[0].textContent).toBe('default (All)');
   });
 
   it('scrolls to a row for the arrow keys, never for the mouse', () => {

@@ -25,7 +25,7 @@ import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
 import { fmtRunUsd } from '../components/dashboard/format';
 import { conversationLink } from '../lib/conversationLink';
-import { TabStrip } from '../components/PageTabs';
+import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 // One label and one value style for every field of the metadata card, so an
 // id, a date and a name read at the same size.
@@ -741,7 +741,7 @@ export default function MessageDetails() {
 
       {/* Tabs + content */}
       <div className="flex-1 min-h-0 flex flex-col">
-      <div className={`border-b border-gray-200 shrink-0 ${PHONE_ROW_BLEED}`}>
+      <div className={`shrink-0 ${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
         <TabStrip className={`gap-2 ${PHONE_ROW_PAD}`}>
           {[
             { id: 'insights', icon: MessageSquare, label: t('messageDetails.tabs.insights') },

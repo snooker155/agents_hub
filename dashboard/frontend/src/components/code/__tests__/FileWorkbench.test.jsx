@@ -67,6 +67,23 @@ describe('FileWorkbench', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /^Save$/ })).toBeDisabled());
   });
 
+  it('opens a file by its id and runs and saves it under the path the workspace gives', async () => {
+    // A file a chat in a project changed: named by the turn from the
+    // project's folder, known to the workspace by its id and its own path.
+    getWorkspaceFileContent.mockResolvedValue({ data: { content: 'print(1)', path: 'site/pkg/main.py' } });
+    saveWorkspaceFileContent.mockResolvedValue({ data: { path: 'site/pkg/main.py', content: 'print(2)' } });
+    show({ fileRef: { fileId: 'file_1' } });
+    const editor = await screen.findByDisplayValue('print(1)');
+    expect(getWorkspaceFileContent).toHaveBeenCalledWith('ws', { fileId: 'file_1' });
+    await userEvent.click(screen.getByRole('button', { name: /^Run$/ }));
+    await waitFor(() => expect(runWorkspaceFile).toHaveBeenCalledWith({ workspace: 'ws', path: 'site/pkg/main.py', body: undefined }));
+    await userEvent.clear(editor);
+    await userEvent.type(editor, 'print(2)');
+    await userEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(saveWorkspaceFileContent).toHaveBeenCalledWith('ws', 'site/pkg/main.py', 'print(2)'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Save$/ })).toBeDisabled());
+  });
+
   it('opens a file it cannot run without Run enabled', async () => {
     getWorkspaceFileContent.mockResolvedValue({ data: { content: 'export const a = 1' } });
     render(<I18nProvider><FileWorkbench workspace="ws" path="src/a.ts" /></I18nProvider>);

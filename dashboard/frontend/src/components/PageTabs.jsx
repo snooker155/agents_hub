@@ -7,11 +7,17 @@ import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 //   phone.
 // - TabRow: a page's underlined tab row with its controls on the right; the
 //   controls drop under the tabs once the two no longer fit on one line.
+// - TAB_ROW_GAP: the space under a page's tab row, for a page that lays its
+//   row out itself.
 // - PaneTab: one segment of a switch set in a gray pill
 //   (`inline-flex items-center gap-1 p-0.5 rounded-lg bg-gray-100`), for
 //   the readings of one card.
 // - ColumnTab: half of a sidebar card's header (`grid grid-cols-2
 //   border-b`), the switch that is also the column's title.
+
+// A row of tabs has no line under it: the open tab's underline is the only
+// rule, and what the tab shows starts this far below the row.
+export const TAB_ROW_GAP = 'mb-4';
 
 /** One of the two readings of a run. A switch rather than two panes, so the
     column belongs to whichever one you asked for — and set at the weight of
@@ -149,7 +155,7 @@ export const TabStrip = forwardRef(function TabStrip(
     <Tag
       ref={setRef}
       style={fadeMask(fade.left, fade.right)}
-      className={`flex -mb-px overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap ${
+      className={`flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap ${
         wrap ? 'sm:flex-wrap sm:overflow-visible' : ''} ${className}`}
       {...rest}
     >
@@ -170,7 +176,7 @@ function oneLineWidth(el) {
 }
 
 /** A page's tab row: the tabs on the left, the open tab's controls on the
-    right, on the line under both. When the screen is too narrow for the two,
+    right, and a gap under both (TAB_ROW_GAP), with no line. When the screen is too narrow for the two,
     the controls move to a line of their own under the tabs, kept to the right, rather than
     squeezing the tabs into several short rows beside them. */
 export function TabRow({ tabs, actions, navClassName = 'gap-2', className = '' }) {
@@ -203,17 +209,16 @@ export function TabRow({ tabs, actions, navClassName = 'gap-2', className = '' }
     return () => { resize.disconnect(); mutate.disconnect(); };
   }, [hasActions]);
 
-  // On a phone the line under the tabs runs edge to edge, and the tabs scroll
-  // to the screen's edge (lib/phone.js).
+  // On a phone the tabs scroll to the screen's edge (lib/phone.js).
   return (
-    <div ref={rowRef} className={`${stacked ? '' : `flex items-end justify-between gap-3 border-b border-gray-200 ${PHONE_ROW_BLEED}`} ${className}`}>
-      <div className={stacked ? `border-b border-gray-200 ${PHONE_ROW_BLEED}` : 'min-w-0'}>
+    <div ref={rowRef} className={`${TAB_ROW_GAP} ${stacked ? '' : `flex items-end justify-between gap-3 ${PHONE_ROW_BLEED}`} ${className}`}>
+      <div className={stacked ? PHONE_ROW_BLEED : 'min-w-0'}>
         <TabStrip ref={navRef} className={`${navClassName} ${PHONE_ROW_PAD}`}>{tabs}</TabStrip>
       </div>
       {hasActions && (
         <div
           ref={actionsRef}
-          className={stacked ? 'flex flex-wrap items-center justify-end gap-2 pt-2 pb-4' : 'flex items-center gap-2 self-center shrink-0 max-sm:pr-4 sm:phone:pr-6'}
+          className={stacked ? 'flex flex-wrap items-center justify-end gap-2 pt-2' : 'flex items-center gap-2 self-center shrink-0 max-sm:pr-4 sm:phone:pr-6'}
         >
           {actions}
         </div>

@@ -43,6 +43,26 @@ lists at `/api/workspaces/{name}/web-policy`, task assignment) are on the
 [settings](settings.md) page, beside the global values, for the workspace
 picked in the header.
 
+The tab's last section, **Delete**, deletes the workspace (after a
+confirmation); the page has no delete button elsewhere. The section is not
+listed for someone who may not delete the workspace (`can_delete`,
+[identity](identity.md)).
+
+## Reading a file
+
+The Files tab of a workspace, of a project and of a task show a file the same
+way. A code file is a code block that fills the preview with nothing around
+it: its language in the header with Copy, its lines numbered, its syntax
+coloured. The language comes from the file's name (`lib/codeLanguage.js`) and
+its grammar loads when the first file of that language is opened: Python,
+JavaScript and TypeScript (with JSX), JSON, YAML, shell, CSS, SQL, HTML,
+Markdown shown as source, Go, Rust, Java, Kotlin, C, C++, C#, Scala, Dart,
+Ruby, Swift, Lua, R, Perl, PowerShell, XML, TOML, INI and `.conf`,
+Dockerfile, diffs, and Vue and Svelte files as the markup they mostly are. A
+file past 400,000 characters is numbered but left uncoloured, and a file whose
+name says nothing is plain text. Markdown, HTML and PDF keep their rendered
+view with a switch to the source.
+
 ## One workspace per run
 
 An agent, and every tool it calls, reads and changes only the workspace its run

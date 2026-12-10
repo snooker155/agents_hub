@@ -24,7 +24,7 @@ import ProcessTab from '../components/instances/ProcessTab';
 import AccessTab from '../components/instances/AccessTab';
 import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
-import { TabStrip } from '../components/PageTabs';
+import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 /*
@@ -558,7 +558,7 @@ export default function InstanceDetail() {
         <Stat label={t('instanceDetail.stats.lastActivity')} value={relativeTime(instance.last_activity_at, t)} />
       </div>
 
-      <div className={`flex items-center gap-1 border-b border-gray-200 ${PHONE_ROW_BLEED} max-sm:pr-4 sm:phone:pr-6`}>
+      <div className={`flex items-center gap-1 ${TAB_ROW_GAP} ${PHONE_ROW_BLEED} max-sm:pr-4 sm:phone:pr-6`}>
         <TabStrip className={`gap-1 min-w-0 ${PHONE_ROW_PAD}`} wrap={false}>
           {tabs.map((tab) => (
             <button

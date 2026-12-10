@@ -555,7 +555,7 @@ function PoolsTab({ memories, onRefresh, workspaceFilter, onPoolSelected }) {
             </div>
 
             {/* Content type tabs */}
-            <div className="border-b border-gray-100 bg-gray-50 px-4">
+            <div className="bg-gray-50 px-4">
               <TabStrip className="">
                 {CONTENT_TABS.map(tab => {
                   const Icon = tab.icon;

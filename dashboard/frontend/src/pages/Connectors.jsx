@@ -18,7 +18,7 @@ import { listConnectionProposals } from '../api/connectionProposals';
 import { PageContainer, PageHeader } from '../components/PageLayout';
 import { useWorkspace } from '../components/workspace';
 import { useI18n } from '../i18n';
-import { TabStrip } from '../components/PageTabs';
+import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 /**
@@ -125,7 +125,7 @@ export default function Connectors() {
 
       <ProposedConnections />
 
-      <div className={`border-b border-gray-200 ${PHONE_ROW_BLEED}`}>
+      <div className={`${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
         <TabStrip className={`gap-1 ${PHONE_ROW_PAD}`}>
           {TABS.map(({ id, icon: Icon }) => (
             <button

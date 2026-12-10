@@ -172,7 +172,7 @@ export default function Widgets() {
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-              <div className="px-4 mt-3 border-b border-gray-100">
+              <div className="px-4 mt-3">
                 <TabStrip className="gap-1" role="tablist">
                   {TABS.map((key) => (
                     <button key={key} type="button" role="tab" aria-selected={tab === key}

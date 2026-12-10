@@ -16,26 +16,35 @@ import CodeWorkbench from './CodeWorkbench';
  * @param {object}  props
  * @param {string}  props.workspace
  * @param {string}  props.path       workspace-relative
+ * @param {string|{fileId: string}} [props.fileRef] how to ask the workspace for the file when
+ *   `path` is not from the workspace's folder (a file a chat in a project
+ *   changed, chat/artifactFile.js): the path the workspace answers with is
+ *   then the one it is saved and run under
  * @param {{setInput: function}} [props.chat] a composer to prefill (Discuss, Edit, the run report)
  * @param {function} [props.onSaved] (path) after Save
  * @param {string}  [props.className]
  */
-export default function FileWorkbench({ workspace, path, chat = null, onSaved = null, className = '' }) {
+export default function FileWorkbench({ workspace, path: shownPath, fileRef = null, chat = null, onSaved = null, className = '' }) {
   const { t } = useI18n();
+  const asked = fileRef || shownPath;
+  const askedKey = typeof asked === 'string' ? asked : `id:${asked?.fileId || ''}`;
   // Keyed by the file: a new one starts loading, with nothing shown.
-  const key = `${workspace}:${path}`;
-  const [state, setState] = useState({ key: null, body: null, error: '' });
+  const key = `${workspace}:${askedKey}`;
+  const [state, setState] = useState({ key: null, body: null, error: '', path: '' });
   useEffect(() => {
     let cancelled = false;
-    getWorkspaceFileContent(workspace, path)
-      .then((r) => { if (!cancelled) setState({ key, body: r.data?.content ?? '', error: '' }); })
+    getWorkspaceFileContent(workspace, asked)
+      .then((r) => { if (!cancelled) setState({ key, body: r.data?.content ?? '', error: '', path: r.data?.path || '' }); })
       .catch((e) => {
-        if (!cancelled) setState({ key, body: null, error: e?.response?.data?.detail || t('chat.artifactContentFailed') });
+        if (!cancelled) setState({ key, body: null, error: e?.response?.data?.detail || t('chat.artifactContentFailed'), path: '' });
       });
     return () => { cancelled = true; };
-  }, [key, workspace, path, t]);
+    // `key` names the workspace and the file; `asked` may be a new object each render.
+  }, [key, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loaded = state.key === key ? state : { body: null, error: '' };
+  const loaded = state.key === key ? state : { body: null, error: '', path: '' };
+  // From the workspace's folder, as the workspace named it: what Save writes to.
+  const path = loaded.path || (typeof asked === 'string' ? asked : shownPath);
   const name = String(path || '').split('/').pop();
   // A fresh object only when the saved text changes: the workbench resets its
   // draft on a new envelope.
@@ -60,7 +69,7 @@ export default function FileWorkbench({ workspace, path, chat = null, onSaved = 
       workspace={workspace}
       chat={chat}
       onVersionSaved={(data) => {
-        setState({ key, body: data?.content ?? '', error: '' });
+        setState({ key, body: data?.content ?? '', error: '', path });
         if (onSaved) onSaved(path);
       }}
       className={className}

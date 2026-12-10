@@ -215,7 +215,7 @@ function MemoryPoolDetails({ pool, withWorkspace = false }) {
         </a>
       </div>
 
-      <div className="border-b border-gray-200">
+      <div>
         <TabStrip className="gap-1" role="tablist">
           {tabs.map(({ id, label, icon: Icon, count }) => (
             <button

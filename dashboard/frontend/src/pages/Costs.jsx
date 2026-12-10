@@ -13,6 +13,7 @@ import { usePageChatSubject } from '../components/pageChat/pageChat';
 import PageLoader from '../components/PageLoader';
 import CostRunsTab from '../components/costs/CostRunsTab';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
+import { TAB_ROW_GAP } from '../components/PageTabs';
 const card = 'bg-white p-6 rounded-xl shadow-sm border border-gray-100';
 const inputCls = 'border border-gray-300 rounded-lg px-2 py-1 text-sm focus:outline-none';
 
@@ -303,10 +304,11 @@ export default function Costs() {
         </>}
       />
 
-      {/* Tabs sit flush on their content: the page's space-y gap applies to
-          this block as a whole, the blocks inside a tab keep their own. */}
+      {/* The tabs and their content are one block of the page: its space-y
+          gap applies to the block as a whole, the tab row keeps its own gap
+          (TAB_ROW_GAP) and the blocks inside a tab theirs. */}
       <div>
-      <div className={`flex items-center gap-1 border-b border-gray-200 overflow-x-auto ${PHONE_ROW_BLEED} ${PHONE_ROW_PAD}`}>
+      <div className={`flex items-center gap-1 ${TAB_ROW_GAP} overflow-x-auto ${PHONE_ROW_BLEED} ${PHONE_ROW_PAD}`}>
         {[
           { id: 'overview', label: t('costs.tabs.overview'), icon: PieChart },
           { id: 'runs', label: t('costs.tabs.runs'), icon: ListOrdered },

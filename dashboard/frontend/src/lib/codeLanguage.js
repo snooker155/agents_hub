@@ -11,11 +11,14 @@ const BY_EXTENSION = {
   cs: 'csharp', rb: 'ruby', php: 'php', swift: 'swift', xml: 'xml', toml: 'toml', ini: 'ini',
   dockerfile: 'dockerfile', vue: 'vue', svelte: 'svelte', lua: 'lua', r: 'r', pl: 'perl', ps1: 'powershell',
   html: 'html', htm: 'html', md: 'markdown', markdown: 'markdown',
+  scala: 'scala', dart: 'dart', cfg: 'ini', conf: 'ini', properties: 'properties',
+  diff: 'diff', patch: 'diff', gradle: 'java', hh: 'cpp', cxx: 'cpp',
 };
 
 export function codeLanguageFor(name) {
   const base = String(name || '').split('/').pop();
-  if (base === 'Dockerfile' || base === 'Makefile') return 'bash';
+  if (base === 'Dockerfile' || base.startsWith('Dockerfile.')) return 'dockerfile';
+  if (base === 'Makefile') return 'bash';
   const ext = base.toLowerCase().split('.').pop();
   return BY_EXTENSION[ext] || '';
 }

@@ -14,6 +14,9 @@ const ok = (data) => Promise.resolve({ data });
 
 const updateOverrides = vi.fn(() => ok({}));
 const getMembers = vi.fn(() => ok([]));
+const deleteWorkspace = vi.fn(() => ok({}));
+// What a test adds to the workspace the page reads (can_delete, personal).
+const wsExtra = {};
 // Single mode unless a test switches it; the Members tab needs multi mode.
 const authState = { mode: 'single', user: null, loading: false };
 
@@ -28,6 +31,7 @@ vi.mock('../../api', () => ({
   getWorkspace: () => ok({
     name: 'jobs', path: '/ws/jobs', tasks: [],
     metadata: { allowed_agents: ['orchestrator', 'visualizer', 'job_scout'] },
+    ...wsExtra,
   }),
   getWorkspaceFilesByName: () => ok({ files: [], directories: [] }),
   getAgents: () => ok(AGENTS),
@@ -44,7 +48,7 @@ vi.mock('../../api', () => ({
   testLocalModel: () => ok({ ok: true, models: [] }),
   addAgentToWorkspace: () => ok({}),
   removeAgentFromWorkspace: () => ok({}),
-  deleteWorkspace: () => ok({}),
+  deleteWorkspace: (...args) => deleteWorkspace(...args),
   getWorkspaceFileContent: () => ok({}),
   updateWorkspaceInstructions: () => ok({}),
   uploadWorkspaceFile: () => ok({}),
@@ -137,6 +141,45 @@ describe('WorkspaceDetails settings tab', () => {
     fireEvent.click(within(menu).getByText('Palette'));
     expect(await screen.findByText('Default palette')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/(workspaceDetails|settings)\.[a-zA-Z]/);
+  });
+});
+
+// Deleting the workspace is its last settings section, not a button in the
+// page's header; someone who may not delete it has no such section.
+describe('WorkspaceDetails delete', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    deleteWorkspace.mockClear();
+    Object.keys(wsExtra).forEach((k) => delete wsExtra[k]);
+  });
+
+  it('is a settings section that asks before it deletes', async () => {
+    show('en', 'settings&section=delete');
+    const button = await screen.findByTestId('workspace-delete');
+    expect(screen.getByTestId('workspace-delete-text').textContent).toContain('jobs');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(button);
+    expect(confirm).toHaveBeenCalled();
+    expect(deleteWorkspace).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(button);
+    expect(deleteWorkspace).toHaveBeenCalledWith('jobs');
+    confirm.mockRestore();
+  });
+
+  it('is not in the header, on any tab', async () => {
+    show('en', 'agents');
+    await screen.findByText('Authorized Agents in Workspace');
+    expect(screen.queryByText('Delete workspace')).toBeNull();
+    expect(screen.queryByTestId('workspace-delete')).toBeNull();
+  });
+
+  it('is not offered to someone who may not delete the workspace', async () => {
+    wsExtra.can_delete = false;
+    show('en', 'settings&section=delete');
+    // The section asked for is not there: the first one opens instead.
+    expect(await screen.findByText('ROLES CARD')).toBeTruthy();
+    expect(screen.queryByTestId('workspace-delete')).toBeNull();
   });
 });
 

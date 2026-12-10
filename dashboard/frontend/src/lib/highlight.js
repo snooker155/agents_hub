@@ -67,10 +67,17 @@ const TAG_CLASS_SPECS = [
 
 const HIGHLIGHTER = tagHighlighter(TAG_CLASS_SPECS);
 
+// A grammar from `@codemirror/legacy-modes` (`load` imports its module, a
+// literal path so the bundler can split it out; `pick` takes the mode from
+// it), wrapped with `StreamLanguage`.
+const legacy = (load, pick) => () => Promise.all([import('@codemirror/language'), load()])
+  .then(([{ StreamLanguage }, mod]) => StreamLanguage.define(pick(mod)));
+const clike = (name) => legacy(() => import('@codemirror/legacy-modes/mode/clike'), (m) => m[name]);
+
 // Language name (as written after a ``` fence, or the CodeView `language`
 // field) -> loader for a Lezer/CM6 `LanguageSupport`. Aliases point at the
-// same loader. Legacy modes (bash/shell/yaml) come from
-// `@codemirror/legacy-modes`, wrapped with `StreamLanguage`.
+// same loader. Legacy modes (bash/shell/yaml and the languages after them)
+// come from `@codemirror/legacy-modes`, wrapped with `StreamLanguage`.
 const LOADERS = {
   python: () => import('@codemirror/lang-python').then((m) => m.python()),
   py: () => import('@codemirror/lang-python').then((m) => m.python()),
@@ -107,6 +114,39 @@ const LOADERS = {
     import('@codemirror/language'),
     import('@codemirror/legacy-modes/mode/yaml'),
   ]).then(([{ StreamLanguage }, { yaml }]) => StreamLanguage.define(yaml)),
+  // The rest of what a repository holds (lib/codeLanguage.js names a file's
+  // language by these): each grammar loads when a file of its kind is opened.
+  go: legacy(() => import('@codemirror/legacy-modes/mode/go'), (m) => m.go),
+  golang: legacy(() => import('@codemirror/legacy-modes/mode/go'), (m) => m.go),
+  rust: legacy(() => import('@codemirror/legacy-modes/mode/rust'), (m) => m.rust),
+  rs: legacy(() => import('@codemirror/legacy-modes/mode/rust'), (m) => m.rust),
+  c: clike('c'),
+  cpp: clike('cpp'),
+  'c++': clike('cpp'),
+  java: clike('java'),
+  kotlin: clike('kotlin'),
+  csharp: clike('csharp'),
+  cs: clike('csharp'),
+  scala: clike('scala'),
+  dart: clike('dart'),
+  ruby: legacy(() => import('@codemirror/legacy-modes/mode/ruby'), (m) => m.ruby),
+  rb: legacy(() => import('@codemirror/legacy-modes/mode/ruby'), (m) => m.ruby),
+  swift: legacy(() => import('@codemirror/legacy-modes/mode/swift'), (m) => m.swift),
+  lua: legacy(() => import('@codemirror/legacy-modes/mode/lua'), (m) => m.lua),
+  r: legacy(() => import('@codemirror/legacy-modes/mode/r'), (m) => m.r),
+  perl: legacy(() => import('@codemirror/legacy-modes/mode/perl'), (m) => m.perl),
+  powershell: legacy(() => import('@codemirror/legacy-modes/mode/powershell'), (m) => m.powerShell),
+  xml: legacy(() => import('@codemirror/legacy-modes/mode/xml'), (m) => m.xml),
+  toml: legacy(() => import('@codemirror/legacy-modes/mode/toml'), (m) => m.toml),
+  ini: legacy(() => import('@codemirror/legacy-modes/mode/properties'), (m) => m.properties),
+  properties: legacy(() => import('@codemirror/legacy-modes/mode/properties'), (m) => m.properties),
+  dockerfile: legacy(() => import('@codemirror/legacy-modes/mode/dockerfile'), (m) => m.dockerFile),
+  docker: legacy(() => import('@codemirror/legacy-modes/mode/dockerfile'), (m) => m.dockerFile),
+  diff: legacy(() => import('@codemirror/legacy-modes/mode/diff'), (m) => m.diff),
+  patch: legacy(() => import('@codemirror/legacy-modes/mode/diff'), (m) => m.diff),
+  // Single-file components read as the markup they mostly are.
+  vue: () => import('@codemirror/lang-html').then((m) => m.html()),
+  svelte: () => import('@codemirror/lang-html').then((m) => m.html()),
 };
 
 // Languages runnable by the backend sandbox (routes/*/code/run). Kept here so

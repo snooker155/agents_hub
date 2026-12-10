@@ -17,7 +17,7 @@ import { useWorkspace } from '../components/workspace';
 import { ReplicasCell, StatusPill, WorkspaceCell } from './Services';
 import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
-import { TabStrip } from '../components/PageTabs';
+import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 /*
@@ -339,7 +339,7 @@ export default function ServiceDetail() {
         <Stat label={t('services.deploy.idleStop')} value={service.idle_stop_seconds ? `${Math.round(service.idle_stop_seconds / 60)} min` : t('services.detail.never')} />
       </div>
 
-      <div className={`border-b border-gray-200 ${PHONE_ROW_BLEED}`}>
+      <div className={`${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
         <TabStrip className={`gap-1 ${PHONE_ROW_PAD}`}>
           {TABS.map(({ id, icon: Icon }) => (
             <button key={id} type="button" onClick={() => setActiveTab(id)}

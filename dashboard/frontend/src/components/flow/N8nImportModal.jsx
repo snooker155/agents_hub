@@ -167,7 +167,7 @@ export default function N8nImportModal({ workspace, onClose, onOpen }) {
               />
             </div>
 
-            <div className="flex gap-1 border-b border-slate-200">
+            <div className="flex gap-1">
               {[
                 { id: 'instance', label: t('n8nImport.fromInstance'), icon: Server },
                 { id: 'json', label: t('n8nImport.fromJson'), icon: FileJson },
@@ -176,7 +176,7 @@ export default function N8nImportModal({ workspace, onClose, onOpen }) {
                   key={id}
                   type="button"
                   onClick={() => setSource(id)}
-                  className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-semibold ${
+                  className={`flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-semibold ${
                     source === id ? 'border-cyan-600 text-cyan-700' : 'border-transparent text-slate-500 hover:text-slate-700'
                   }`}
                 >

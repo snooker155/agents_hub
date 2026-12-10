@@ -7,7 +7,8 @@
  * for an image, a PDF or an HTML page, `url`, an object URL of its bytes.
  * An image is shown as an image, a PDF in the browser's viewer, an HTML page
  * in a sandboxed frame (it must never run against this page), Markdown
- * rendered, code highlighted the way the chat shows it, other text as is.
+ * rendered, code highlighted the way the chat shows it with its lines
+ * numbered, other text as is.
  * `source` switches a PDF to its extracted text and an HTML or Markdown file
  * to its source; `hasSourceView` (lib/fileKind.js) says when offering that
  * switch makes sense.
@@ -27,6 +28,7 @@ export default function FileViewer({
   const { t } = useI18n();
   const file = { name, mimeType };
   let body;
+  let isCode = false;
   if (isImageFile(file) && url) {
     body = <img src={url} alt={name || ''} className={imageClassName} />;
   } else if ((isPdfFile(file) || isHtmlFile(file)) && url && !source) {
@@ -37,7 +39,9 @@ export default function FileViewer({
     body = <MarkdownRenderer content={text} className="text-sm text-gray-800" />;
   } else if (text != null && kind !== 'pdf' && codeLanguageFor(name)
     && (source || !(isMarkdownFile(file) || isHtmlFile(file)))) {
-    body = <CodeBlock language={codeLanguageFor(name)} code={text} bodyClassName={codeClassName} />;
+    // A file read as a file: its lines numbered.
+    body = <CodeBlock language={codeLanguageFor(name)} code={text} bodyClassName={codeClassName} lineNumbers />;
+    isCode = true;
   } else if (text != null) {
     body = (
       <>
@@ -51,7 +55,10 @@ export default function FileViewer({
   return (
     <>
       {body}
-      {truncated && text != null && <p className="text-[11px] text-gray-400 mt-2">{t('files.previewTruncated')}</p>}
+      {/* Under a code block that runs to its pane's edges the note keeps a gutter of its own. */}
+      {truncated && text != null && (
+        <p className={`text-[11px] text-gray-400 mt-2 ${isCode ? 'px-4 pb-2' : ''}`}>{t('files.previewTruncated')}</p>
+      )}
     </>
   );
 }

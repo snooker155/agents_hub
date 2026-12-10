@@ -8,7 +8,8 @@ import { useI18n } from '../i18n';
  * panel that lists every workspace with a search over the names. Arrow keys
  * move, Enter picks, Escape closes.
  *
- * `workspaces` is `GET /api/workspaces` ({name, tasks_count, attached});
+ * `workspaces` is `GET /api/workspaces` ({name, attached, target}); a row is
+ * the workspace's name, with a line under it only for a linked folder;
  * `label(ws)` is the shown name (the default workspace has a caption of its
  * own); `onChange(name)` switches.
  *
@@ -154,14 +155,11 @@ export default function WorkspacePicker({
                     <span className={`block text-sm truncate ${selected ? 'font-semibold text-gray-900' : 'text-gray-800'}`}>
                       {label(ws)}
                     </span>
-                    <span className="flex items-center gap-2 text-[11px] text-gray-400">
-                      <span>{t('layout.workspacePicker.tasks', { count: ws.tasks_count ?? 0 })}</span>
-                      {ws.attached && (
-                        <span className="inline-flex items-center gap-1" title={ws.target || undefined}>
-                          <FolderOpen className="w-3 h-3" /> {t('layout.workspacePicker.attached')}
-                        </span>
-                      )}
-                    </span>
+                    {ws.attached && (
+                      <span className="flex items-center gap-1 text-[11px] text-gray-400" title={ws.target || undefined}>
+                        <FolderOpen className="w-3 h-3" /> {t('layout.workspacePicker.attached')}
+                      </span>
+                    )}
                   </span>
                   {selected && <Check className="w-4 h-4 text-indigo-600 shrink-0" />}
                 </button>
