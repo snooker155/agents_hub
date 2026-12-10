@@ -102,6 +102,16 @@ a caller that sends none: that includes files past the list's limit of
 2000. A path outside the repository is refused. An agent's `git_publish`
 tool takes the same `paths`.
 
+A repository in a workspace is written by agents, and git runs programs a
+repository names: its hooks, and the file system monitor of its config. The
+hub runs git as itself, on its own host, so none of what it does here (a
+commit, a pull, a push, a switch, a merge, a sync, reading the status) runs
+them, and git gets none of the hub's secrets in its environment
+(`connectors/git/git_ops.py`, `UNTRUSTED_REPO_OPTIONS`). A project's own
+hooks, a linter before a commit for one, therefore do not run for a commit
+made from this page. An agent's file tools write nothing inside a
+repository's `.git` folder for the same reason.
+
 A branch committed here and not pushed can be sent later from the same
 window. With nothing changed since, the button reads **Push N commits**
 (`unpublished` in the list: the commits of the checked-out branch no remote

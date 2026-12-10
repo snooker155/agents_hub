@@ -72,11 +72,41 @@ def _auth_args(provider: Optional[str], workspace: Optional[str] = None) -> list
     return []
 
 
+# A repository in a workspace is written by agents, and git runs programs a
+# repository names: the hooks in its ``.git/hooks`` (on a commit, a checkout,
+# a merge, a pull, a push) and the file system monitor of its config (on a
+# status). The hub runs git as itself, on its own host and outside any
+# approval, so a command it runs in such a repository gets neither: the
+# options below go into every one, and its environment carries no secret
+# (``tools.shell.scrubbed_env``; the provider token travels in
+# ``http.extraHeader``, never in a variable). A project's own hooks (a linter
+# before a commit, say) therefore do not run for what the hub does.
+UNTRUSTED_REPO_OPTIONS = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
+
+
+def hardened(args: list[str]) -> list[str]:
+    """A git command with UNTRUSTED_REPO_OPTIONS put after ``git``."""
+    if not args or args[0] != "git":
+        return list(args)
+    return [args[0], *UNTRUSTED_REPO_OPTIONS, *args[1:]]
+
+
+def git_env(base: Optional[dict] = None) -> dict:
+    """The environment of a git command the hub runs in a workspace's
+    repository: the process's own (or *base*) without its secrets, and with
+    no prompt for a credential, since nobody is there to answer one."""
+    from tools.shell import scrubbed_env
+
+    env = scrubbed_env(base)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
 def _run(args: list[str], *, cwd: Optional[Path] = None, timeout: int) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
-            args, cwd=str(cwd) if cwd else None,
-            capture_output=True, text=True, timeout=timeout,
+            hardened(args), cwd=str(cwd) if cwd else None,
+            capture_output=True, text=True, timeout=timeout, env=git_env(),
         )
     except subprocess.TimeoutExpired as e:
         raise GitOpsError(f"git operation timed out after {timeout}s") from e

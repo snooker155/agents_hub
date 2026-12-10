@@ -263,7 +263,11 @@ def build_from_git(repo: Path, treeish: str, *, tag: str, target: str,
             sink.write(f"\n=== {' '.join(archive)} | {' '.join(build)}\n".encode("utf-8"))
             sink.flush()
         out = sink if sink is not None else subprocess.DEVNULL
-        git = subprocess.Popen(archive, stdout=subprocess.PIPE, stderr=out)
+        # The copy is written by agents: git runs there with no hook, no file
+        # system monitor and none of the hub's secrets (git_ops.hardened).
+        from connectors.git import git_ops
+        git = subprocess.Popen(git_ops.hardened(archive), stdout=subprocess.PIPE, stderr=out,
+                               env=git_ops.git_env())
         try:
             docker = subprocess.Popen(build, stdin=git.stdout, stdout=out, stderr=subprocess.STDOUT)
         except FileNotFoundError:

@@ -54,6 +54,22 @@ def _resolve_within_workspace(path: str, workspace: Optional[Path] = None) -> Pa
     return abs_path
 
 
+def _resolve_for_write(path: str, workspace: Optional[Path] = None) -> Path:
+    """``_resolve_within_workspace`` for a path about to be written, moved
+    or deleted: refused inside a repository's ``.git`` folder.
+
+    What is in there is not the project's files but git's own: its hooks and
+    its config name programs, and the hub runs git in that repository as
+    itself, on its host. A file tool has no reason to write there (git does),
+    and one that could would let an agent choose what the hub runs.
+    """
+    abs_path = _resolve_within_workspace(path, workspace=workspace)
+    if ".git" in abs_path.relative_to(_workspace_root(workspace)).parts:
+        raise PermissionError(
+            f"Path is inside a repository's .git folder, which the file tools do not write: {path}")
+    return abs_path
+
+
 escape_re = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -155,7 +171,7 @@ def write_file(path: str, content: str, create_dirs: bool = True, workspace: Opt
     
     Returns workspace-relative path to the written file.
     """
-    abs_path = _resolve_within_workspace(path, workspace=workspace)
+    abs_path = _resolve_for_write(path, workspace=workspace)
     if create_dirs:
         abs_path.parent.mkdir(parents=True, exist_ok=True)
     
@@ -191,7 +207,7 @@ def delete_file(path: str, workspace: Optional[Path] = None, config: Optional[An
     if not bool(getattr(cfg, "allow_delete", False)):
         raise PermissionError("Deletion operations are disabled by configuration (allow_delete=False)")
 
-    abs_path = _resolve_within_workspace(path, workspace=workspace)
+    abs_path = _resolve_for_write(path, workspace=workspace)
     rel = _rel(abs_path, workspace=workspace)
     if not abs_path.exists():
         raise FileNotFoundError(f"File not found: {rel}")

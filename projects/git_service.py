@@ -216,19 +216,18 @@ def git_status(project, ws_folder: Path) -> Dict[str, Any]:
     if not repo_path.exists():
         raise ServiceError(404, "Repo directory not found. Clone first.")
 
+    # As every git command the hub runs in a workspace's repository: no hook,
+    # no file system monitor, no secret in its environment (git_ops.hardened).
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            git_ops.hardened(["git", *args]), cwd=str(repo_path),
+            capture_output=True, text=True, timeout=10, env=git_ops.git_env(),
+        )
+
     try:
-        status = subprocess.run(
-            ["git", "status", "--short"], cwd=str(repo_path),
-            capture_output=True, text=True, timeout=10,
-        )
-        log = subprocess.run(
-            ["git", "log", "--oneline", "-10"], cwd=str(repo_path),
-            capture_output=True, text=True, timeout=10,
-        )
-        branch = subprocess.run(
-            ["git", "branch", "--show-current"], cwd=str(repo_path),
-            capture_output=True, text=True, timeout=10,
-        )
+        status = git("status", "--short")
+        log = git("log", "--oneline", "-10")
+        branch = git("branch", "--show-current")
     except Exception as e:  # noqa: BLE001
         raise ServiceError(500, str(e))
 

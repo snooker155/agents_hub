@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from common.config import get_swe_config
 
 
-from .filesystem import _resolve_within_workspace, _workspace_root
+from .filesystem import _resolve_for_write, _workspace_root
 
 log = logging.getLogger(__name__)
 
@@ -494,7 +494,7 @@ def apply_unified_diff(diff_text: str, workspace: Optional[str] = None, config: 
                 raise ValueError("Invalid add patch without target path")
             if not fp.hunks:
                 raise ValueError(f"Add patch contains no hunks: {target_rel}")
-            target = _resolve_within_workspace(target_rel, workspace=ws_path)
+            target = _resolve_for_write(target_rel, workspace=ws_path)
             new_text, why = _apply_hunks("", fp.hunks)
             if new_text is None:
                 raise ValueError(f"Patch does not apply cleanly to new file: {target_rel} ({why})")
@@ -518,7 +518,7 @@ def apply_unified_diff(diff_text: str, workspace: Optional[str] = None, config: 
             target_rel = fp.old_path if fp.old_path and fp.old_path != "/dev/null" else fp.new_path
             if not target_rel:
                 raise ValueError("Invalid delete patch without path")
-            target = _resolve_within_workspace(target_rel, workspace=ws_path)
+            target = _resolve_for_write(target_rel, workspace=ws_path)
             if not target.exists():
                 # Nothing to delete; treat as already applied
                 plan[target] = None
@@ -543,12 +543,12 @@ def apply_unified_diff(diff_text: str, workspace: Optional[str] = None, config: 
                                  "('-') and added ('+') lines.")
             # Prefer new_path for target, fallback to old_path
             target_rel = fp.new_path if (fp.new_path and fp.new_path != "/dev/null") else fp.old_path
-            target = _resolve_within_workspace(target_rel, workspace=ws_path)
+            target = _resolve_for_write(target_rel, workspace=ws_path)
             # A rename (``*** Move to:``, a git rename): the text comes from
             # the old path, which goes once the new one is written.
             source_rel, source = target_rel, target
             if fp.old_path and fp.old_path != "/dev/null" and fp.old_path != target_rel:
-                moved_from = _resolve_within_workspace(fp.old_path, workspace=ws_path)
+                moved_from = _resolve_for_write(fp.old_path, workspace=ws_path)
                 if moved_from.exists() and not target.exists():
                     source_rel, source = fp.old_path, moved_from
             if not source.exists():
@@ -639,6 +639,6 @@ def create_file(path: str, content: str, workspace: Optional[str] = None) -> str
     """
     ws_path = Path(workspace).resolve() if workspace else None
     root = _workspace_root(ws_path)
-    target = _resolve_within_workspace(path, workspace=ws_path)
+    target = _resolve_for_write(path, workspace=ws_path)
     _atomic_write(target, content)
     return target.relative_to(root).as_posix()

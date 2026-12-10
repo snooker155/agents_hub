@@ -216,7 +216,11 @@ def copy_dir() -> Path:
 # ── git plumbing ─────────────────────────────────────────────────────────────
 
 def _git_env() -> Dict[str, str]:
-    env = os.environ.copy()
+    # Without the hub's secrets: the copy is written by agents, and what git
+    # starts there (connectors/git/git_ops.py, UNTRUSTED_REPO_OPTIONS) has no
+    # use for a provider key.
+    from connectors.git import git_ops
+    env = git_ops.git_env()
     # Never prompt, never read a pager, never walk above the copy.
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_PAGER"] = "cat"
@@ -229,8 +233,9 @@ def _git_env() -> Dict[str, str]:
 def _git(args: List[str], *, cwd: Path, timeout: int = GIT_TIMEOUT,
          check: bool = True) -> subprocess.CompletedProcess:
     try:
-        proc = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True,
-                              timeout=timeout, env=_git_env())
+        from connectors.git import git_ops
+        proc = subprocess.run(git_ops.hardened(["git", *args]), cwd=str(cwd), capture_output=True,
+                              text=True, timeout=timeout, env=_git_env())
     except subprocess.TimeoutExpired as exc:
         raise SystemCopyError(f"git {args[0]} timed out after {timeout}s") from exc
     except FileNotFoundError as exc:
