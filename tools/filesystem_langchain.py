@@ -18,8 +18,9 @@ from tools.filesystem import (
     read_file as _read_file,
     write_file as _write_file,
     delete_file as _delete_file,
+    list_entries as _list_entries,
     list_files as _list_files,
-    search_text as _search_text,
+    search_in_files as _search_in_files,
     _resolve_within_workspace,
 )
 from common.config import SweAgentConfig, DEFAULT_IGNORE
@@ -132,7 +133,9 @@ class DeleteFileOutput(BaseModel):
 
 
 class ListFilesInput(BaseModel):
-    glob: str = Field("**/*", description="Glob pattern relative to workspace")
+    glob: str = Field("**/*", description=(
+        "Glob pattern relative to workspace: '*' is the top level, 'src/*' one folder, "
+        "'**/*.py' everything below; '{a,b}' gives alternatives ('**/*.{py,md}')"))
     ignore: Optional[List[str]] = Field(
         default=None,
         description="Optional list of path patterns to ignore (e.g. ['.git', '.venv'])",
@@ -141,6 +144,9 @@ class ListFilesInput(BaseModel):
 
 class ListFilesOutput(BaseModel):
     files: List[str]
+    dirs: Optional[List[str]] = Field(
+        default=None, description="Folders the glob matches, each ending in '/'; given for a glob without '**'")
+    note: Optional[str] = None
 
 
 class SearchMatch(BaseModel):
@@ -151,11 +157,14 @@ class SearchMatch(BaseModel):
 
 class SearchTextInput(BaseModel):
     pattern: str = Field(..., description="Regex pattern (Python re syntax)")
-    file_glob: str = Field(..., description="Glob of files to search, e.g. '**/*.py'")
+    file_glob: str = Field(..., description="Glob of files to search, e.g. '**/*.py' or '**/*.{py,md}'")
 
 
 class SearchTextOutput(BaseModel):
     results: List[SearchMatch]
+    files_searched: Optional[int] = Field(
+        default=None, description="How many files the glob matched; 0 means nothing was searched")
+    note: Optional[str] = None
 
 
 class FileOp(BaseModel):
@@ -164,7 +173,7 @@ class FileOp(BaseModel):
 
 
 class ApplyUnifiedDiffInput(BaseModel):
-    diff_text: str = Field(..., description="Unified diff text (e.g., from git diff)")
+    diff_text: str = Field(..., description="The patch: a unified diff, or a '*** Begin Patch' block")
 
 
 class ApplyUnifiedDiffOutput(BaseModel):
@@ -317,31 +326,57 @@ def create_filesystem_tools(workspace: Optional[str] = None, config: Optional[Di
         args_schema=DeleteFileInput,
     )
 
+    def _top_level(limit: int = 40) -> str:
+        """The working folder's own entries, folders with a trailing slash:
+        what a glob that matched nothing is answered with, so "no match" is
+        never read as "the folder is empty"."""
+        files, dirs = _list_entries("*", workspace=ws_path, config=cfg)
+        names = [f"{d}/" for d in dirs] + files
+        if not names:
+            return "The working folder is empty."
+        more = f" and {len(names) - limit} more" if len(names) > limit else ""
+        return "The working folder holds: " + ", ".join(names[:limit]) + more + "."
+
     def _list_impl(glob: str = "**/*", ignore: Optional[List[str]] = None) -> str:
         try:
-            files = _list_files(glob, ignore=ignore, workspace=ws_path, config=cfg)
-            return json.dumps(ListFilesOutput(files=files).model_dump(), ensure_ascii=False)
+            files, dirs = _list_entries(glob, ignore=ignore, workspace=ws_path, config=cfg)
+            # One level is listed like ``ls``: with its folders. A folder that
+            # holds only folders (a project folder with the repository in it)
+            # used to come back as ``{"files": []}`` and read as empty. A
+            # recursive glob names the folders in its file paths already.
+            out = ListFilesOutput(files=files, dirs=None if "**" in glob else [f"{d}/" for d in dirs])
+            if not files and not out.dirs:
+                out.note = f"Nothing matches the glob {glob!r}. " + _top_level()
+            return json.dumps(out.model_dump(exclude_none=True), ensure_ascii=False)
         except Exception as e:  # noqa: BLE001 - the error goes back to the caller as a message
             return json.dumps({"ok": False, "error": f"list_files failed: {e}"}, ensure_ascii=False)
 
     list_tool = StructuredTool.from_function(
         name="list_files",
-        description="List files matching a glob. Returns JSON with {files: [...]}.",
+        description=("List files matching a glob ('*' one level, '**/*' everything below, '{a,b}' "
+                     "alternatives). Returns JSON with {files: [...]}; a glob without '**' also "
+                     "returns the folders it matches as {dirs: [...]}, each ending in '/'."),
         func=_list_impl,
         args_schema=ListFilesInput,
     )
 
     def _search_impl(pattern: str, file_glob: str) -> str:
         try:
-            raw = _search_text(pattern, file_glob, workspace=ws_path, config=cfg)
-            results = [SearchMatch(**hit) for hit in raw]
-            return json.dumps(SearchTextOutput(results=results).model_dump(), ensure_ascii=False)
+            files = _list_files(file_glob, workspace=ws_path, config=cfg)
+            raw = _search_in_files(pattern, files, workspace=ws_path, config=cfg)
+            out = SearchTextOutput(results=[SearchMatch(**hit) for hit in raw], files_searched=len(files))
+            if not files:
+                # No file to search is not "the pattern is nowhere".
+                out.note = (f"The glob {file_glob!r} matches no files, so nothing was searched. "
+                            + _top_level())
+            return json.dumps(out.model_dump(exclude_none=True), ensure_ascii=False)
         except Exception as e:  # noqa: BLE001 - the error goes back to the caller as a message
             return json.dumps({"ok": False, "error": f"search_text failed: {e}"}, ensure_ascii=False)
 
     search_tool = StructuredTool.from_function(
         name="search_text",
-        description="Search regex pattern across files. Returns JSON with {results}.",
+        description=("Search regex pattern across the files a glob matches. Returns JSON with "
+                     "{results, files_searched}; files_searched 0 means the glob matched no file."),
         func=_search_impl,
         args_schema=SearchTextInput,
     )
@@ -377,7 +412,12 @@ def create_filesystem_tools(workspace: Optional[str] = None, config: Optional[Di
 
     apply_tool = StructuredTool.from_function(
         name="apply_unified_diff",
-        description="Apply a unified diff to files under the workspace and return JSON with applied and files[]",
+        description=("Change files with a patch and return JSON with applied and files[]. Either format: "
+                     "a unified diff ('--- a/path', '+++ b/path', then hunks) or '*** Begin Patch' with "
+                     "'*** Update File: path', '*** Add File: path' or '*** Delete File: path' sections. "
+                     "A hunk starts with '@@' and holds context (' '), removed ('-') and added ('+') "
+                     "lines; it is placed by its context, so copy those lines from the file exactly. "
+                     "Nothing is written unless every hunk fits."),
         func=_apply_impl,
         args_schema=ApplyUnifiedDiffInput,
     )

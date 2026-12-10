@@ -216,8 +216,29 @@ def _is_ignored(rel_posix: str, ignore: Iterable[str]) -> bool:
     return False
 
 
-def list_files(glob: str = "**/*", ignore: Iterable[str] | None = None, workspace: Optional[Path] = None, config: Optional[Any] = None) -> List[str]:
-    """List files in the workspace matching a glob, excluding ignored paths."""
+def _expand_braces(glob: str) -> List[str]:
+    """``**/*.{py,md}`` -> ``**/*.py``, ``**/*.md``.
+
+    pathlib's glob has no brace alternatives: it reads the braces as plain
+    characters, so such a glob used to match nothing and a search over it
+    answered "no results" for a tree full of them. Only braces that hold a
+    comma are alternatives; the innermost group is expanded first.
+    """
+    m = re.search(r"\{([^{}]*,[^{}]*)\}", glob)
+    if not m:
+        return [glob]
+    out: List[str] = []
+    for alt in m.group(1).split(","):
+        for g in _expand_braces(glob[:m.start()] + alt + glob[m.end():]):
+            if g not in out:
+                out.append(g)
+    return out
+
+
+def list_entries(glob: str = "**/*", ignore: Iterable[str] | None = None, workspace: Optional[Path] = None,
+                 config: Optional[Any] = None) -> tuple[List[str], List[str]]:
+    """What a glob matches in the workspace, ignored paths left out, as
+    ``(files, folders)``: workspace-relative posix paths, sorted."""
     cfg = config or get_swe_config()
     if ignore is None:
         ignore = cfg.ignore_globs
@@ -230,32 +251,43 @@ def list_files(glob: str = "**/*", ignore: Iterable[str] | None = None, workspac
             try:
                 glob_rel = str(gpath.resolve().relative_to(root).as_posix())
             except (ValueError, OSError):
-                return []
+                return [], []
         else:
             glob_rel = glob
     except (ValueError, OSError):
         glob_rel = glob
 
-    results: List[str] = []
-    for p in root.glob(glob_rel):
-        try:
-            rp = _rel(p.resolve(), workspace=workspace)
-        except (OSError, ValueError, RuntimeError):
-            continue
-        if _is_ignored(rp, ignore):
-            continue
-        if p.is_file():
-            results.append(rp)
-    results.sort()
-    return results
+    files: set[str] = set()
+    dirs: set[str] = set()
+    for one in _expand_braces(glob_rel):
+        for p in root.glob(one):
+            try:
+                rp = _rel(p.resolve(), workspace=workspace)
+            except (OSError, ValueError, RuntimeError):
+                continue
+            if rp in ("", ".") or _is_ignored(rp, ignore):
+                continue
+            if p.is_file():
+                files.add(rp)
+            elif p.is_dir():
+                dirs.add(rp)
+    return sorted(files), sorted(dirs)
 
 
-def search_text(pattern: str, file_glob: str, workspace: Optional[Path] = None, config: Optional[Any] = None) -> List[Dict[str, Any]]:
-    """Search for a regex pattern across files matched by file_glob."""
+def list_files(glob: str = "**/*", ignore: Iterable[str] | None = None, workspace: Optional[Path] = None, config: Optional[Any] = None) -> List[str]:
+    """List files in the workspace matching a glob, excluding ignored paths.
+    Files only: :func:`list_entries` also gives the folders the glob matches."""
+    return list_entries(glob, ignore=ignore, workspace=workspace, config=config)[0]
+
+
+def search_in_files(pattern: str, files: Iterable[str], workspace: Optional[Path] = None,
+                    config: Optional[Any] = None) -> List[Dict[str, Any]]:
+    """Search for a regex pattern in the given files (workspace-relative
+    paths). Files that are too large, binary or not UTF-8 are skipped."""
     cfg = config or get_swe_config()
     regex = re.compile(pattern)
     results: List[Dict[str, Any]] = []
-    for rel in list_files(file_glob, workspace=workspace, config=cfg):
+    for rel in files:
         abs_path = _resolve_within_workspace(rel, workspace=workspace)
         try:
             st = abs_path.stat()
@@ -283,10 +315,19 @@ def search_text(pattern: str, file_glob: str, workspace: Optional[Path] = None, 
     return results
 
 
+def search_text(pattern: str, file_glob: str, workspace: Optional[Path] = None, config: Optional[Any] = None) -> List[Dict[str, Any]]:
+    """Search for a regex pattern across files matched by file_glob."""
+    cfg = config or get_swe_config()
+    return search_in_files(pattern, list_files(file_glob, workspace=workspace, config=cfg),
+                           workspace=workspace, config=cfg)
+
+
 __all__ = [
     "read_file",
     "write_file",
     "delete_file",
+    "list_entries",
     "list_files",
+    "search_in_files",
     "search_text",
 ]
