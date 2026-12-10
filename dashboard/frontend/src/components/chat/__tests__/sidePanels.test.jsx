@@ -15,8 +15,8 @@ vi.mock('../useChatCode', () => ({ useChatCode: () => ({ count: 2 }) }));
 vi.mock('../panels', async (importOriginal) => ({
   // The real Files / Diff switch: the header's tabs are under test.
   ArtifactsModeSwitch: (await importOriginal()).ArtifactsModeSwitch,
-  ArtifactsPanel: ({ artifacts, views, code }) => (
-    <div data-testid="artifacts-body">{Object.keys(artifacts).length} files, {views.length} views, {code.count} code</div>
+  ArtifactsPanel: ({ artifacts, views, code, layout }) => (
+    <div data-testid="artifacts-body" data-layout={layout}>{Object.keys(artifacts).length} files, {views.length} views, {code.count} code</div>
   ),
   ProcessPanelContent: () => <div data-testid="process-body" />,
 }));
@@ -182,6 +182,39 @@ describe('chat side columns', () => {
     expect(diffTab).toHaveAttribute('aria-selected', 'true');
     expect(localStorage.getItem('agent_hub_chat_artifacts_mode')).toBe('diff');
     localStorage.removeItem('agent_hub_chat_artifacts_mode');
+  });
+
+  it('shows the files one after another unless the list beside the open file is picked, and keeps the pick', () => {
+    localStorage.removeItem('agent_hub_chat_artifacts_layout');
+    const { unmount } = draw({ artifactsOpen: true });
+    expect(screen.getByTestId('artifacts-body')).toHaveAttribute('data-layout', 'feed');
+    const feed = screen.getByRole('button', { name: 'Files one after another' });
+    const split = screen.getByRole('button', { name: 'A list beside the open file' });
+    expect(feed).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(split);
+    expect(split).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('artifacts-body')).toHaveAttribute('data-layout', 'split');
+    unmount();
+    draw({ artifactsOpen: true });
+    expect(screen.getByTestId('artifacts-body')).toHaveAttribute('data-layout', 'split');
+    localStorage.removeItem('agent_hub_chat_artifacts_layout');
+  });
+
+  it('on a phone is the feed with no layout switch, whatever was picked on a wide screen', () => {
+    localStorage.setItem('agent_hub_chat_artifacts_layout', 'split');
+    const matchMedia = window.matchMedia;
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    try {
+      draw({ artifactsOpen: true });
+      expect(screen.getByTestId('artifacts-body')).toHaveAttribute('data-layout', 'feed');
+      expect(screen.queryByTestId('artifacts-layout')).not.toBeInTheDocument();
+      // Files / Diff stays.
+      expect(screen.getByRole('tab', { name: 'Diff' })).toBeInTheDocument();
+      expect(localStorage.getItem('agent_hub_chat_artifacts_layout')).toBe('split');
+    } finally {
+      window.matchMedia = matchMedia;
+      localStorage.removeItem('agent_hub_chat_artifacts_layout');
+    }
   });
 
   it('takes the whole width in the chat\'s place on request, and keeps that choice', () => {

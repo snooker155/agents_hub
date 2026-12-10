@@ -42,9 +42,11 @@ export function CodeCopyButton({ text }) {
 }
 
 // `lineNumbers`: a gutter of line numbers down the left, for a snippet read
-// as a file (a code view) rather than as part of a reply.
+// as a file (a code view) rather than as part of a reply. `copyText`: what
+// Copy takes when the block shows only the start of a longer text.
 export default function CodeBlock({
   language = '', code = '', actions = null, meta = null, bodyClassName = '', lineNumbers = false,
+  copyText = null,
 }) {
   const { t } = useI18n();
   const lang = normalizeLanguage(language);
@@ -73,7 +75,7 @@ export default function CodeBlock({
         </span>
         <span className="hl-code-block__actions">
           {actions}
-          <CodeCopyButton text={code} />
+          <CodeCopyButton text={copyText ?? code} />
         </span>
       </div>
       <pre className={`hl-code-block__body ${lineNumbers ? 'hl-code-block__body--numbered' : ''} ${bodyClassName}`}>

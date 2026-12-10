@@ -458,6 +458,10 @@ export default {
   },
   // Back from an item opened over the whole narrow Artifacts panel.
   artifactsBack: 'Zur Liste',
+  // The Artifacts column's layout, and a long item of its feed opened whole.
+  artifactLayouts: { feed: 'Dateien nacheinander', split: 'Liste neben der geöffneten Datei', label: 'Wie die Artefakte-Spalte angeordnet ist' },
+  artifactShowAll: 'Alle {{count}} Zeilen zeigen',
+  artifactOpenWhole: 'Ganz öffnen',
   fontSmaller: 'Kleinere Schrift',
   fontLarger: 'Größere Schrift',
   artifactDeleted: 'Gelöscht',

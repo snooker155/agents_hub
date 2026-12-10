@@ -164,8 +164,14 @@ thinking, plan and tool calls inline; the build view already shows the run,
 so it has no Process button. **Artifacts** and **Code** open the column
 beside the transcript, one at a time (opening one closes the other), and show
 how many the conversation has produced: files the runs changed and views they
-made in Artifacts, code snippets in Code. The Artifacts column lists the files and views on
-the left and shows the selected one on the right. Its header switch picks
+made in Artifacts, code snippets in Code. The Artifacts column shows the views, snippets
+and files one after another, each with its text; a file or snippet longer
+than 30 lines shows its first 30, and the line under them (or the button on
+its name's line, for any item) opens it whole in a window over the page,
+with its editor. The icons in the column's header switch to the other
+layout, a list on the left with the selected item on the right, and the
+choice is remembered. A phone always shows them one after another and has
+no such icons. A file clicked in a reply is scrolled to and outlined. Its header switch picks
 **Files** (the default: each file as it is now, read from the workspace
 folder, so a deleted file is not listed) or **Diff** (what the runs changed,
 deletions included); a view is drawn whole in either. The Process is a column of its own, to the right

@@ -1,8 +1,9 @@
 import { ArtifactsModeSwitch, ArtifactsPanel, ProcessPanelContent } from './panels';
-import { useArtifactsMode } from './artifactsMode';
+import { useArtifactsLayout, useArtifactsMode } from './artifactsMode';
 import { useChatCode } from './useChatCode';
-import { FileText, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
+import { Columns2, FileText, Maximize2, Minimize2, RefreshCw, Rows3, X } from 'lucide-react';
 import { useChatPage } from './context';
+import { usePhone } from '../../lib/phone';
 
 // On a phone there is no room beside the conversation: a panel covers the
 // whole screen instead, and its X closes it as anywhere else.
@@ -19,7 +20,8 @@ const ARTIFACTS_SIDE_BY_SIDE_FROM = 2300;
 
 /**
  * The columns beside the transcript, toggled from the top bar: what the turns
- * produced (Artifacts: their views, code and files, in one list), and in the
+ * produced (Artifacts: their views, code and files, one after another or as
+ * a list beside the open one, by the switch in the column's heading), and in the
  * chat view the Process (what the agent's run looked like) as a column of its
  * own to the right of it.
  */
@@ -49,6 +51,22 @@ function Column({ width, title, icon: Icon, actions = null, onClose, t, children
   );
 }
 
+/** How the column is laid out: the files one after another, or a list beside the open one. */
+function ArtifactsLayoutSwitch({ layout, onChange, t }) {
+  return (
+    <div className="inline-flex rounded-md border border-gray-200 overflow-hidden" role="group" aria-label={t('chat.artifactLayouts.label')}
+      data-testid="artifacts-layout">
+      {[['feed', Rows3, t('chat.artifactLayouts.feed')], ['split', Columns2, t('chat.artifactLayouts.split')]].map(([key, Icon, label], i) => (
+        <button key={key} type="button" aria-pressed={layout === key} onClick={() => onChange(key)} title={label} aria-label={label}
+          className={`px-1.5 py-1 ${i ? 'border-l border-gray-200' : ''} ${
+            layout === key ? 'bg-indigo-50 text-indigo-700' : 'text-gray-500 hover:bg-gray-50'}`}>
+          <Icon className="w-3.5 h-3.5" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function ChatSidePanel() {
   const {
     activeRunId, agentTopology, artifactPick = null, artifactViews, artifacts, artifactsFull = false, artifactsOpen, currentConv, graphRun,
@@ -62,6 +80,11 @@ export default function ChatSidePanel() {
   // that does not, this panel keeps its own.
   const ownMode = useArtifactsMode();
   const [artifactsMode, setArtifactsMode] = pageMode ? [pageMode, setPageMode] : ownMode;
+  // A phone has no room for a list beside a file: the column is the feed
+  // there, with no switch to offer; the choice made on a wide screen is kept.
+  const phone = usePhone();
+  const [pickedLayout, setArtifactsLayout] = useArtifactsLayout();
+  const artifactsLayout = phone ? 'feed' : pickedLayout;
   // The whole width, in the chat's place (Chat.jsx hides the conversation):
   // nothing else beside it, the Process column included.
   const full = artifactsOpen && artifactsFull;
@@ -137,6 +160,7 @@ export default function ChatSidePanel() {
           title={t('chat.artifacts')} icon={FileText} t={t}
           actions={(
             <>
+              {!phone && <ArtifactsLayoutSwitch layout={artifactsLayout} onChange={setArtifactsLayout} t={t} />}
               <ArtifactsModeSwitch mode={artifactsMode} onChange={setArtifactsMode} t={t} />
               {/* A phone shows the column over everything already. */}
               <button
@@ -156,7 +180,7 @@ export default function ChatSidePanel() {
           onClose={() => setArtifactsOpen(false)}
         >
           <ArtifactsPanel artifacts={artifacts} views={artifactViews || []} workspace={workspace} mode={artifactsMode} code={code} pick={artifactPick}
-            sideBySideFrom={ARTIFACTS_SIDE_BY_SIDE_FROM} />
+            sideBySideFrom={ARTIFACTS_SIDE_BY_SIDE_FROM} layout={artifactsLayout} />
         </Column>
       )}
       {showProcess && (

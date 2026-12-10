@@ -17,7 +17,10 @@ import { codeLanguageFor } from '../../lib/codeLanguage';
 import { SOURCE_EDGE } from '../../lib/phone';
 import { renderContent } from './markdown';
 import { ARTIFACT_OP_META, listedArtifacts } from './artifactOps';
-import { CodeDetail, CodeSection } from './CodePanel';
+import { CodeDetail, CodeFeed, CodeSection } from './CodePanel';
+import ArtifactFeedBlock from './ArtifactFeedBlock';
+import { feedHead } from './artifactFeed';
+import ArtifactModal from './ArtifactModal';
 import FileWorkbench from '../code/FileWorkbench';
 import { ChatPageContext } from './context';
 
@@ -251,6 +254,65 @@ function FileCard({ artifact, onPick, mode, workspace }) {
   );
 }
 
+/** The start of a Markdown text, with a code fence the cut left open closed. */
+function markdownHead(head) {
+  const fences = (head.match(/^\s*(```|~~~)/gm) || []).length;
+  return fences % 2 ? `${head}\n\`\`\`` : head;
+}
+
+/** A file in the feed: its name and folder over what it holds now (Files) or
+ * what changed (Diff), drawn as the open file is: highlighted code, Markdown
+ * as a document, a diff in colours. A text longer than the feed's limit shows
+ * its start; `onOpen` opens the file whole, where its editor is too. */
+function FeedFile({ artifact, mode, workspace, marked, onOpen }) {
+  const { t } = useI18n();
+  const meta = ARTIFACT_OP_META[artifact.op] || ARTIFACT_OP_META.modify;
+  const parts = artifact.path.split('/');
+  const name = parts.pop();
+  const diff = mode === 'diff';
+  // A new file's text is its diff; a changed one is read from the workspace.
+  const read = useFileHead(workspace, artifact, !artifact.binary && !diff && artifact.op !== 'add' && Boolean(workspace));
+  const content = artifact.op === 'add' || !workspace ? addedText(artifact) : read;
+  const waiting = !artifact.binary && !diff && content == null;
+  const { head, total, more } = artifact.binary || waiting ? { head: '', total: 0, more: false }
+    : feedHead(diff ? artifact.diff : content);
+  const language = codeLanguageFor(artifact.path);
+  return (
+    <ArtifactFeedBlock
+      feedKey={`file:${artifact.path}`} path={artifact.path} testId="artifact-card" marked={marked} t={t}
+      icon={<span className={`w-4 h-4 rounded flex items-center justify-center text-[9px] font-bold shrink-0 ${meta.cls}`}>{meta.label}</span>}
+      title={name} folder={parts.join('/')}
+      marks={diff ? (
+        <span className="flex items-center gap-1.5 text-[10px] font-mono">
+          {artifact.additions > 0 && <span className="text-emerald-600">+{artifact.additions}</span>}
+          {artifact.deletions > 0 && <span className="text-red-600">−{artifact.deletions}</span>}
+        </span>
+      ) : null}
+      onOpen={onOpen} more={more} total={total}
+    >
+      {artifact.binary ? (
+        <div className="px-3 py-2 text-xs text-gray-400 italic">
+          {artifact.truncated ? t('chat.fileTooLarge') : t('chat.binaryFile')}
+        </div>
+      ) : waiting ? (
+        <div className="flex items-center px-3 py-2 text-gray-400"><Loader2 className="w-3.5 h-3.5 animate-spin" /></div>
+      ) : (
+        <div data-testid="feed-body" data-mode={mode}>
+          {diff ? (
+            <div className="py-2" data-quote-source={t('chat.quote.changesTo', { path: artifact.path })}><DiffView diff={head} /></div>
+          ) : language === 'markdown' ? (
+            <div className="px-4 py-3 text-sm text-gray-800" data-quote-source={artifact.path}>{renderContent(markdownHead(head))}</div>
+          ) : language ? (
+            <div className={SOURCE_EDGE} data-quote-source={artifact.path} data-quote-lines><CodeBlock language={language} code={head} copyText={content} /></div>
+          ) : (
+            <pre className="p-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-words text-gray-700" data-quote-source={artifact.path} data-quote-lines>{head}</pre>
+          )}
+        </div>
+      )}
+    </ArtifactFeedBlock>
+  );
+}
+
 /** The file as it is now in the workspace folder, read when asked for.
  *  `fileRef` is how the workspace knows it (artifactFile.js); `path` is the
  *  name it is shown under. */
@@ -429,8 +491,11 @@ function ArtifactDetail({ artifact, workspace, mode, onModeChange = null, onBack
 }
 
 /**
- * The files the runs changed and the views they made: a list on the left,
- * the selected one on the right. ``mode`` is the column's switch: ``content``
+ * The files the runs changed and the views they made. ``layout`` is how they
+ * stand: ``split`` (the default), a list on the left and the selected one on
+ * the right; ``feed``, all of them one after another down the panel, a long
+ * file or snippet cut to its first lines and opened whole in a modal
+ * (ArtifactFeedBlock.jsx, ArtifactModal.jsx). ``mode`` is the column's switch: ``content``
  * (the default) shows each file as it is now, so a deleted file is not
  * listed; ``diff`` shows what every run changed, deletions included. A view
  * is drawn whole in either. `onModeChange`, when given, puts the switch on
@@ -441,6 +506,11 @@ function ArtifactDetail({ artifact, workspace, mode, onModeChange = null, onBack
 // Narrower than this, the list and the open item do not fit side by side: the
 // panel shows the list alone and an item opens over the whole panel.
 const STACK_BELOW_PX = 560;
+
+// "Open in Code panel" asks for a snippet with the time of the click; the
+// feed opens its modal for a request made while the panel is there, or this
+// long before it (the click that opened the column).
+const FOCUS_FRESH_MS = 3000;
 
 /** Whether the element behind the returned ref is narrower than `px`. */
 function useNarrowBox(px) {
@@ -475,6 +545,7 @@ function useNarrowScreen(px) {
 function ArtifactsPanel({
   artifacts, views = [], workspace = null, mode = 'content', onModeChange = null,
   picked: pickedProp, onPick = null, code = null, pick = null, sideBySideFrom = null,
+  layout = 'split',
 }) {
   const { t } = useI18n();
   const items = useMemo(
@@ -498,6 +569,11 @@ function ArtifactsPanel({
   const [boxRef, narrowBox] = useNarrowBox(STACK_BELOW_PX);
   const stacked = useNarrowScreen(sideBySideFrom) || narrowBox;
   const [detailOpen, setDetailOpen] = useState(false);
+  // The feed: nothing is selected, every item is there; `opened` is the one
+  // shown whole in the modal, and the item the page picks is scrolled to.
+  const feed = layout === 'feed';
+  const [opened, setOpened] = useState(null);
+  const [mountedAt] = useState(() => Date.now());
   const setPicked = (key) => {
     setDetailOpen(true);
     (onPick || setPickedHere)(key);
@@ -507,6 +583,9 @@ function ArtifactsPanel({
   if (code && code.focus !== seenCodeFocus) {
     setSeenCodeFocus(code.focus);
     if (code.focus?.id && !onPick) { setPickedHere(`code:${code.focus.id}`); setDetailOpen(true); }
+    // Asked for to work on it: in the feed that is its workbench, in the
+    // modal. Not for a request the panel only finds on being opened again.
+    if (code.focus?.id && feed && (code.focus.nonce || 0) > mountedAt - FOCUS_FRESH_MS) setOpened(`code:${code.focus.id}`);
   }
   const [seenPick, setSeenPick] = useState(null);
   if (pick && pick !== seenPick) {
@@ -519,6 +598,14 @@ function ArtifactsPanel({
     setSeenPicked(pickedProp);
     if (pickedProp) setDetailOpen(true);
   }
+  const pickNonce = pick?.nonce;
+  useEffect(() => {
+    if (!feed || !picked) return undefined;
+    const el = [...(boxRef.current?.querySelectorAll('[data-feed-key]') || [])].find((n) => n.dataset.feedKey === picked);
+    el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    return undefined;
+    // `pickNonce`: the same file clicked again is scrolled to again.
+  }, [feed, picked, pickNonce, boxRef]);
   const hasCode = Boolean(code?.count || code?.listLoading || code?.listError);
   const fallback = views.length ? `view:${views[views.length - 1].view_id}`
     : code?.first ? `code:${code.first}`
@@ -542,6 +629,77 @@ function ArtifactsPanel({
   const showList = !stacked || !detailOpen;
   const showDetail = !stacked || detailOpen;
   const selectedName = selectedView ? (selectedView.title || selectedView.kind) : '';
+  const viewLink = (view) => (
+    // The view's panel under Artifacts, in the Views folder.
+    <Link
+      to={`/artifacts?folder=__views__&view=${encodeURIComponent(view.view_id)}`}
+      title={t('chat.openViewArtifactTitle')}
+      data-testid="artifact-open"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-600 no-underline transition-colors hover:border-indigo-300 hover:bg-indigo-50"
+    >
+      <ExternalLink className="h-3 w-3" />
+      {t('chat.openArtifact')}
+    </Link>
+  );
+  if (feed) {
+    const openedFile = opened?.startsWith('file:') ? items.find((a) => `file:${a.path}` === opened) : null;
+    const openedCode = opened?.startsWith('code:') && code?.has(opened.slice(5)) ? opened.slice(5) : null;
+    const close = () => setOpened(null);
+    return (
+      <div ref={boxRef} className="flex-1 min-h-0 flex overflow-hidden" data-testid="artifacts-box" data-layout="feed">
+        <div className="flex-1 min-w-0 overflow-y-auto bg-gray-50 px-3 py-3 space-y-4" data-testid="artifacts-feed">
+          {views.length > 0 && (
+            <section>
+              <div className="flex items-center gap-1.5 pb-1.5 text-xs font-semibold text-gray-600">
+                <LayoutGrid className="w-3.5 h-3.5 text-indigo-500" />
+                {t('chat.viewCount', { count: views.length })}
+              </div>
+              <div className="space-y-3">
+                {[...views].reverse().map((v) => (
+                  <div key={v.view_id} data-feed-key={`view:${v.view_id}`}
+                    data-quote-source={v.title || v.kind || t('chat.quote.fallbackSource')}
+                    className={`scroll-mt-2 rounded-lg border bg-white p-3 shadow-sm ${
+                      picked === `view:${v.view_id}` ? 'border-indigo-400 ring-2 ring-indigo-200' : 'border-gray-300'}`}>
+                    <ViewCard viewRef={v} actions={viewLink(v)} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          <CodeFeed code={code} markedId={picked?.startsWith('code:') ? picked.slice(5) : null} onOpen={(id) => setOpened(`code:${id}`)} />
+          {items.length > 0 && (
+            <section>
+              <div className="flex items-center gap-2 pb-1.5 text-xs text-gray-500">
+                <FileText className="w-3.5 h-3.5 text-indigo-500" />
+                <span className="font-semibold text-gray-600">{t('chat.fileCount', { count: items.length })}</span>
+                {mode === 'diff' && (
+                  <>
+                    <span className="font-mono text-emerald-600">+{totals.add}</span>
+                    <span className="font-mono text-red-600">−{totals.del}</span>
+                  </>
+                )}
+              </div>
+              <div className="space-y-3">
+                {items.map((a) => (
+                  <FeedFile key={a.path} artifact={a} mode={mode} workspace={workspace}
+                    marked={picked === `file:${a.path}`} onOpen={() => setOpened(`file:${a.path}`)} />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+        {(openedFile || openedCode) && (
+          <ArtifactModal label={openedFile ? openedFile.path : t('chat.artifactOpenWhole')} onClose={close}>
+            {openedFile ? (
+              <ArtifactDetail key={openedFile.path} artifact={openedFile} workspace={workspace} mode={mode} onModeChange={onModeChange} />
+            ) : (
+              <CodeDetail code={code} viewId={openedCode} />
+            )}
+          </ArtifactModal>
+        )}
+      </div>
+    );
+  }
   return (
     <div ref={boxRef} className={`flex-1 min-h-0 flex overflow-hidden ${stacked && showDetail ? 'flex-col' : ''}`}
       data-testid="artifacts-box" data-stacked={stacked ? 'true' : 'false'}>
@@ -631,18 +789,7 @@ function ArtifactsPanel({
           data-testid="artifact-detail"
           data-quote-source={selectedView.title || selectedView.kind || t('chat.quote.fallbackSource')}
         >
-          <ViewCard key={selectedView.view_id} viewRef={selectedView} actions={(
-            // The view's panel under Artifacts, in the Views folder.
-            <Link
-              to={`/artifacts?folder=__views__&view=${encodeURIComponent(selectedView.view_id)}`}
-              title={t('chat.openViewArtifactTitle')}
-              data-testid="artifact-open"
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-600 no-underline transition-colors hover:border-indigo-300 hover:bg-indigo-50"
-            >
-              <ExternalLink className="h-3 w-3" />
-              {t('chat.openArtifact')}
-            </Link>
-          )} />
+          <ViewCard key={selectedView.view_id} viewRef={selectedView} actions={viewLink(selectedView)} />
         </div>
       ) : null}</div>}
     </div>

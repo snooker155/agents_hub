@@ -233,4 +233,104 @@ describe('ArtifactsPanel', () => {
       Element.prototype.getBoundingClientRect = rect;
     }
   });
+
+  // The feed (the Chat page's column asks for it): every file one after
+  // another, a long one cut to its first lines and opened whole in a modal.
+  describe('as a feed', () => {
+    const LONG = Array.from({ length: 80 }, (_, i) => `+line ${i + 1}`).join('\n');
+    const FILES = {
+      ...ARTIFACTS,
+      'src/long.py': { op: 'add', path: 'src/long.py', diff: LONG, additions: 80, deletions: 0 },
+    };
+    const card = (path) => screen.getAllByTestId('artifact-card').find((c) => c.dataset.artifactPath === path);
+
+    it('shows every file and view down one column, with no list beside an open one', async () => {
+      draw({ artifacts: FILES, views: VIEWS, workspace: 'ws', layout: 'feed' });
+      expect(screen.getByTestId('artifacts-box')).toHaveAttribute('data-layout', 'feed');
+      expect(screen.getByTestId('view-card')).toHaveTextContent('Sales chart');
+      expect(screen.getAllByTestId('artifact-card')).toHaveLength(3);
+      expect(screen.queryByTestId('artifact-detail')).not.toBeInTheDocument();
+      // A new file's text is its diff, a changed one is read from the workspace.
+      expect(card('src/new.py')).toHaveTextContent('print("now")');
+      await waitFor(() => expect(card('src/app.py')).toHaveTextContent('print("now")'));
+      expect(card('src/app.py').querySelector('.hl-code-block__lang')).toHaveTextContent('python');
+      // A short file is whole and has nothing to unfold.
+      expect(card('src/new.py').querySelector('[data-testid="feed-more"]')).toBeNull();
+    });
+
+    it('cuts a long file to its first lines and opens it whole in a modal', async () => {
+      draw({ artifacts: FILES, views: [], workspace: 'ws', layout: 'feed' });
+      const long = card('src/long.py');
+      expect(long).toHaveTextContent('line 30');
+      expect(long).not.toHaveTextContent('line 31');
+      const more = long.querySelector('[data-testid="feed-more"]');
+      expect(more).toHaveTextContent('Show all 80 lines');
+      expect(screen.queryByTestId('artifact-modal')).not.toBeInTheDocument();
+      fireEvent.click(more);
+      // The open file, as beside the list: its content and its editor; no
+      // "To the list", the window closes by its own X.
+      const modal = screen.getByTestId('artifact-modal');
+      expect(modal).toHaveAttribute('aria-label', 'src/long.py');
+      await waitFor(() => expect(modal.querySelector('[data-testid="artifact-detail"]')).toHaveTextContent('print("now")'));
+      expect(modal.querySelector('[data-testid="artifact-editor"]')).not.toBeNull();
+      // The feed stays under it.
+      expect(screen.getAllByTestId('artifact-card')).toHaveLength(3);
+      expect(screen.queryByTestId('artifacts-back')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('artifact-modal-close'));
+      expect(screen.queryByTestId('artifact-modal')).not.toBeInTheDocument();
+    });
+
+    it('opens any file whole from its line, and closes on Escape, the X or a click outside', () => {
+      draw({ artifacts: FILES, views: [], workspace: 'ws', layout: 'feed' });
+      const open = () => fireEvent.click(card('src/new.py').querySelector('[data-testid="feed-open"]'));
+      open();
+      expect(screen.getByTestId('artifact-modal')).toHaveAttribute('aria-label', 'src/new.py');
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByTestId('artifact-modal')).not.toBeInTheDocument();
+      open();
+      fireEvent.click(screen.getByTestId('artifact-modal-close'));
+      expect(screen.queryByTestId('artifact-modal')).not.toBeInTheDocument();
+      open();
+      fireEvent.click(screen.getByTestId('artifact-modal'));
+      expect(screen.queryByTestId('artifact-modal')).not.toBeInTheDocument();
+    });
+
+    it('shows the start of each diff in Diff mode, deleted files included', () => {
+      const withDeleted = { ...FILES, 'src/old.py': { op: 'delete', path: 'src/old.py', diff: '-gone', additions: 0, deletions: 1 } };
+      draw({ artifacts: withDeleted, views: [], workspace: 'ws', mode: 'diff', layout: 'feed' });
+      expect(card('src/app.py')).toHaveTextContent('+new');
+      expect(card('src/app.py')).toHaveTextContent('-old');
+      expect(card('src/old.py')).toHaveTextContent('-gone');
+      expect(card('src/long.py')).toHaveTextContent('+line 30');
+      expect(card('src/long.py')).not.toHaveTextContent('+line 31');
+      expect(card('src/long.py')).toHaveTextContent('+80');
+    });
+
+    it('scrolls to the file the page asks for and marks it', () => {
+      const scrolled = [];
+      const scroll = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function into() { scrolled.push(this.dataset.feedKey); };
+      try {
+        draw({ artifacts: FILES, views: [], workspace: 'ws', layout: 'feed', pick: { key: 'file:src/new.py', nonce: 1 } });
+        expect(scrolled).toEqual(['file:src/new.py']);
+        expect(card('src/new.py')).toHaveAttribute('data-marked', 'true');
+        expect(card('src/app.py')).not.toHaveAttribute('data-marked');
+        // Shown in its place in the feed: no modal over it.
+        expect(screen.queryByTestId('artifact-modal')).not.toBeInTheDocument();
+      } finally {
+        Element.prototype.scrollIntoView = scroll;
+      }
+    });
+
+    it('renders the start of a Markdown file as a document, a cut code fence closed', () => {
+      const text = ['# Title', '', '```js', ...Array.from({ length: 60 }, (_, i) => `const a${i} = ${i};`), '```', 'after'];
+      const md = { 'README.md': { op: 'add', path: 'README.md', diff: text.map((l) => `+${l}`).join('\n'), additions: text.length, deletions: 0 } };
+      draw({ artifacts: md, views: [], workspace: 'ws', layout: 'feed' });
+      const readme = card('README.md');
+      expect(readme.querySelector('h1')).toHaveTextContent('Title');
+      expect(readme).toHaveTextContent('const a0 = 0;');
+      expect(readme).not.toHaveTextContent('after');
+      expect(readme.querySelector('[data-testid="feed-more"]')).toHaveTextContent(`Show all ${text.length} lines`);
+    });
+  });
 });

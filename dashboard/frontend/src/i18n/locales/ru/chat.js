@@ -462,6 +462,10 @@ export default {
   },
   // Back from an item opened over the whole narrow Artifacts panel.
   artifactsBack: 'К списку',
+  // The Artifacts column's layout, and a long item of its feed opened whole.
+  artifactLayouts: { feed: 'Файлы один за другим', split: 'Список рядом с открытым файлом', label: 'Как расположена колонка артефактов' },
+  artifactShowAll: 'Показать все строки: {{count}}',
+  artifactOpenWhole: 'Открыть целиком',
   fontSmaller: 'Мельче шрифт',
   fontLarger: 'Крупнее шрифт',
   artifactDeleted: 'Удалён',

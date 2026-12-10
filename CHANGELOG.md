@@ -233,6 +233,18 @@ turns that section into the next release.
 
 ### Changed
 
+- The Chat page's Artifacts column shows the views, snippets and files one
+  after another, each with its text, where it showed a list on the left and
+  the selected item on the right. A file or snippet longer than 30 lines
+  shows its first 30; the line under them, or the button on the item's name
+  line, opens it whole in a window over the page, with the editor, the text
+  size and the Files / Diff switch it had beside the list. A file clicked in
+  a reply is scrolled to and outlined, and "Open in Code panel" opens the
+  snippet's workbench in that window. Two icons in the column's header
+  switch back to the list beside the open item; the choice is kept in the
+  browser. A phone has no room for the list beside a file, so there the
+  column is always this one and has no icons. A flow run's Artifacts tab is
+  as it was.
 - The Code Reviewer no longer starts by itself. The hub started it when a
   flow, a team or a loop resolved a task, and after an orchestrator's
   follow-up that had not chained it. Now the hub starts no review at all:

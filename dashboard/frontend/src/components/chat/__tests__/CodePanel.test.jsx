@@ -5,7 +5,7 @@ import { ChatPageContext } from '../context';
 import { MemoryRouter } from 'react-router-dom';
 import { useChatCode } from '../useChatCode';
 import { ArtifactsPanel } from '../panels';
-import { CodeSection } from '../CodePanel';
+import { CodeFeed, CodeSection } from '../CodePanel';
 import { useConversationCode } from '../useConversationCode';
 import { listViews, getView } from '../../../api';
 import { createCodeFromReply, getSnippetVersions, runCode, runSnippet, saveSnippetToProject, saveSnippetVersion } from '../../../api/code';
@@ -67,23 +67,23 @@ const VIEW_ENVELOPE = {
 // The page holds the snippet list (useConversationCode) and the Artifacts
 // panel lists it with the files and views (useChatCode); this stands in for
 // the page and its side column.
-function CodeInArtifacts() {
+function CodeInArtifacts({ layout }) {
   const code = useChatCode();
-  return <ArtifactsPanel artifacts={{}} views={[]} code={code} />;
+  return <ArtifactsPanel artifacts={{}} views={[]} code={code} layout={layout} />;
 }
 
-function Harness({ page }) {
+function Harness({ page, layout }) {
   const code = useConversationCode(page);
   return (
     <MemoryRouter>
       <ChatPageContext.Provider value={{ ...page, ...code }}>
-        <CodeInArtifacts />
+        <CodeInArtifacts layout={layout} />
       </ChatPageContext.Provider>
     </MemoryRouter>
   );
 }
 
-function renderPanel(overrides = {}) {
+function renderPanel(overrides = {}, layout = 'split') {
   const page = {
     conversationRunIds: new Set(['r1']),
     projects: [],
@@ -92,7 +92,7 @@ function renderPanel(overrides = {}) {
     t: (key) => key,
     ...overrides,
   };
-  return { page, ...render(<Harness page={page} />) };
+  return { page, ...render(<Harness page={page} layout={layout} />) };
 }
 
 describe('code in the Artifacts panel', () => {
@@ -285,6 +285,51 @@ describe('code in the Artifacts panel', () => {
     await waitFor(() => expect(saveSnippetVersion).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'c1:reply:a1:0', workspace: 'ws', base: 'print(2)', body: 'print(3)4' })));
     expect(createCodeFromReply).not.toHaveBeenCalled();
+  });
+});
+
+describe('code in the feed', () => {
+  beforeEach(() => { getSnippetVersions.mockResolvedValue({ data: { versions: [] } }); });
+
+  it('shows each snippet with its first lines, and its workbench in a modal on request', async () => {
+    const onOpen = vi.fn();
+    const body = Array.from({ length: 45 }, (_, i) => `line ${i + 1}`).join('\n');
+    const code = {
+      count: 2, listLoading: false, listError: '',
+      groups: [{ filename: 'hello.py', items: [{ view_id: 'v1' }], latest: { view_id: 'v1', language: 'python', version: 2 } }],
+      envelopes: { v1: { spec: { body } } },
+      replies: [{ id: 'reply:1', language: 'bash', body: 'echo hi' }],
+    };
+    render(<CodeFeed code={code} onOpen={onOpen} />);
+    const [card] = screen.getAllByTestId('code-card');
+    expect(card).toHaveTextContent('hello.py');
+    expect(card).toHaveTextContent('line 30');
+    expect(card).not.toHaveTextContent('line 31');
+    const reply = screen.getByTestId('reply-snippet');
+    expect(reply).toHaveTextContent('echo hi');
+    expect(reply.querySelector('[data-testid="feed-more"]')).toBeNull();
+    await userEvent.click(card.querySelector('[data-testid="feed-more"]'));
+    expect(onOpen).toHaveBeenCalledWith('v1');
+    await userEvent.click(reply.querySelector('[data-testid="feed-open"]'));
+    expect(onOpen).toHaveBeenCalledWith('reply:1');
+  });
+
+  it('opens the workbench in a modal when "Open in Code panel" asks for a block, not for a request found on reopening', async () => {
+    listViews.mockResolvedValue({ data: { views: [] } });
+    const block = { id: 'reply:a1:0', message_id: 'a1', run_id: 'r1', index: 0, language: 'python', filename: '', name: 'from-reply.py', body: 'print(2)' };
+    const page = { conversationRunIds: new Set(), replyBlocks: [block], savedReplyIds: new Set(), currentConv: { workspace: 'ws' }, currentConvId: 'c1' };
+    const { unmount } = renderPanel({ ...page, codeFocus: { replyId: 'reply:a1:0', nonce: Date.now() } }, 'feed');
+    await waitFor(() => expect(screen.getByTestId('artifact-modal')).toBeInTheDocument());
+    expect(screen.getByTestId('code-editor-textarea').value).toBe('print(2)');
+    // The feed is under it, the block in its place.
+    expect(screen.getByTestId('reply-snippet')).toHaveAttribute('data-marked', 'true');
+    expect(screen.queryByTestId('artifacts-back')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('artifact-modal-close'));
+    expect(screen.queryByTestId('artifact-modal')).not.toBeInTheDocument();
+    unmount();
+    renderPanel({ ...page, codeFocus: { replyId: 'reply:a1:0', nonce: Date.now() - 60000 } }, 'feed');
+    await waitFor(() => expect(screen.getByTestId('reply-snippet')).toBeInTheDocument());
+    expect(screen.queryByTestId('artifact-modal')).not.toBeInTheDocument();
   });
 });
 

@@ -7,8 +7,9 @@
  * selected one at work in a CodeWorkbench (components/code): editor,
  * versions, run and save actions.
  *
- * Three parts: useChatCode.js (the list, from the page: useConversationCode.js),
- * CodeSection (its rows in the panel's list) and CodeDetail (the workbench).
+ * Its parts: useChatCode.js (the list, from the page: useConversationCode.js),
+ * CodeSection (its rows in the panel's list), CodeFeed (each snippet with its
+ * start, in the panel's feed) and CodeDetail (the workbench).
  */
 import { useEffect, useMemo, useState } from 'react';
 import FitText from '../FitText';
@@ -18,6 +19,10 @@ import { useChatPage } from './context';
 import { createCodeFromReply, getSnippetVersions } from '../../api/code';
 import { replyBlockLabel } from './replyCode';
 import CodeWorkbench from '../code/CodeWorkbench';
+import CodeBlock from '../CodeBlock';
+import { SOURCE_EDGE } from '../../lib/phone';
+import ArtifactFeedBlock from './ArtifactFeedBlock';
+import { feedHead } from './artifactFeed';
 
 function SnippetListItem({ group, selected, onSelect }) {
   const { latest } = group;
@@ -164,6 +169,87 @@ export function CodeSection({ code, selectedId, onSelect, className = '', cards 
       {!cards && code.replies.map((block) => (
         <ReplyListItem key={block.id} block={block} selected={block.id === selectedId} onSelect={onSelect} t={t} />
       ))}
+    </section>
+  );
+}
+
+/** A snippet in the feed: its name over its first lines, highlighted. */
+function FeedCode({ id, title, language, version, count, unsaved, body, marked, onOpen, testId, t }) {
+  const { head, total, more } = feedHead(body);
+  return (
+    <ArtifactFeedBlock
+      feedKey={`code:${id}`} testId={testId} marked={marked} title={title} t={t}
+      icon={<Code2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />}
+      marks={(
+        <>
+          {version != null && <span>v{version}</span>}
+          {count > 1 && <span>· {count}</span>}
+          {unsaved && <span>· {t('chat.code.replyUnsaved')}</span>}
+        </>
+      )}
+      onOpen={() => onOpen(id)} more={more} total={total}
+    >
+      {body == null ? (
+        <div className="flex items-center px-3 py-2 text-gray-400"><Loader2 className="w-3.5 h-3.5 animate-spin" /></div>
+      ) : (
+        <div className={SOURCE_EDGE} data-quote-source={title} data-quote-lines data-testid="feed-body">
+          <CodeBlock language={language} code={head} copyText={body} />
+        </div>
+      )}
+    </ArtifactFeedBlock>
+  );
+}
+
+/** The code in the Artifacts panel's feed: every snippet one after another,
+ * a long one cut to its start; `onOpen(id)` opens one in its workbench.
+ * `markedId`: the view or reply id the page asked to show. */
+export function CodeFeed({ code, markedId = null, onOpen, className = '' }) {
+  const { t } = useI18n();
+  if (!code || (!code.count && !code.listLoading && !code.listError)) return null;
+  return (
+    <section className={className} data-testid="artifacts-code">
+      <div className="flex items-center gap-1.5 pb-1.5 text-xs font-semibold text-gray-600">
+        <Code2 className="w-3.5 h-3.5 text-indigo-500" />
+        {t('chat.code.sectionCount', { count: code.count })}
+      </div>
+      {code.listLoading && !code.count ? (
+        <div className="flex items-center gap-2 text-xs text-gray-500 py-1.5">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('chat.code.loadingList')}
+        </div>
+      ) : code.listError ? (
+        <div className="py-1.5 text-xs text-red-600">{code.listError}</div>
+      ) : null}
+      <div className="space-y-3">
+        {(code.groups || []).map((group) => (
+          <FeedCode
+            key={group.filename}
+            testId="code-card"
+            id={group.latest.view_id}
+            title={group.filename}
+            language={group.latest.language}
+            version={group.latest.version}
+            count={group.items.length}
+            body={code.envelopes?.[group.latest.view_id]?.spec?.body}
+            marked={group.items.some((it) => it.view_id === markedId)}
+            onOpen={onOpen}
+            t={t}
+          />
+        ))}
+        {(code.replies || []).map((block) => (
+          <FeedCode
+            key={block.id}
+            testId="reply-snippet"
+            id={block.id}
+            title={replyBlockLabel(block, t('chat.codeBlock.plain'))}
+            language={block.language}
+            unsaved
+            body={block.body ?? ''}
+            marked={block.id === markedId}
+            onOpen={onOpen}
+            t={t}
+          />
+        ))}
+      </div>
     </section>
   );
 }

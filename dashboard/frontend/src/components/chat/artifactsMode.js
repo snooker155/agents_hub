@@ -14,3 +14,19 @@ export function useArtifactsMode() {
   }, [mode]);
   return [mode, setMode];
 }
+
+// How the Artifacts column of the Chat page is laid out: `feed`, every file
+// one after another, each with its start (a long one opens whole in a modal);
+// or `split`, a list beside the one open item. Feed unless the person picked
+// the list, and the pick survives leaving the page.
+const ARTIFACTS_LAYOUT_KEY = 'agent_hub_chat_artifacts_layout';
+
+export function useArtifactsLayout() {
+  const [layout, setLayout] = useState(() => {
+    try { return localStorage.getItem(ARTIFACTS_LAYOUT_KEY) === 'split' ? 'split' : 'feed'; } catch { return 'feed'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(ARTIFACTS_LAYOUT_KEY, layout); } catch { /* storage unavailable */ }
+  }, [layout]);
+  return [layout, setLayout];
+}
