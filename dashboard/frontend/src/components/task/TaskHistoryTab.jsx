@@ -209,8 +209,9 @@ export function TaskHistoryTab({
       </div>
 
       {/* A line across the card parts the box that writes from the list that
-          is read. */}
-      <div className="mt-5 pt-4 mb-3 px-6 phone:px-4 border-t border-gray-200 flex items-center justify-between gap-3 flex-wrap">
+          is read. The filter stands beside the heading it narrows, not at
+          the card's far edge. */}
+      <div className="mt-5 pt-4 mb-3 px-6 phone:px-4 border-t border-gray-200 flex items-center gap-4 flex-wrap">
         <h3 className="text-base font-semibold text-gray-800">{t('taskDetails.history.title')}</h3>
         <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-gray-100 max-w-full overflow-x-auto">
           {FILTERS.map(({ id, Icon }) => (
