@@ -25,6 +25,10 @@ export const cloneProjectRepo = (id) => api.post(`/projects/${id}/clone-repo`);
 export const getProjectGitStatus = (id) => api.get(`/projects/${id}/git-status`);
 export const pullProjectRepo = (id) => api.post(`/projects/${id}/git-pull`);
 // Commit, push a branch and open a PR/MR: the same path the git_publish tool takes.
+// Commit the project's changes to a branch on this machine; nothing is pushed.
+export const commitProjectBranch = (id, data) => api.post(`/projects/${id}/git/commit`, data);
+// Commit (when there is something to), push the branch, and with `open_pr`
+// open a pull/merge request.
 export const publishProjectBranch = (id, data) => api.post(`/projects/${id}/git/publish`, data);
 export const getProjectSwaggerSpec = (id, baseUrl) => api.get(`/projects/${id}/swagger-spec`, { params: baseUrl ? { base_url: baseUrl } : {} });
 export const getProjectSpecFromCode = (id) => api.get(`/projects/${id}/spec-from-code`);
@@ -115,6 +119,13 @@ export const streamWorkspacePlanner = async ({ workspace, message, onEvent, sign
   await consumeSSE(response, onEvent);
 };
 export const getProjectFiles = (id) => api.get(`/projects/${id}/files`);
+// What differs from the last commit of the project's repository (the Files
+// tab's Changes view): { repositories: [{ path, branch, error }], files:
+// [{ path, repository, status, old_path, additions, deletions, binary }],
+// truncated }; `repositories` empty for a project with no repository.
+export const getProjectChanges = (id) => api.get(`/projects/${id}/changes`);
+// One file's unified diff against that commit: { path, status, old_path, diff, binary, truncated }.
+export const getProjectFileDiff = (id, path) => api.get(`/projects/${id}/changes/diff`, { params: { path } });
 // { path, size, content, kind: 'text' | 'pdf' | 'binary', mime_type, truncated }: read the
 // way workspace files are, a PDF's text extracted.
 // ``ref`` is { fileId } (the registry id the file list hands out) or a path

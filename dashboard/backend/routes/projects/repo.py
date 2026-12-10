@@ -3,13 +3,14 @@ from ._common import (require_project_visible, _project_to_dict, store)
 import asyncio
 import os
 from pathlib import Path
-from typing import Optional, cast
+from typing import List, Optional, cast
 
 import httpx
 from fastapi import Depends, APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from workspace import get_workspace_folder, resolve_project_root, project_folder_name
+from workspace import (get_workspace_folder, resolve_project_root, project_folder_name,
+                       project_repo_path, repo_folder_name)
 from models import ProjectAttach, ProjectApiRequest, ProjectImportFromRepo, ProjectConnectRepo
 from projects.models import Project, ProjectType, RepoConfig, RepoType
 from common.paths import PROJECT_ROOT, AGENTS_HUB_ROOT
@@ -94,7 +95,8 @@ async def import_from_repo(payload: ProjectImportFromRepo):
     name = (payload.name or "").strip() or repo_info["name"]
     branch = (payload.branch or "").strip() or repo_info["default_branch"]
     folder = project_folder_name(name)
-    local_path = f"{folder}/repo"
+    # Inside the project folder, in a folder named after the repository.
+    local_path = f"{folder}/{repo_folder_name(repo_info['clone_url'], repo_info['remote_id'], repo_info['name'])}"
     clone_dir = ws_folder / local_path
 
     if clone_dir.exists():
@@ -156,7 +158,8 @@ async def connect_repo(project_id: str, payload: ProjectConnectRepo):
 
     branch = (payload.branch or "").strip() or repo_info["default_branch"]
     folder = project_folder_name(project.name)
-    local_path = project.repo.local_path or f"{folder}/repo"
+    local_path = project_repo_path(project, repo_info["clone_url"], repo_info["remote_id"],
+                                   ws_folder=ws_folder)
     clone_dir = ws_folder / local_path
 
     cloned = False
@@ -226,9 +229,9 @@ async def clone_repo(project_id: str):
     except ServiceError as e:
         raise HTTPException(status_code=e.status, detail=e.detail)
 
-    # Update local_path in project
-    rel_path = project.repo.local_path or "repo"
-    store().update(project_id, repo={"local_path": rel_path})
+    # The path the clone went to, kept so git-status, git-pull and the Files
+    # tab find it.
+    store().update(project_id, repo={"local_path": result["local_path"]})
 
     return result
 
@@ -362,6 +365,10 @@ class GitPublishRequest(BaseModel):
     base: Optional[str] = None
     draft: bool = True
     open_pr: bool = True
+    # The files the commit takes, inside the repository (a renamed file is
+    # two: where it was and where it is). Absent: every change. Empty: no
+    # commit, only the branch's commits no remote has are sent.
+    paths: Optional[List[str]] = None
 
 
 @router.post("/{project_id}/git/publish")
@@ -379,7 +386,31 @@ async def git_publish_route(project_id: str, payload: GitPublishRequest):
             git_service.publish, project_id,
             branch=payload.branch, title=payload.title, body=payload.body,
             base=payload.base, draft=payload.draft, open_pr=payload.open_pr,
+            paths=payload.paths,
         )
+    except ServiceError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+class GitCommitRequest(BaseModel):
+    branch: Optional[str] = None
+    title: str
+    # The files the commit takes, inside the repository; absent: every change.
+    paths: Optional[List[str]] = None
+
+
+@router.post("/{project_id}/git/commit")
+async def git_commit_route(project_id: str, payload: GitCommitRequest):
+    """Commit the project's changes to a branch on this machine: nothing is
+    pushed and no pull/merge request is opened (the Changes view's "only
+    here"). The branch is made when it is new and reused when it exists; the
+    repository's default branch is refused, as a publish refuses it.
+    ``/git/publish`` sends such a branch later. With ``paths`` only those
+    files are committed and the other changes stay in the working tree."""
+    try:
+        return await asyncio.to_thread(
+            git_service.commit_branch, project_id, branch=payload.branch, title=payload.title,
+            paths=payload.paths)
     except ServiceError as e:
         raise HTTPException(status_code=e.status, detail=e.detail)
 

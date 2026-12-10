@@ -28,6 +28,8 @@ from .files import (  # noqa: F401
     _MAX_LISTED_FILES,
     _MAX_PDF_PREVIEW_BYTES,
     _ACTIVE_TYPES,
+    get_project_file_diff,
+    list_project_changes,
     list_project_files,
     _project_file,
     get_project_file_id,

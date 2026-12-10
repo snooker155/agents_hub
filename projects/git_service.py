@@ -13,16 +13,18 @@ call into here, and one ``except ServiceError`` that maps it to
 """
 from __future__ import annotations
 
+import logging
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from connectors.git import git_ops
 from connectors.git.git_ops import GitOpsError
 from connectors.git.issue_sync import sync_issues as _sync_project_issues
 from connectors.git.providers import GitProviderError, get_provider
 from projects.errors import ServiceError
-from tools.git_publish import run_git_publish
+from workspace import project_folder_name, project_repo_path, repo_folder_name, repo_inside_project
+from tools.git_publish import run_git_commit, run_git_publish
 
 
 def sync_project_skills(project) -> Optional[Dict[str, Any]]:
@@ -101,7 +103,11 @@ def clone_repo(project, ws_folder: Path) -> Dict[str, Any]:
     if not repo.url:
         raise ServiceError(400, "No repo URL configured")
 
-    clone_dir = ws_folder / (repo.local_path or "repo")
+    # Inside the project folder, in a folder named after the repository:
+    # where connect-repo and import-from-repo put theirs, where the Files tab
+    # looks and where an agent working in the project folder finds the code.
+    local_path = project_repo_path(project, ws_folder=ws_folder)
+    clone_dir = ws_folder / local_path
     if clone_dir.exists():
         raise ServiceError(409, f"Target directory already exists: {clone_dir}")
 
@@ -112,14 +118,101 @@ def clone_repo(project, ws_folder: Path) -> Dict[str, Any]:
         status = 504 if "timed out" in str(e) else 500
         raise ServiceError(status, str(e))
 
-    return {"cloned": True, "path": str(clone_dir), "output": output,
+    # The skill sync below finds the clone by the project's local path, which
+    # the route stores only after this returns.
+    repo.local_path = local_path
+    return {"cloned": True, "path": str(clone_dir), "local_path": local_path, "output": output,
             "skills": sync_project_skills(project)}
+
+
+def move_repo_into_project(project, ws_folder: Path, *, name: Optional[str] = None,
+                           shared: bool = False) -> Optional[str]:
+    """Put a project's repository where it belongs: inside the project
+    folder, in a folder named after the repository.
+
+    A clone used to be able to land beside the project folder
+    (``<workspace>/repo``: clone-repo with no local path, the system
+    workspace's copy). An agent working in the project folder never saw it.
+    This moves such a checkout to ``<project folder>/<repository name>`` and
+    returns the new ``repo.local_path`` for the caller to store; ``name``
+    replaces the name read from the repository's URL.
+
+    None, and nothing moved, when there is nothing to do or it is not safe:
+    no recorded path, one already inside the project folder, a path that is
+    not a real folder inside the workspace (missing, a link, the workspace
+    itself), a target that already exists, or ``shared`` (another project
+    records the same folder).
+    """
+    recorded = str(getattr(project.repo, "local_path", None) or "").strip().strip("/")
+    if not recorded or repo_inside_project(project, recorded) or shared:
+        return None
+    source = ws_folder / recorded
+    try:
+        ws_real = ws_folder.resolve()
+        if source.is_symlink() or not source.is_dir() or ws_real not in source.resolve().parents:
+            return None
+    except OSError:
+        return None
+    folder = project_folder_name(project.name)
+    wanted = name or repo_folder_name(getattr(project.repo, "url", None),
+                                      getattr(project.repo, "remote_id", None), recorded)
+    local_path = f"{folder}/{repo_folder_name(wanted)}"
+    target = ws_folder / local_path
+    if target.exists() or target.is_symlink():
+        return None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if (ws_folder / folder).is_symlink():
+            return None  # an attached project: its folder is someone else's directory
+        try:
+            source.rename(target)
+        except OSError:
+            import shutil
+            shutil.move(str(source), str(target))
+    except OSError as exc:
+        logging.getLogger(__name__).warning(
+            "could not move the repository of project %s from %s to %s: %s",
+            getattr(project, "id", "?"), source, target, exc)
+        return None
+    return local_path
+
+
+def move_repos_into_projects() -> List[Dict[str, str]]:
+    """Every project whose repository lies outside its project folder gets it
+    moved in (:func:`move_repo_into_project`), and its record updated. Run at
+    startup; a second run finds nothing. Returns what moved."""
+    from projects.storage import ProjectStore
+    from workspace import get_workspace_folder
+    store = ProjectStore()
+    projects = store.list()
+    used: Dict[tuple, int] = {}
+    for p in projects:
+        rel = str(getattr(p.repo, "local_path", None) or "").strip().strip("/")
+        if rel:
+            used[(p.workspace, rel)] = used.get((p.workspace, rel), 0) + 1
+    moved: List[Dict[str, str]] = []
+    for p in projects:
+        rel = str(getattr(p.repo, "local_path", None) or "").strip().strip("/")
+        if not rel or repo_inside_project(p, rel):
+            continue
+        ws_folder = get_workspace_folder(p.workspace)
+        if ws_folder is None:
+            continue
+        try:
+            local_path = move_repo_into_project(p, ws_folder, shared=used.get((p.workspace, rel), 0) > 1)
+            if local_path:
+                store.update(p.id, repo={"local_path": local_path})
+                moved.append({"project_id": p.id, "from": rel, "to": local_path})
+        except Exception:  # noqa: BLE001 - one project must not stop the others
+            logging.getLogger(__name__).warning("could not move the repository of project %s", p.id,
+                                                exc_info=True)
+    return moved
 
 
 def git_status(project, ws_folder: Path) -> Dict[str, Any]:
     """``GET /{project_id}/git-status``: branch, short status and recent log
     for the project's local repo."""
-    repo_path = ws_folder / (project.repo.local_path or "repo")
+    repo_path = ws_folder / project_repo_path(project, ws_folder=ws_folder)
     if not repo_path.exists():
         raise ServiceError(404, "Repo directory not found. Clone first.")
 
@@ -141,14 +234,19 @@ def git_status(project, ws_folder: Path) -> Dict[str, Any]:
 
     return {
         "branch": branch.stdout.strip(),
-        "status": status.stdout.strip(),
+        # Only the end is trimmed: the first two characters of a short status
+        # line are its status columns, and a file changed but not staged
+        # starts with a space (" M path"). Stripping both ends took that
+        # space off the first line alone, so it stood one column to the left
+        # of the lines under it.
+        "status": status.stdout.rstrip(),
         "recent_commits": log.stdout.strip(),
     }
 
 
 def git_pull(project, ws_folder: Path) -> Dict[str, Any]:
     """``POST /{project_id}/git-pull``: pull the project's local repo."""
-    repo_path = ws_folder / (project.repo.local_path or "repo")
+    repo_path = ws_folder / project_repo_path(project, ws_folder=ws_folder)
     if not repo_path.exists():
         raise ServiceError(404, "Repo directory not found")
 
@@ -164,14 +262,16 @@ def git_pull(project, ws_folder: Path) -> Dict[str, Any]:
 def publish(
     project_id: str, *, branch: Optional[str], title: str, body: str = "",
     base: Optional[str] = None, draft: bool = True, open_pr: bool = True,
+    paths: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """``POST /{project_id}/git/publish``: commit, push a branch and open a
     PR/MR, via ``tools.git_publish.run_git_publish`` — the same function the
     ``git_publish`` agent tool calls, so the branch-protection refusals apply
-    identically here."""
+    identically here. ``paths`` names the files the commit takes (None:
+    every change)."""
     result = run_git_publish(
         project_id, branch=branch, title=title, body=body,
-        base=base, draft=draft, open_pr=open_pr,
+        base=base, draft=draft, open_pr=open_pr, paths=paths,
     )
     if not result.get("ok"):
         status = 404 if result.get("code") in ("not_found", "unresolved_remote", "no_remote") else 400
@@ -179,7 +279,19 @@ def publish(
     return result
 
 
+def commit_branch(project_id: str, *, branch: Optional[str], title: str,
+                  paths: Optional[List[str]] = None) -> Dict[str, Any]:
+    """``POST /{project_id}/git/commit``: commit the project's changes to a
+    branch on this machine, pushing nothing
+    (``tools.git_publish.run_git_commit``). ``paths`` names the files the
+    commit takes (None: every change)."""
+    result = run_git_commit(project_id, branch=branch, title=title, paths=paths)
+    if not result.get("ok"):
+        raise ServiceError(404 if result.get("code") == "not_found" else 400, result.get("error"))
+    return result
+
+
 __all__ = [
     "repo_provider", "run_issue_sync", "sync_issues", "resolve_repo_info",
-    "clone_from_provider", "clone_repo", "git_status", "git_pull", "publish",
+    "clone_from_provider", "clone_repo", "git_status", "git_pull", "publish", "commit_branch",
 ]

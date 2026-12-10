@@ -86,8 +86,11 @@ Cloud and Gitea the same as for GitHub.
 
 The `git_publish` tool and the same action as a button on the project page
 enforce: no force pushes, never the default branch, never `.env` or `id_rsa*`,
-and a description built from the task when left blank. It is classified as able
-to send data outside and is always on the approval list.
+and a description built from the task when left blank. Every change in the
+working tree goes into the commit unless `paths` names the files to take (the
+tool's argument; the files ticked in the page's commit window): the others
+stay changed, uncommitted. It is classified as able to send data outside and
+is always on the approval list.
 
 ## Telegram
 

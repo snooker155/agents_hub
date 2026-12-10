@@ -32,7 +32,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from langchain_core.tools import tool
@@ -85,12 +85,12 @@ def _resolve_project(ref: str):
 
 
 def _repo_dir(project):
-    from workspace import get_workspace_folder
+    from workspace import get_workspace_folder, project_repo_path
 
     ws_folder = get_workspace_folder(project.workspace)
     if ws_folder is None:
         return None
-    return ws_folder / (project.repo.local_path or "repo")
+    return ws_folder / project_repo_path(project, ws_folder=ws_folder)
 
 
 def _current_task_context() -> Optional[Dict[str, str]]:
@@ -157,12 +157,19 @@ def _default_branch_name(task_ctx: Optional[Dict[str, str]], title: str) -> str:
 def run_git_publish(
     project: str, *, branch: Optional[str] = None, title: str, body: str = "",
     base: Optional[str] = None, draft: bool = True, open_pr: bool = True,
+    paths: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Shared implementation behind the ``git_publish`` tool and the dashboard route.
 
     One function so the branch-protection refusals apply identically whether
     the call came from an agent or a person pressing the button on the
     project page — see dashboard/backend/routes/projects.py.
+
+    ``paths`` (the tool's argument, and the files ticked in the dashboard's
+    commit window) names the files the commit takes, inside the repository:
+    the other changes stay in the working tree. None commits every change;
+    an empty list commits nothing and only sends the branch's commits no
+    remote has.
     """
     from connectors.git import git_ops
     from connectors.git.git_ops import GitOpsError
@@ -220,15 +227,22 @@ def run_git_publish(
                 "through the Projects page first",
                 code="no_remote",
             )
-        # No provider to ask for the repo's default branch, so the branch
-        # that happens to be checked out when the publish starts stands in for
-        # it: refusing to reuse it as the new branch's name is the same
-        # protection in spirit (never push straight onto the branch a review
-        # would otherwise gate), just without a provider call to confirm it.
-        try:
-            repo_default = git_ops.current_branch(repo_dir) or None
-        except GitOpsError:
-            repo_default = None
+        # No provider to ask for the repo's default branch, so a stand-in is
+        # refused as the new branch's name: the same protection in spirit
+        # (never push straight onto the branch a review would otherwise
+        # gate), just without a provider call to confirm it.
+        # What is known without one comes first: the branch the project
+        # follows, then the remote's default as the clone recorded it. The
+        # checked-out branch is the last resort only, since after a commit
+        # made on this machine (run_git_commit) it is the very branch being
+        # published.
+        repo_default = (str(getattr(proj.repo, "branch", "") or "").strip()
+                        or git_ops.remote_default_branch(repo_dir))
+        if not repo_default:
+            try:
+                repo_default = git_ops.current_branch(repo_dir) or None
+            except GitOpsError:
+                repo_default = None
 
     target_base = (base or "").strip() or repo_default
     task_ctx = _current_task_context()
@@ -251,7 +265,16 @@ def run_git_publish(
 
     try:
         git_ops.create_branch(repo_dir, branch_name)
-        commit_sha = git_ops.commit_all(repo_dir, title)
+        try:
+            commit_sha = _commit(repo_dir, title, paths)
+        except git_ops.NothingToCommit:
+            # A clean tree is still a publish when the branch carries commits
+            # no remote has: the ones made on this machine alone
+            # (run_git_commit below), sent now. A branch with nothing new on
+            # it is refused as before.
+            if not git_ops.unpublished_commits(repo_dir, branch_name):
+                raise
+            commit_sha = git_ops.head_sha(repo_dir)
         git_ops.push(repo_dir, branch_name, provider=provider_name if has_provider else None,
                      workspace=proj.workspace)
     except GitOpsError as e:
@@ -298,6 +321,65 @@ def run_git_publish(
     return _ok(result)
 
 
+def _commit(repo_dir, title: str, paths: Optional[List[str]]) -> Optional[str]:
+    """One commit of every change (``paths`` None) or of the named files alone."""
+    from connectors.git import git_ops
+
+    if paths is None:
+        return git_ops.commit_all(repo_dir, title)
+    return git_ops.commit_paths(repo_dir, title, paths)
+
+
+def run_git_commit(project: str, *, branch: Optional[str] = None, title: str,
+                   paths: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Commit the project's changes to a branch on this machine: nothing is
+    pushed, no pull/merge request is opened. The dashboard's "commit locally"
+    (``POST /api/projects/{id}/git/commit``); not an agent tool.
+
+    The branch is created when it does not exist and reused when it does, so
+    a second commit lands on the branch the first one made. As with a publish
+    the repository's default branch is refused: the branch the project
+    follows (``repo.branch``) and the remote's default as the clone recorded
+    it, or ``main``/``master`` when neither is known. The same denylist is
+    never staged (connectors/git/git_ops.py). ``run_git_publish`` sends such
+    a branch later, with or without new changes.
+
+    ``paths`` names the files the commit takes, inside the repository, and
+    leaves the other changes in the working tree; None commits every change.
+    """
+    from connectors.git import git_ops
+    from connectors.git.git_ops import GitOpsError
+
+    if not title.strip():
+        return _err("title is required: it becomes the commit message")
+
+    proj = _resolve_project(project)
+    if proj is None:
+        return _err(f"No project found matching {project!r}", code="not_found")
+    repo_dir = _repo_dir(proj)
+    if repo_dir is None or not repo_dir.exists():
+        return _err(f"Repo directory not found for project {proj.name!r}. Clone it first.", code="not_found")
+
+    branch_name = (branch or "").strip() or _default_branch_name(None, title)
+    protected = {b for b in (
+        str(getattr(proj.repo, "branch", "") or "").strip(),
+        git_ops.remote_default_branch(repo_dir) or "",
+    ) if b} or {"main", "master"}
+    if branch_name in protected:
+        return _err(
+            f"Refusing to commit onto the repo's default branch ({branch_name!r}). "
+            "Name another branch: the changes go to a branch of their own.",
+            code="branch_protection",
+        )
+    try:
+        git_ops.create_branch(repo_dir, branch_name)
+        commit_sha = _commit(repo_dir, title, paths)
+    except GitOpsError as e:
+        return _err(str(e), code="git_error")
+    record_entity("project", proj.id, "updated", proj.name)
+    return _ok({"branch": branch_name, "commit": commit_sha, "pushed": False, "pr_url": None})
+
+
 class GitPublishInput(BaseModel):
     project: str = Field(..., description="Project id or name to publish from")
     branch: Optional[str] = Field(
@@ -315,12 +397,23 @@ class GitPublishInput(BaseModel):
     base: Optional[str] = Field(None, description="Target branch for the PR/MR; defaults to the repo's default branch")
     draft: bool = Field(True, description="Open the PR/MR as a draft")
     open_pr: bool = Field(True, description="Open a pull/merge request after pushing; false just commits and pushes")
+    paths: Optional[List[str]] = Field(
+        None,
+        description=(
+            "Files to commit, as paths from the repository's root (the way `git status` "
+            "names them); every other change stays in the working tree, uncommitted. "
+            "For a renamed file give both its old and its new path. Omit to commit "
+            "every change. An empty list commits nothing and only pushes the commits "
+            "the branch already has"
+        ),
+    )
 
 
 @tool("git_publish", args_schema=GitPublishInput)
 def git_publish(
     project: str, branch: Optional[str] = None, title: str = "", body: str = "",
     base: Optional[str] = None, draft: bool = True, open_pr: bool = True,
+    paths: Optional[List[str]] = None,
 ) -> str:
     """Commit the project's working tree, push a branch, and open a pull/merge request.
 
@@ -342,6 +435,11 @@ def git_publish(
     Leave `body` empty to have it built from the task you are working on: its
     title, description and result so far. Or write your own summary.
     Set `open_pr=False` to just commit and push without opening anything.
+
+    By default every change in the working tree goes into the commit. Give
+    `paths` to commit only some files, for instance when the tree also holds
+    changes that belong to another piece of work: the files you do not name
+    stay changed and uncommitted. The denylist holds for a named file too.
     """
     # Only a project of the run's workspace (common/workspace_scope.py); the
     # shared implementation below also serves the dashboard, for a person.
@@ -352,11 +450,11 @@ def git_publish(
     else:
         result = run_git_publish(
             proj.id, branch=branch, title=title, body=body, base=base,
-            draft=draft, open_pr=open_pr,
+            draft=draft, open_pr=open_pr, paths=paths,
         )
     return json.dumps(result, ensure_ascii=False, indent=2, default=str)
 
 
 GIT_PUBLISH_TOOLS = [git_publish]
 
-__all__ = ["git_publish", "GIT_PUBLISH_TOOLS", "run_git_publish"]
+__all__ = ["git_publish", "GIT_PUBLISH_TOOLS", "run_git_publish", "run_git_commit"]

@@ -34,4 +34,10 @@ describe('UnifiedDiff', () => {
     expect(container.querySelectorAll('span.bg-red-200')).toHaveLength(0);
     expect(screen.getByText('## Role')).toBeInTheDocument();
   });
+
+  it('leaves out what follows the range of a hunk when asked to', () => {
+    render(<UnifiedDiff diff={DIFF} hunkContext={false} />);
+    expect(screen.queryByText('## Role')).not.toBeInTheDocument();
+    expect(screen.getByText('@@ -1,3 +1,3 @@')).toBeInTheDocument();
+  });
 });

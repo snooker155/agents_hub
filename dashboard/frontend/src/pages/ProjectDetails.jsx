@@ -4,12 +4,18 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   getProject, updateProject, deleteProject, getProjectTasks,
   cloneProjectRepo, getProjectGitStatus, pullProjectRepo,
-  getProjectFiles, getProjectFileContent, getProjectFileBlob, getProjectFileId, uploadProjectFile, deleteProjectFile,
-  syncProjectIssues, publishProjectBranch,
+  getProjectFiles, getProjectChanges, getProjectFileContent, getProjectFileBlob, getProjectFileId, uploadProjectFile, deleteProjectFile,
+  syncProjectIssues,
 } from '../api';
 import ImportRepoModal from '../components/ImportRepoModal';
 import DeployPanel from '../components/projects/DeployPanel';
+import ReleasesPanel from '../components/projects/ReleasesPanel';
 import TrackerCard from '../components/projects/TrackerCard';
+import ChangedFileModal from '../components/projects/ChangedFileModal';
+import CommitChangesModal from '../components/projects/CommitChangesModal';
+import ProjectChanges from '../components/projects/ProjectChanges';
+import RecentCommits from '../components/projects/RecentCommits';
+import RepoChanges from '../components/projects/RepoChanges';
 import ProjectGraph from '../components/flow/ProjectGraph';
 import PlannerChat from '../components/flow/PlannerChat';
 import TaskBoard from '../components/TaskBoard';
@@ -20,7 +26,7 @@ import { useWorkspace } from '../components/workspace';
 import {
   FolderGit2, Globe, Server, GitBranch, Github, Gitlab, ChevronLeft,
   RefreshCw, Play, Download, ExternalLink, CheckSquare, AlertCircle,
-  Edit3, Save, X, Send, Code2, BookOpen, FileText, Tag, Clock,
+  Edit3, Save, X, Code2, BookOpen, FileText, Tag, Clock,
   ArrowUpDown, Terminal, Folder, FolderOpen, ChevronRight, ChevronDown,
   Search, ChevronUp, Zap, Link2, PanelRightOpen, PanelRightClose, Trash2, Eye,
   Smartphone, Upload, Loader2,
@@ -35,11 +41,14 @@ import { usePageChatHost } from '../components/pageChat/pageChat';
 import { useI18n } from '../i18n';
 import { useToast, errorDetail } from '../components/toast';
 import PageLoader from '../components/PageLoader';
-import { PHONE_BLEED, PHONE_SOURCE_EDGE, usePhone } from '../lib/phone';
+import { PHONE_BLEED, SOURCE_EDGE, usePhone } from '../lib/phone';
 import { FULL_SCREEN_CLS, useFullScreen } from '../lib/fullScreen';
 import FullScreenButton from '../components/FullScreenButton';
 import ConfirmModal from '../components/ConfirmModal';
 const TABS = ['Overview', 'Tasks', 'Architecture', 'Files'];
+// The project the system workspace seeds: a copy of the hub's own repository
+// (common/system_workspace.py PROJECT_ID).
+const SYSTEM_PROJECT_ID = 'system-agents-hub-copy';
 
 // ── File tree helpers ──────────────────────────────────────────
 const buildFileTree = (paths) => {
@@ -147,6 +156,13 @@ export default function ProjectDetails() {
   const [files, setFiles] = useState([]);
   const [filesLoading, setFilesLoading] = useState(false);
   const [filesError, setFilesError] = useState('');
+  // The Files tab's second view, for a project whose files are in a git
+  // repository: what differs from its last commit (ProjectChanges.jsx).
+  // `changes` is null until read; the switch shows once a repository is found.
+  const [filesView, setFilesView] = useState('files');
+  const [changes, setChanges] = useState(null);
+  const [changesLoading, setChangesLoading] = useState(false);
+  const [changesError, setChangesError] = useState('');
   const [expandedFolders, setExpandedFolders] = useState(new Set());
   const [selectedFilePath, setSelectedFilePath] = useState('');
   // { text, kind, mimeType, truncated } from file-content, and for an image,
@@ -168,17 +184,12 @@ export default function ProjectDetails() {
   const [cloning, setCloning] = useState(false);
   const [pulling, setPulling] = useState(false);
   const [gitMsg, setGitMsg] = useState('');
-  // Publish: commit, push a branch and open a PR/MR. The same refusals the
-  // git_publish tool obeys apply, so the modal only collects the wording.
-  const [showPublish, setShowPublish] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [publishError, setPublishError] = useState('');
-  const [prUrl, setPrUrl] = useState('');
-  // Set instead of prUrl when the repo has a remote but no GitHub/GitLab
-  // provider configured: publish still commits and pushes, it just has no
-  // provider API to ask for a pull/merge request afterwards.
-  const [pushResult, setPushResult] = useState(null);
-  const [publishForm, setPublishForm] = useState({ title: '', body: '', branch: '', base: '', draft: true });
+  // The commit window, opened from the Repository tab (CommitChangesModal):
+  // the repository it was opened for. Its changed files are read from
+  // `changes` as they are now, so the window follows a commit it made.
+  const [commitFor, setCommitFor] = useState(null);
+  // The changed file open in a window there (ChangedFileModal).
+  const [changedFile, setChangedFile] = useState(null);
   const [showConnect, setShowConnect] = useState(false);
   const [syncingIssues, setSyncingIssues] = useState(false);
 
@@ -323,6 +334,21 @@ export default function ProjectDetails() {
     }
   }, [id, loadFileContent, t, linkedFile]);
 
+  const loadChanges = useCallback(async () => {
+    setChangesLoading(true);
+    setChangesError('');
+    try {
+      const { data } = await getProjectChanges(id);
+      setChanges(data);
+    } catch (e) {
+      setChangesError(e.response?.data?.detail || e.message || t('projectDetails.changes.errors.list'));
+    } finally {
+      setChangesLoading(false);
+    }
+  }, [id, t]);
+  const hasRepository = (changes?.repositories?.length || 0) > 0;
+  const showChanges = filesView === 'changes' && hasRepository;
+
   // Files put into the project's folder from here, and one taken out of it:
   // the open one (its bar's button) or, on a wide screen, any in the list (a
   // row's button on hover); asked for again in a modal. An upload opens what
@@ -348,6 +374,7 @@ export default function ProjectDetails() {
       setUploading(false);
     }
     await loadFiles();
+    loadChanges();
     if (last) loadFileContent(last, { link: true, push: phone && !linkedFile });
   };
   const deleteFile = async ({ path, folder }) => {
@@ -369,6 +396,7 @@ export default function ProjectDetails() {
       if (linkedFile) closeFile();
     }
     loadFiles();
+    loadChanges();
   };
 
   const loadTasks = async () => {
@@ -399,8 +427,8 @@ export default function ProjectDetails() {
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- shared loaders, state is set after their awaits */
     if (activeTab === 'Tasks' || activeTab === 'Overview') loadTasks();
-    if (activeTab === 'Files') loadFiles();
-    if (activeTab === 'Repository') loadGitStatus();
+    if (activeTab === 'Files') { loadFiles(); loadChanges(); }
+    if (activeTab === 'Repository') { loadGitStatus(); loadChanges(); }
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps -- only a tab change reloads; the loaders are recreated every render
 
@@ -452,43 +480,11 @@ export default function ProjectDetails() {
     loadGitStatus();
   };
 
-  const handlePublish = async (e) => {
-    e.preventDefault();
-    setPublishing(true);
-    setPublishError('');
-    setPrUrl('');
-    setPushResult(null);
-    try {
-      const { data } = await publishProjectBranch(id, {
-        title: publishForm.title,
-        body: publishForm.body,
-        branch: publishForm.branch || null,
-        base: publishForm.base || null,
-        draft: publishForm.draft,
-      });
-      if (data.pr_url) {
-        setPrUrl(data.pr_url);
-      } else if (data.pushed) {
-        // Either open_pr was false, or there was no provider to ask for a
-        // pull/merge request at all: either way, show what actually landed.
-        setPushResult({ branch: data.branch, remote: data.remote });
-        setGitMsg(data.message || t('projectDetails.publish.pushed'));
-      }
-      loadGitStatus();
-    } catch (e2) {
-      setPublishError(e2.response?.data?.detail || t('projectDetails.errors.publish'));
-    } finally {
-      setPublishing(false);
-    }
-  };
-
   const isConnectedRepo = ['github', 'gitlab', 'bitbucket', 'gitea'].includes(project?.repo?.type) && project?.repo?.remote_id;
   // A repo attached with a remote but no GitHub/GitLab provider still has
   // somewhere to push; it just cannot open a pull/merge request, so the
-  // publish modal offers a reduced, push-only path instead of hiding the
-  // button entirely.
+  // commit window offers it a push and no request.
   const hasRepoRemote = !!project?.repo?.url;
-  const canPublishBranch = isConnectedRepo || hasRepoRemote;
 
   const [deleting, setDeleting] = useState(false);
   const handleDelete = async () => {
@@ -981,6 +977,33 @@ export default function ProjectDetails() {
               <h3 className="min-w-0 flex-1 text-base font-semibold text-gray-800 flex items-center gap-2">
                 <FileText className="w-5 h-5 text-indigo-500" /> {t('projectDetails.projectFiles')}
               </h3>
+              {/* The files as they are, or what changed in them since the
+                  repository's last commit; only a project with a repository
+                  has the second. */}
+              {hasRepository && (
+                <div className="flex shrink-0 rounded-lg border border-gray-200 overflow-hidden text-xs font-semibold" role="group" data-testid="project-files-view">
+                  {[
+                    ['files', FileText, t('projectDetails.changes.viewFiles')],
+                    ['changes', GitBranch, t('projectDetails.changes.viewChanges')],
+                  ].map(([view, Icon, label], i) => (
+                    <button
+                      key={view}
+                      type="button"
+                      onClick={() => { setFilesView(view); if (view === 'changes') loadChanges(); }}
+                      aria-pressed={(showChanges ? 'changes' : 'files') === view}
+                      title={label}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 transition-colors ${i ? 'border-l border-gray-200' : ''} ${
+                        (showChanges ? 'changes' : 'files') === view ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span className="phone:hidden">{label}</span>
+                      {view === 'changes' && changes.files.length > 0 && (
+                        <span className="tabular-nums">{changes.files.length}{changes.truncated ? '+' : ''}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
               <input ref={fileInputRef} type="file" multiple className="hidden" data-testid="project-file-input"
                 onChange={(e) => { uploadFiles(e.target.files); e.target.value = ''; }} />
               <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading}
@@ -1009,17 +1032,30 @@ export default function ProjectDetails() {
                   : t('projectDetails.deleteFileConfirmBody', { path: confirmDelete.path })}
               </ConfirmModal>
             )}
-            {filesLoading ? (
+            {showChanges ? (
+              <ProjectChanges
+                projectId={id}
+                changes={changes}
+                loading={changesLoading}
+                error={changesError}
+                onRefresh={loadChanges}
+                phone={phone}
+                onOpenFile={(path) => {
+                  setFilesView('files');
+                  loadFileContent(path, { link: true, push: phone && !linkedFile });
+                }}
+              />
+            ) : filesLoading ? (
               <p className="text-sm text-gray-400 px-6 pb-6">{t('projectDetails.loadingFiles')}</p>
             ) : filesError ? (
               <p className="text-sm text-red-500 px-6 pb-6">{filesError}</p>
             ) : files.length ? (
               // One block: the list, a divider, the file.
-              <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-0 border-t border-gray-200 overflow-hidden">
-                <div className={`lg:col-span-4 p-2 min-h-0 overflow-y-auto border-b lg:border-b-0 lg:border-r border-gray-200 ${phone && linkedFile ? 'hidden' : ''}`}>
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(18rem,1fr)_minmax(0,5fr)] flex-1 min-h-0 border-t border-gray-200 overflow-hidden">
+                <div className={`p-2 min-h-0 overflow-y-auto border-b lg:border-b-0 lg:border-r border-gray-200 ${phone && linkedFile ? 'hidden' : ''}`}>
                   {renderFileNodes(fileTree)}
                 </div>
-                <div className={fileFull ? FULL_SCREEN_CLS : `lg:col-span-8 min-w-0 min-h-0 flex flex-col ${phone && !linkedFile ? 'hidden' : ''}`}>
+                <div className={fileFull ? FULL_SCREEN_CLS : `min-w-0 min-h-0 flex flex-col ${phone && !linkedFile ? 'hidden' : ''}`}>
                   <div className="px-4 py-2 border-b border-gray-200 bg-gray-50 shrink-0 flex flex-wrap items-center justify-between gap-2">
                     {phone && (
                       <button type="button" onClick={closeFile} title={t('common.back')} aria-label={t('common.back')}
@@ -1079,7 +1115,7 @@ export default function ProjectDetails() {
                       </div>
                     )}
                   </div>
-                  <div className={`${framed ? '' : `p-4 ${PHONE_SOURCE_EDGE}`} flex-1 min-h-0 overflow-auto`}>
+                  <div className={`${framed ? '' : `p-4 ${SOURCE_EDGE}`} flex-1 min-h-0 overflow-auto`}>
                     {fileContentLoading ? (
                       <p className="text-sm text-gray-500 p-4">{t('projectDetails.loading')}</p>
                     ) : fileContentError ? (
@@ -1120,14 +1156,6 @@ export default function ProjectDetails() {
                     <Link2 className="w-3.5 h-3.5" /> <span className="phone:hidden">{t('projectDetails.connectRepository')}</span>
                   </button>
                 )}
-                {canPublishBranch && (
-                  <button title={t('projectDetails.publish.button')}
-                    onClick={() => { setShowPublish(true); setPublishError(''); setPrUrl(''); setPushResult(null); }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 border border-indigo-200 text-indigo-700 text-xs font-medium rounded-lg hover:bg-indigo-50"
-                  >
-                    <Send className="w-3.5 h-3.5" /> <span className="phone:hidden">{t('projectDetails.publish.button')}</span>
-                  </button>
-                )}
                 {isConnectedRepo && (
                   <button title={t('projectDetails.syncIssues')}
                     onClick={handleSyncIssues} disabled={syncingIssues}
@@ -1136,23 +1164,18 @@ export default function ProjectDetails() {
                     <RefreshCw className={`w-3.5 h-3.5 ${syncingIssues ? 'animate-spin' : ''}`} /> <span className="phone:hidden">{syncingIssues ? t('projectDetails.syncing') : t('projectDetails.syncIssues')}</span>
                   </button>
                 )}
-                {project.repo?.url && (
-                  <>
-                    <button title={'Clone'}
-                      onClick={handleClone} disabled={cloning}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50"
-                    >
-                      <Download className="w-3.5 h-3.5" /> <span className="phone:hidden">{cloning ? 'Cloning…' : 'Clone'}</span>
-                    </button>
-                    <button title={'Pull'}
-                      onClick={handlePull} disabled={pulling}
-                      className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 text-xs font-medium rounded-lg hover:bg-gray-50 disabled:opacity-50"
-                    >
-                      <ArrowUpDown className="w-3.5 h-3.5" /> <span className="phone:hidden">{pulling ? 'Pulling…' : 'Pull'}</span>
-                    </button>
-                  </>
+                {/* Pull needs a clone to pull into. Connecting a repository
+                    clones it, so Clone is offered only where there is none
+                    (the note under this card). */}
+                {project.repo?.url && gitStatus && (
+                  <button title={'Pull'}
+                    onClick={handlePull} disabled={pulling}
+                    className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 text-xs font-medium rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" /> <span className="phone:hidden">{pulling ? 'Pulling…' : 'Pull'}</span>
+                  </button>
                 )}
-                <button onClick={loadGitStatus} title={t('common.refresh')} aria-label={t('common.refresh')} className="p-1.5 text-gray-400 hover:text-gray-600 rounded">
+                <button onClick={() => { loadGitStatus(); loadChanges(); }} title={t('common.refresh')} aria-label={t('common.refresh')} className="p-1.5 text-gray-400 hover:text-gray-600 rounded">
                   <RefreshCw className="w-4 h-4" />
                 </button>
               </div>
@@ -1170,145 +1193,67 @@ export default function ProjectDetails() {
               <PageLoader size="sm" label={t('projectDetails.loadingGitStatus')} />
             ) : gitStatus ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-white rounded-xl border border-gray-200 p-5">
-                  <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
-                    {t('projectDetails.branch')}: <span className="text-gray-900 normal-case font-bold">{gitStatus.branch || t('common.unknown')}</span>
-                  </h4>
-                  <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{t('projectDetails.status')}</h4>
-                  <pre className="text-xs bg-gray-50 rounded-lg p-3 whitespace-pre-wrap text-gray-700 max-h-48 overflow-y-auto">
-                    {gitStatus.status || t('projectDetails.cleanWorkingTree')}
-                  </pre>
-                </div>
-                <div className="bg-white rounded-xl border border-gray-200 p-5">
+                {/* What is changed in the repository, and the commit of it. */}
+                <RepoChanges
+                  branch={gitStatus.branch}
+                  statusText={gitStatus.status}
+                  changes={changes}
+                  canPush={hasRepoRemote}
+                  defaultBranch={project.repo?.branch || 'main'}
+                  onCommit={(repo) => setCommitFor({
+                    path: repo.path || '', branch: repo.branch || '', unpublished: repo.unpublished || 0,
+                  })}
+                  onOpenFile={setChangedFile}
+                />
+                {/* No padding under the list: the commits fill the card down
+                    to its bottom edge, however tall the row makes it, and
+                    scroll under that edge. */}
+                <div className="flex flex-col bg-white rounded-xl border border-gray-200 p-5 pb-0 overflow-hidden">
                   <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{t('projectDetails.recentCommits')}</h4>
-                  <pre className="text-xs bg-gray-50 rounded-lg p-3 whitespace-pre-wrap text-gray-700 max-h-48 overflow-y-auto">
-                    {gitStatus.recent_commits || t('projectDetails.noCommits')}
-                  </pre>
+                  <RecentCommits log={gitStatus.recent_commits} emptyText={t('projectDetails.noCommits')} />
                 </div>
               </div>
             ) : (
               <div className="text-center py-8 text-gray-400">
                 <Terminal className="w-10 h-10 mx-auto mb-2 opacity-30" />
                 <p className="text-sm">{t('projectDetails.noLocalRepoFoundClone')}</p>
+                {project.repo?.url && (
+                  <button onClick={handleClone} disabled={cloning} data-testid="project-clone"
+                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" /> {cloning ? t('projectDetails.cloning') : t('projectDetails.clone')}
+                  </button>
+                )}
               </div>
             )}
           </div>
         )}
 
         {activeTab === 'Deploy' && (
-          <DeployPanel project={project} />
+          // The system workspace's project is the hub itself: its Deploy tab
+          // builds versions of the hub and switches between them
+          // (docs/releases.md). Every other project deploys as before.
+          project.id === SYSTEM_PROJECT_ID ? <ReleasesPanel /> : <DeployPanel project={project} />
         )}
 
-        {/* Publish branch modal */}
-        {showPublish && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-            <div className="w-full max-w-lg bg-white rounded-xl shadow-lg border border-gray-200">
-              <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
-                <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
-                  <Send className="w-4 h-4 text-indigo-600" /> {t('projectDetails.publish.title')}
-                </h3>
-                <button onClick={() => setShowPublish(false)} className="text-gray-400 hover:text-gray-600">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <form onSubmit={handlePublish} className="p-5 space-y-4">
-                {!isConnectedRepo && (
-                  <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-2">
-                    {t('projectDetails.publish.noProviderNotice')}
-                  </p>
-                )}
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">
-                    {isConnectedRepo ? t('projectDetails.publish.prTitle') : t('projectDetails.publish.commitMessage')}
-                  </label>
-                  <input
-                    required
-                    value={publishForm.title}
-                    onChange={e => setPublishForm(f => ({ ...f, title: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none"
-                  />
-                </div>
-                {isConnectedRepo && (
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">{t('projectDetails.publish.body')}</label>
-                    <textarea
-                      rows={4}
-                      value={publishForm.body}
-                      onChange={e => setPublishForm(f => ({ ...f, body: e.target.value }))}
-                      placeholder={t('projectDetails.publish.bodyPlaceholder')}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none"
-                    />
-                  </div>
-                )}
-                <div className={isConnectedRepo ? 'grid grid-cols-2 gap-3' : ''}>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">{t('projectDetails.publish.branch')}</label>
-                    <input
-                      value={publishForm.branch}
-                      onChange={e => setPublishForm(f => ({ ...f, branch: e.target.value }))}
-                      placeholder={t('projectDetails.publish.optional')}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none"
-                    />
-                  </div>
-                  {isConnectedRepo && (
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 mb-1">{t('projectDetails.publish.base')}</label>
-                      <input
-                        value={publishForm.base}
-                        onChange={e => setPublishForm(f => ({ ...f, base: e.target.value }))}
-                        placeholder={t('projectDetails.publish.optional')}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none"
-                      />
-                    </div>
-                  )}
-                </div>
-                {isConnectedRepo && (
-                  <label className="flex items-center gap-2 text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={publishForm.draft}
-                      onChange={e => setPublishForm(f => ({ ...f, draft: e.target.checked }))}
-                      className="accent-indigo-600"
-                    />
-                    {t('projectDetails.publish.draft')}
-                  </label>
-                )}
+        {/* A changed file, opened from the Repository tab's list */}
+        {changedFile && (
+          <ChangedFileModal projectId={id} file={changedFile} onClose={() => setChangedFile(null)} />
+        )}
 
-                {publishError && (
-                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2">{publishError}</p>
-                )}
-                {prUrl && (
-                  <p className="text-xs text-green-700 bg-green-50 border border-green-200 rounded-lg p-2">
-                    {t('projectDetails.publish.opened')}{' '}
-                    <a href={prUrl} target="_blank" rel="noreferrer" className="underline font-medium">{prUrl}</a>
-                  </p>
-                )}
-                {pushResult && (
-                  <p className="text-xs text-green-700 bg-green-50 border border-green-200 rounded-lg p-2">
-                    {t('projectDetails.publish.pushedBranch', { branch: pushResult.branch, remote: pushResult.remote })}
-                  </p>
-                )}
-
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowPublish(false)}
-                    className="px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-lg hover:bg-gray-50"
-                  >
-                    {t('common.close')}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={publishing || !publishForm.title.trim()}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {publishing ? t('projectDetails.publish.publishing') : t('projectDetails.publish.button')}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
+        {/* Commit window, from the Repository tab */}
+        {commitFor && (
+          <CommitChangesModal
+            project={project}
+            branch={commitFor.branch}
+            files={(changes?.files || []).filter((f) => f.repository === commitFor.path)}
+            truncated={Boolean(changes?.truncated)}
+            unpublished={commitFor.unpublished}
+            hasRemote={hasRepoRemote}
+            connected={Boolean(isConnectedRepo)}
+            onClose={() => setCommitFor(null)}
+            onDone={() => { loadChanges(); loadGitStatus(); }}
+          />
         )}
 
         {/* Connect repository modal */}

@@ -18,10 +18,18 @@ const ROW_STYLE = {
   add: { row: 'bg-emerald-50', gutter: 'text-emerald-500 bg-emerald-50', sign: 'text-emerald-600', mark: 'bg-emerald-200 rounded-sm' },
 };
 
-export default function UnifiedDiff({ diff, rows: givenRows, className = '' }) {
+// `flush`: no frame of its own, for a pane the diff fills from edge to edge.
+// `hunkContext`: show what follows a hunk's range in its header. A diff of a
+// prompt names the section there. `git diff` puts a line of code there, the
+// nearest one above the hunk that starts at the margin; with no number, right
+// over the hunk's first line, it reads as a line of the file out of place, so
+// a view of a file's diff turns it off.
+export default function UnifiedDiff({
+  diff, rows: givenRows, className = '', flush = false, hunkContext = true,
+}) {
   const rows = useMemo(() => withWordMarks(givenRows || parseUnifiedDiff(diff)), [diff, givenRows]);
   return (
-    <div className={`rounded-lg border border-gray-200 bg-white overflow-hidden ${className}`}>
+    <div className={`${flush ? '' : 'rounded-lg border border-gray-200 '}bg-white overflow-hidden ${className}`}>
       <table className="w-full table-fixed border-collapse font-mono text-[12px] leading-5">
         <colgroup>
           <col className="w-10" />
@@ -37,7 +45,7 @@ export default function UnifiedDiff({ diff, rows: givenRows, className = '' }) {
                   <td colSpan={3} className="px-2 py-0.5 text-center text-gray-300 select-none">⋯</td>
                   <td className="px-2 py-0.5 text-gray-400 truncate">
                     {r.text.replace(/ @@.*$/, ' @@')}
-                    {r.context && <span className="ml-2 text-gray-500">{r.context}</span>}
+                    {hunkContext && r.context && <span className="ml-2 text-gray-500">{r.context}</span>}
                   </td>
                 </tr>
               );

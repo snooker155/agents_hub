@@ -168,6 +168,20 @@ def test_git_status_reports_uncommitted_changes(tmp_path):
     assert "README.md" in result["status"]
 
 
+def test_git_status_keeps_the_status_column_of_the_first_line(tmp_path):
+    """A changed, unstaged file reads " M path": with that space trimmed off
+    the first line alone, it stood one column left of the lines under it."""
+    from projects.git_service import git_status
+
+    _init_repo(tmp_path / "repo")
+    (tmp_path / "repo" / "README.md").write_text("changed\n")
+    (tmp_path / "repo" / "new.txt").write_text("new\n")
+    project = _project("ws", "repo")
+
+    lines = git_status(project, tmp_path)["status"].split("\n")
+    assert lines == [" M README.md", "?? new.txt"]
+
+
 def test_git_status_raises_a_404_service_error_when_the_repo_is_missing(tmp_path):
     from projects.git_service import git_status
 

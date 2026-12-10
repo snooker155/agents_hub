@@ -34,9 +34,18 @@ PUSH_TIMEOUT = 120
 # depth, not just the repo root.
 DENYLIST_PATTERNS = (":(glob)**/.env", ":(glob)**/*.pem", ":(glob)**/id_rsa*")
 
+# The tree with nothing in it: what a repository without a commit is compared to.
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 
 class GitOpsError(Exception):
     """Raised when a git command fails (message is UI-safe)."""
+
+
+class NothingToCommit(GitOpsError):
+    """``commit_all`` found no change to commit. Apart from the other
+    failures so a publish can tell "the tree is clean" from "git broke": a
+    branch committed earlier and never pushed is still worth pushing."""
 
 
 def _auth_args(provider: Optional[str], workspace: Optional[str] = None) -> list[str]:
@@ -175,11 +184,20 @@ def commit_all(
     if staged.returncode != 0:
         raise GitOpsError(staged.stderr.strip() or "git diff --cached failed")
     if not staged.stdout.strip():
-        raise GitOpsError("nothing to commit — the working tree matches HEAD (after removing denylisted files)")
+        raise NothingToCommit("nothing to commit — the working tree matches HEAD (after removing denylisted files)")
 
+    return _commit(repo_dir, message, author=author)
+
+
+def _commit(repo_dir: Path, message: str, *, author: Optional[str] = None,
+            only: Optional[list[str]] = None) -> Optional[str]:
+    """``git commit`` and the sha it made. ``only`` names the files the
+    commit takes (pathspecs, ``git commit --only``); without it, the index."""
     commit_args = ["git", "commit", "-m", message]
     if author:
         commit_args.extend(["--author", author])
+    if only:
+        commit_args.extend(["--only", "--", *only])
     commit_result = _run(commit_args, cwd=repo_dir, timeout=COMMIT_TIMEOUT)
     if commit_result.returncode != 0:
         raise GitOpsError(commit_result.stderr.strip() or "git commit failed")
@@ -188,6 +206,108 @@ def commit_all(
     if sha_result.returncode != 0:
         raise GitOpsError(sha_result.stderr.strip() or "git rev-parse HEAD failed")
     return sha_result.stdout.strip() or None
+
+
+def _literal(path: str) -> str:
+    """A pathspec that names exactly *path*: no glob, no pathspec magic, so
+    ``[id].tsx`` or ``:x`` is that file and nothing else."""
+    return f":(literal){path}"
+
+
+def commit_paths(
+    repo_dir: Path, message: str, paths: list[str], *, author: Optional[str] = None,
+) -> Optional[str]:
+    """Commit the changes of the named files alone; every other change stays
+    in the working tree (and in the index, when it was staged), uncommitted.
+
+    ``paths`` are files inside the repository, relative to its root, as
+    ``git status`` names them: a changed, deleted or untracked file. A rename
+    is two of them, where the file was and where it is now. A folder takes
+    what is under it. The denylist and the repository's own .gitignore hold
+    here as in ``commit_all``: such a file is left out even when named.
+    Raises NothingToCommit when no path is given or none of them differs
+    from HEAD.
+    """
+    wanted: list[str] = []
+    for raw in paths or []:
+        path = str(raw or "").strip()
+        if not path:
+            continue
+        if "\0" in path or path.startswith("/") or ".." in Path(path).parts:
+            raise GitOpsError(f"not a path inside the repository: {path!r}")
+        if path not in wanted:
+            wanted.append(path)
+    if not wanted:
+        raise NothingToCommit("nothing to commit — no file was chosen")
+
+    specs = [_literal(p) for p in wanted]
+    # The denylist as exclusions beside the chosen paths (":(glob)x" →
+    # ":(exclude,glob)x"), so a named secret, or one under a named folder,
+    # is neither staged nor listed below.
+    denied = [f":(exclude,{pattern[2:]}" for pattern in DENYLIST_PATTERNS]
+
+    # git commits a path it follows straight from the working tree; a file
+    # it does not follow yet has to be staged first.
+    new = _run(["git", "ls-files", "--others", "--exclude-standard", "-z", "--", *specs, *denied],
+               cwd=repo_dir, timeout=10)
+    if new.returncode != 0:
+        raise GitOpsError(new.stderr.strip() or "git ls-files failed")
+    untracked = [name for name in new.stdout.split("\0") if name]
+    if untracked:
+        add_result = _run(["git", "add", "--", *map(_literal, untracked)], cwd=repo_dir, timeout=COMMIT_TIMEOUT)
+        if add_result.returncode != 0:
+            raise GitOpsError(add_result.stderr.strip() or "git add failed")
+
+    # Which of the chosen files differ from HEAD, staged or not. Renames are
+    # not paired up, so a file moved away is listed as deleted and goes into
+    # the commit beside its new place.
+    has_head = _run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=repo_dir, timeout=10)
+    base = "HEAD" if has_head.returncode == 0 else EMPTY_TREE
+    changed = _run(["git", "diff", base, "--name-only", "--no-renames", "-z", "--", *specs, *denied],
+                   cwd=repo_dir, timeout=10)
+    if changed.returncode != 0:
+        raise GitOpsError(changed.stderr.strip() or "git diff failed")
+    files = [name for name in changed.stdout.split("\0") if name]
+    if not files:
+        raise NothingToCommit("nothing to commit — the chosen files match HEAD (after removing denylisted files)")
+
+    return _commit(repo_dir, message, author=author, only=[_literal(name) for name in files])
+
+
+def head_sha(repo_dir: Path) -> Optional[str]:
+    """The commit the working tree is on."""
+    result = _run(["git", "rev-parse", "HEAD"], cwd=repo_dir, timeout=10)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or "git rev-parse HEAD failed")
+    return result.stdout.strip() or None
+
+
+def unpublished_commits(repo_dir: Path, branch: str) -> int:
+    """How many commits of local branch *branch* no remote branch has yet: the
+    ones a commit made on this machine alone left waiting for a push. 0 when
+    the branch does not exist."""
+    result = _run(
+        ["git", "rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes"],
+        cwd=repo_dir, timeout=10,
+    )
+    if result.returncode != 0:
+        return 0
+    try:
+        return int(result.stdout.strip() or 0)
+    except ValueError:
+        return 0
+
+
+def remote_default_branch(repo_dir: Path) -> Optional[str]:
+    """The remote's default branch as this clone recorded it
+    (``refs/remotes/origin/HEAD``), with no call to the remote. None when the
+    clone has no such record (a repository made by ``git init``, say)."""
+    result = _run(
+        ["git", "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+        cwd=repo_dir, timeout=10,
+    )
+    name = result.stdout.strip() if result.returncode == 0 else ""
+    return name.split("/", 1)[1] if "/" in name else (name or None)
 
 
 def push(repo_dir: Path, branch: str, *, provider: Optional[str] = None, set_upstream: bool = True,

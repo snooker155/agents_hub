@@ -190,3 +190,61 @@ def test_delete_takes_a_folder_with_its_files_but_never_the_project_folder(proje
         run(projects_routes.delete_project_file(proj.id, path="../.."))
     assert err.value.status_code == 403
     assert (root / "README.md").exists()
+
+
+def test_the_repository_is_a_folder_of_the_project_named_after_it(project):
+    """A project's repository is inside the project folder, in a folder named
+    after the repository (workspace.project_repo_path). So the Files tab
+    needs nothing special for it: its files are listed with the project's,
+    read, named by id, uploaded into and deleted from like any other. Only
+    the checkout as a whole cannot be deleted from here."""
+    from starlette.datastructures import UploadFile
+    import io
+
+    proj, root = project
+    repo = root / "site-app"
+    (repo / "src").mkdir(parents=True)
+    (repo / "README.md").write_text("# Repo", encoding="utf-8")
+    (repo / "src" / "lib.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / ".git").mkdir()
+    (repo / ".git" / "HEAD").write_text("ref", encoding="utf-8")
+    ProjectStore().update(proj.id, repo={"url": "https://github.com/acme/site-app.git"})
+    from workspace import project_repo_path
+    assert project_repo_path(ProjectStore().get(proj.id)) == "Site/site-app"
+
+    listed = run(projects_routes.list_project_files(proj.id))["files"]
+    assert listed == ["README.md", "index.html", "logo.png", "site-app/README.md",
+                      "site-app/src/lib.py", "src/app.py"]
+
+    body = run(projects_routes.get_project_file_content(proj.id, "site-app/src/lib.py"))
+    assert body["path"] == "site-app/src/lib.py" and body["content"] == "x = 1\n"
+    got = run(projects_routes.get_project_file_id(proj.id, "site-app/src/lib.py"))
+    assert run(projects_routes.list_project_files(proj.id))["ids"] == {"site-app/src/lib.py": got["file_id"]}
+
+    made = run(projects_routes.upload_project_file(
+        proj.id, UploadFile(file=io.BytesIO(b"n"), filename="n.md"), "site-app/docs"))
+    assert made["path"] == "site-app/docs/n.md" and (repo / "docs" / "n.md").read_bytes() == b"n"
+    gone = run(projects_routes.delete_project_file(proj.id, path="site-app/docs"))
+    assert gone == {"deleted": True, "path": "site-app/docs", "type": "directory"}
+    assert not (repo / "docs").exists()
+
+    with pytest.raises(HTTPException) as err:
+        run(projects_routes.delete_project_file(proj.id, path="site-app"))
+    assert err.value.status_code == 400 and repo.is_dir()
+
+
+def test_a_folder_beside_the_project_folder_is_not_part_of_it(project):
+    """Nothing outside the project folder is shown or reachable, whatever the
+    project records as its repository."""
+    proj, root = project
+    outside = root.parent / "repo"
+    outside.mkdir()
+    (outside / "secret.md").write_text("s", encoding="utf-8")
+    ProjectStore().update(proj.id, repo={"local_path": "repo"})
+    assert "repo/secret.md" not in run(projects_routes.list_project_files(proj.id))["files"]
+    with pytest.raises(HTTPException) as err:
+        run(projects_routes.get_project_file_content(proj.id, "repo/secret.md"))
+    assert err.value.status_code == 404
+    with pytest.raises(HTTPException) as err:
+        run(projects_routes.get_project_file_content(proj.id, "repo/../../outside.txt"))
+    assert err.value.status_code == 403
