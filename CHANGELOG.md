@@ -50,6 +50,56 @@ turns that section into the next release.
   gets an override or drops the delegate (docs/hooks.md, "One yes for a list
   of commands").
 
+- A task that writes code works in a copy of the repository of its own, so
+  tasks of one project run at the same time. A project has one working copy
+  and every agent wrote there, on whatever branch was checked out: two
+  tasks' changes lay in the same tree, two tasks running together wrote
+  over each other, and a person sorted the files out by hand in the commit
+  window. Before the first run of an agent that can commit, the hub now
+  makes the task a folder, `<workspace>/.tasks/<project folder>/<task key>/`,
+  with a copy of the project's repository in it (`git clone --local`: a
+  `.git` of its own, which a run in a container needs, since it sees its
+  folder alone). The copy starts from the branch the project's working copy
+  is on, or from the branch of a task this one depends on. Every run of the
+  task works there, the reviewer's too; a subtask works in the folder of
+  the top task of its tree. The project's own working copy is never
+  switched or written to by a task. The folder is removed when nothing
+  would be lost with it: after a run that changed nothing, when the task is
+  done or deleted and everything in it is committed and in the project's
+  repository (tasks/branch.py, docs/tasks.md, "The task's branch").
+
+- A coding agent commits its work to a branch of its task, and the hub
+  commits nothing. The new tool `commit_task_work` commits what is changed
+  in the task's copy to `agent/<task key>-<title>`, made on the first
+  commit, and brings the branch into the project's repository under the
+  same name, where the Repository tab lists it and can push it
+  (tools/task_commit.py). The SWE agent holds it and commits when its
+  checks pass and after every fix; the Code Reviewer holds it for work it
+  passed that nobody committed. Left out of a commit: installed packages
+  (`node_modules`, `.venv`), `.env` and keys, what `.gitignore` excludes.
+  It never pushes. A run that ends without committing leaves its changes in
+  the task's folder. The task page shows the branch, its commits and
+  whether a review has passed them, and the task carries the record as
+  `git`. A project switches all of this off on its Repository tab
+  (`task_branches` on `PUT /api/projects/{id}`).
+
+- A project's own checks. The Repository tab has a card, **Checks and task
+  branches**, with two lists of commands: what installs the things the
+  checks need, and the checks themselves, the build, the tests, the linter
+  (`checks` on `PUT /api/projects/{id}`: `setup` and `commands`, at most 6
+  each). An agent working on a task of the project reads them in its
+  instruction and runs them before it reports; the SWE agent now holds
+  `run_commands` for that, behind the same approval as `run_shell`. The
+  reviewer is given them as the list of its one `run_commands` call, and
+  the hub reads the result itself: a `reviewed` verdict counts only when
+  every check exited 0 in the reviewer's own run. Over a failed check the
+  verdict becomes a block that names the command, its exit code and the end
+  of its output, which the orchestrator sends back to the developer like
+  any other finding; with no check run at all the block says so and waits
+  for a person. Before, an agent guessed the commands, and a project whose checks
+  could not start passed its review with none run. The hub still starts no
+  command itself (docs/projects.md, "The project's own checks").
+
 - The agents image holds Node.js 22 with `npm`, and `pytest`. In docker
   mode an agent's commands run in that image, and without them a web
   frontend's checks could not run there at all and `system_run_tests` ended
@@ -182,6 +232,20 @@ turns that section into the next release.
   `LLAMA_SERVER_BIN` (the docker image).
 
 ### Changed
+
+- The Code Reviewer no longer starts by itself. The hub started it when a
+  flow, a team or a loop resolved a task, and after an orchestrator's
+  follow-up that had not chained it. Now the hub starts no review at all:
+  the orchestrator assigns the reviewer after a developer's work that
+  changed code (its instructions say so), or a person does. A flow that
+  needs a review has the reviewer as one of its nodes. The limit on reviews
+  of one task is counted where the reviewer is assigned: a fourth assignment
+  in a row is refused with a 409 and blocks the task for a person, where the
+  next automatic start did. A passed review ends the count, and a person
+  assigning the task starts it over. A reviewer that ends without a verdict
+  returns the task to `resolved` in every follow-up mode, and a blocked or
+  passed review releases the reviewer's assignment in every mode
+  (docs/tasks.md, "The review cycle").
 
 - On a task's History tab the filter (all, comments, results, events) stands
   beside the heading; it was at the card's far edge.
@@ -523,6 +587,20 @@ turns that section into the next release.
   projects and deployments keep theirs.
 
 ### Fixed
+
+- A task in auto mode whose run is in a container left no record of the
+  commands auto mode let through. The run has no database, the approval row
+  was written straight into it, and each such command ended as a warning
+  with a stack in the run's log and no row on the task (the command itself
+  ran). The row is now written by the hub (`record_approved` in
+  common/auto_mode.py).
+
+- A check in a long `run_commands` result is no longer lost to the record.
+  A result past the size a run keeps whole is replaced by its start and its
+  end, and a command whose section fell into the cut had no exit code left
+  for the grader or the reviewer to read. The result now opens with every
+  command's exit code, a line each, and the record is read from that list
+  where a section is gone.
 
 - On the Deploy tab of the system workspace's project the reason no version
   can be made primary is said in the page's language. The server's English

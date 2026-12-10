@@ -55,6 +55,7 @@ export default {
   get_agent_status_tool: { label: 'Agentenstatus abrufen', description: 'Liefert den letzten Laufstatus des Agenten einer Aufgabe.' },
   wait_for_agent_tool: { label: 'Auf Agent warten', description: 'Wartet kurz und meldet dann den Agentenstatus der Aufgabe.' },
   delegate_task_tool: { label: 'Delegieren (Unteraufgabe)', description: 'Gibt einen Teil der Aufgabe an einen anderen Agenten und erhält das Ergebnis.' },
+  commit_task_work: { label: 'Arbeit der Aufgabe committen', description: 'Was die Aufgabe im Repository des Projekts geändert hat, in den Branch dieser Aufgabe committen. Pusht nie.' },
   list_models_tool: { label: 'Verfügbare Modelle', description: 'Listet die Modelle, auf denen ein Delegierter laufen darf.' },
   handoff_to_agent: { label: 'An Agent übergeben', description: 'Übergibt das Gespräch an eines der Übergabeziele.' },
   list_agents_tool: { label: 'Verfügbare Agenten', description: 'Listet alle Agenten aus der Registry.' },

@@ -441,6 +441,16 @@ class Task(BaseModel):
     # inherits them like it inherits the money cap.
     file_ids: List[str] = Field(default_factory=list, description="Workspace file ids attached to the task")
 
+    # The task's own copy of its project's repository and its branch
+    # (tasks/branch.py), kept on the top task of a tree: its subtasks work in
+    # the same folder and commit to the same branch. Shape: {"folder" (inside
+    # the workspace's folder; absent once it was removed), "repo" (the copy's
+    # folder name in it), "base" (the branch the copy started from),
+    # "base_sha", "branch", "head", "commits": [{"sha", "task_id", "run_id",
+    # "agent", "files", "files_count", "at", "reviewed"}], "at_start" (the
+    # commit a run started on)}. None until a run that commits starts.
+    git: Optional[Dict[str, Any]] = Field(default=None, description="The task's own copy of its project's repository, its branch and commits")
+
     # Resources a deployment (plans/) attaches to the runs of this task only:
     # secret names handed to the run on top of the agent's own allowlist, and
     # shared memory pools bound for these runs instead of the agent's own

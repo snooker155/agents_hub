@@ -35,6 +35,22 @@ const SENTENCES = {
   history_cleared: 'historyCleared',
 };
 
+// Sentences that carry what the entry holds: the task's own copy of the
+// repository and the commits an agent made on its branch (tasks/branch.py),
+// and how a review ended (managers/runs/task_finalize.py, tasks/review.py).
+const short = (sha) => String(sha || '').slice(0, 8);
+const DETAILED = {
+  git_commit: (e) => (Number(e.files) > 0
+    ? ['committed', { count: e.files, branch: e.branch, sha: short(e.sha) }]
+    : ['committedOwn', { branch: e.branch, sha: short(e.sha) }]),
+  git_folder: (e) => ['ownCopy', { folder: e.folder, base: e.base }],
+  git_folder_removed: () => ['ownCopyRemoved', {}],
+  git_reviewed: (e) => ['commitsReviewed', { branch: e.branch, sha: short(e.sha) }],
+  review_checks_failed: () => ['reviewChecksFailed', {}],
+  review_no_verdict: () => ['reviewNoVerdict', {}],
+  review_cycle_limit: () => ['reviewCycleLimit', {}],
+};
+
 // The text of an entry, without its time: what happened, the agent beside it.
 export function ActivityText({ entry, agent }) {
   const { t } = useI18n();
@@ -77,6 +93,10 @@ export function ActivityText({ entry, agent }) {
     );
   } else if (type === 'self_reported_blocked') {
     body = t('taskDetails.activityEntry.selfBlocked', { reason: entry.reason || '' });
+  } else if (DETAILED[type]) {
+    const [key, params] = DETAILED[type](entry);
+    body = t(`taskDetails.activityEntry.${key}`, params);
+    if (!agent) body = body.charAt(0).toUpperCase() + body.slice(1);
   } else if (SENTENCES[type]) {
     body = t(`taskDetails.activityEntry.${SENTENCES[type]}`);
     // Some sentences go on from the agent's name ("swe_agent took the

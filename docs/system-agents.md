@@ -66,8 +66,14 @@ That is the escape hatch, and it is one-way.
   Prices a sweep before it runs and waits for approval. See [evals](evals.md).
 
 **Doing the work**
-- **SWE Agent** — reads and changes files.
-- **Code Reviewer** — reviews what was produced.
+- **SWE Agent** — reads and changes files, and runs the project's checks
+  before it reports. In a project with a repository it works in the task's
+  own copy of it and commits its work to the task's branch itself
+  (`commit_task_work`; the hub commits nothing,
+  [tasks](tasks.md#the-tasks-branch)). It does not call the reviewer.
+- **Code Reviewer** — reviews what was produced. It never starts by itself:
+  the orchestrator assigns it after a developer's work, or a person does
+  ([tasks](tasks.md#the-review-cycle)).
 - **Verifier**: checks non-code work, reports, figures, texts, plans, against
   its sources and against a task's rubric, then passes or blocks the task.
   The non-code counterpart of the Code Reviewer.

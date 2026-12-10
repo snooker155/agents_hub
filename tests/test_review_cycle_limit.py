@@ -1,82 +1,105 @@
-"""The fix->review cycle limit: _auto_start_review counts review starts on the
-task and blocks it for the user once the limit is reached, instead of looping
-forever between a fix and a reviewer rejection (see managers.runs.task_finalize).
+"""The limit on reviews of one task in a row (tasks/review.py).
 
-Driven directly at the same level as tests/test_finalize.py — _auto_start_review
-is the choke point every continuation-mode review start goes through, whether
-it is the first pass or a retry after a reviewer rejection.
+The hub starts no review by itself, so the limit is counted where the
+reviewer is assigned to a task, by an orchestrator or a person
+(``count_start`` from ``tasks.assign.assign_agent_to_task``). A passed
+review ends the count, and so does a person assigning the task.
 """
 from types import SimpleNamespace
 
 import pytest
 
-from managers.runs import task_finalize as tf
+from managers import run_manager as rm
+from tasks import review
 from tasks import service as ts
 from tasks.models import TaskStatus
 
 
 @pytest.fixture
 def reviewer_available(monkeypatch):
-    """Make agents.registry.get_agent("code_reviewer") resolve, without
+    """Make the registry resolve the agents these tests assign, without
     depending on the bootstrap seed being loaded in the test's state root."""
     import agents.registry as registry
-
-    def _get_agent(agent_id):
-        return SimpleNamespace(id=agent_id) if agent_id == "code_reviewer" else None
-
-    monkeypatch.setattr(registry, "get_agent", _get_agent)
+    monkeypatch.setattr(registry, "get_agent", lambda agent_id: SimpleNamespace(id=agent_id))
 
 
-def test_auto_start_review_increments_review_cycles(reviewer_available, no_launch):
+def test_count_start_counts_each_review():
     t = ts.create_task("work", status=TaskStatus.resolved)
 
-    started = tf._auto_start_review(t.id, ts.get_task(t.id))
-
-    assert started is True
-    updated = ts.get_task(t.id)
-    assert updated.status == TaskStatus.reviewing
-    assert updated.review_cycles == 1
-    assert no_launch == [(str(t.id), "code_reviewer")]
-
-
-def test_repeated_fix_review_passes_keep_counting(reviewer_available, no_launch):
-    t = ts.create_task("work", status=TaskStatus.resolved)
-
-    tf._auto_start_review(t.id, ts.get_task(t.id))
-    # A fix cycle would move the task through in_progress/resolved again; only
-    # the count on the task matters here, so drive it back to resolved by hand.
-    ts.update_task(t.id, status=TaskStatus.in_progress)
-    ts.update_task(t.id, status=TaskStatus.resolved)
-    tf._auto_start_review(t.id, ts.get_task(t.id))
+    assert review.count_start(ts.get_task(t.id)) is None
+    assert review.count_start(ts.get_task(t.id)) is None
 
     assert ts.get_task(t.id).review_cycles == 2
 
 
-def test_limit_reached_blocks_instead_of_reviewing_again(reviewer_available, no_launch):
+def test_the_limit_refuses_one_more_review():
     t = ts.create_task("work", status=TaskStatus.resolved)
-    ts.update_task(t.id, review_cycles=tf.MAX_REVIEW_CYCLES)
+    ts.update_task(t.id, review_cycles=review.MAX_REVIEW_CYCLES)
 
-    started = tf._auto_start_review(t.id, ts.get_task(t.id))
+    refusal = review.count_start(ts.get_task(t.id))
 
-    assert started is False
+    assert refusal and str(review.MAX_REVIEW_CYCLES) in refusal
+    assert ts.get_task(t.id).review_cycles == review.MAX_REVIEW_CYCLES
+
+
+def test_assigning_the_reviewer_counts_and_stops_at_the_limit(reviewer_available, no_launch):
+    from tasks.assign import AssignError, assign_agent_to_task
+    from tasks.serialize import task_to_dict
+    t = ts.create_task("work", status=TaskStatus.resolved)
+
+    for expected in range(1, review.MAX_REVIEW_CYCLES + 1):
+        assign_agent_to_task(t.id, "code_reviewer", None, task_to_dict=task_to_dict)
+        assert ts.get_task(t.id).review_cycles == expected
+        assert ts.get_task(t.id).status == TaskStatus.reviewing
+        ts.update_task(t.id, status=TaskStatus.resolved)
+
+    with pytest.raises(AssignError) as refused:
+        assign_agent_to_task(t.id, "code_reviewer", None, task_to_dict=task_to_dict)
+    assert refused.value.status == 409 and "Review cycle limit" in refused.value.detail
+    assert len(no_launch) == review.MAX_REVIEW_CYCLES
+    # The task is blocked for a person, as it was when the hub started reviews itself.
     blocked = ts.get_task(t.id)
-    assert blocked.status == TaskStatus.blocked
-    assert str(tf.MAX_REVIEW_CYCLES) in (blocked.blocked_reason or "")
-    # No review run was launched once the limit blocked it.
-    assert no_launch == []
+    assert blocked.status == TaskStatus.blocked and str(review.MAX_REVIEW_CYCLES) in blocked.blocked_reason
 
 
-def test_limit_reached_notifies_the_user(reviewer_available, no_launch, monkeypatch):
-    notifications = []
-    from plans import service as plan_service
+def test_assigning_a_worker_does_not_count(reviewer_available, no_launch):
+    from tasks.assign import assign_agent_to_task
+    from tasks.serialize import task_to_dict
+    t = ts.create_task("work")
+    assign_agent_to_task(t.id, "swe_agent", None, task_to_dict=task_to_dict)
+    assert ts.get_task(t.id).review_cycles == 0
 
-    monkeypatch.setattr(plan_service, "create_notification",
-                         lambda **kwargs: notifications.append(kwargs))
 
-    t = ts.create_task("work", status=TaskStatus.resolved)
-    ts.update_task(t.id, review_cycles=tf.MAX_REVIEW_CYCLES)
+def test_a_passed_review_ends_the_count(no_launch):
+    t = ts.create_task("work", status=TaskStatus.reviewing)
+    ts.update_task(t.id, review_cycles=2)
+    rid = rm.new_unique_run_id()
+    rm.open_run(rid, "code_reviewer", task_id=str(t.id), status="running", link_to_session=False)
+    ts.assign_agent(t.id, "code_reviewer", None, run_id=rid)
+    ts.update_task(t.id, status=TaskStatus.reviewed)
+    rm.close_run(rid, status="completed", exit_code=0)
+    rm.finalize_task_from_run(rid, "completed", 0)
 
-    tf._auto_start_review(t.id, ts.get_task(t.id))
+    assert ts.get_task(t.id).review_cycles == 0 and ts.get_task(t.id).status == TaskStatus.reviewed
 
-    assert len(notifications) == 1
-    assert "review cycle limit" in notifications[0]["title"].lower()
+
+def test_a_failed_review_starts_nobody_and_keeps_the_count(no_launch):
+    t = ts.create_task("work", status=TaskStatus.reviewing)
+    ts.update_task(t.id, review_cycles=1)
+    rid = rm.new_unique_run_id()
+    rm.open_run(rid, "code_reviewer", task_id=str(t.id), status="running", link_to_session=False)
+    ts.assign_agent(t.id, "code_reviewer", None, run_id=rid)
+    ts.block_task(t.id, reason="a.py: wrong")
+    rm.close_run(rid, status="completed", exit_code=0)
+    rm.finalize_task_from_run(rid, "completed", 0)
+
+    after = ts.get_task(t.id)
+    assert after.status == TaskStatus.blocked and after.review_cycles == 1 and no_launch == []
+
+
+def test_a_person_assigning_the_task_starts_the_count_over():
+    from tasks.assign import person_takes_over
+    t = ts.create_task("work")
+    ts.update_task(t.id, review_cycles=review.MAX_REVIEW_CYCLES)
+    person_takes_over(t.id)
+    assert ts.get_task(t.id).review_cycles == 0

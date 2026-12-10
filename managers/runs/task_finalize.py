@@ -19,6 +19,11 @@ from uuid import uuid4
 
 from common import db, remote_state
 
+# How many reviews a task may have in a row. The count is kept where the
+# reviewer is assigned (tasks/review.py): the finalizer starts no review.
+# Imported here for the callers that read it from this module.
+from tasks.review import MAX_REVIEW_CYCLES  # noqa: F401
+
 from .lifecycle import get_run_by_id, run_log_path
 from .notifications import notification_message
 from .store import _upsert_run, _utc_now_iso
@@ -40,8 +45,8 @@ def finalize_task(
 
     The task state machine, generic over every executor kind (tasks.models.
     Executor): on success, resolve — or, in continuous-followup mode, keep it
-    in_progress for the orchestrator's next pass — and clear the assignment;
-    then, once resolved, try to start the review cycle (_auto_start_review).
+    in_progress for the orchestrator's next pass — and clear the assignment.
+    No review is started here: an orchestrator or a person assigns the reviewer.
     On failure, try the retry policy first (_maybe_retry_failed_run); only
     once that declines does the task actually block. Finally, any session
     continuations waiting on this task are fired.
@@ -103,9 +108,6 @@ def finalize_task(
                 else:
                     _ts.update_task(tid, status=_ts.TaskStatus.resolved)
                 _ts.clear_agent(tid)
-                resolved_task = _ts.get_task(tid)
-                if resolved_task and resolved_task.status == _ts.TaskStatus.resolved:
-                    _auto_start_review(tid, resolved_task)
         else:
             reason = (error or "").strip() or f"run exited with code {exit_code}"
             retry_executor = executor
@@ -220,88 +222,70 @@ def park_task_awaiting_input(run_id: str, question: Dict[str, Any], agent_id: st
         log.exception("park_task_awaiting_input failed for run %s", run_id)
 
 
-# How many fix->review cycles a task may go through before the pipeline stops
-# looping and hands it back to the user (see _auto_start_review below). The
-# orchestrator's prompt used to spell out this number itself; it is enforced
-# here instead so the limit cannot drift from what the prompt says. Plain
-# module constant rather than a common.config setting: no other per-task loop
-# limit lives in settings yet, and this one is internal wiring, not something
-# an operator tunes per deployment.
-MAX_REVIEW_CYCLES = 3
-
-
-def _auto_start_review(tid, task) -> bool:
-    """Deterministically start a code_reviewer run on a freshly resolved task.
-
-    Called when a continuation orchestrator run finishes with the task resolved:
-    the orchestrator is the last LLM actor on the task, so if it did not chain
-    the reviewer itself, nothing else would. Skipped (returns False) when the
-    reviewer is not registered, not allowed in the workspace, or the workspace
-    is not in subprocess mode (node mode dispatches through its polling loop).
-
-    Also the choke point for the fix->review cycle limit: this function fires
-    every time a continuation run resolves the task, including every fix cycle
-    after a reviewer rejection, so counting review starts here catches the
-    whole loop rather than just its first pass. Once ``review_cycles`` reaches
-    ``MAX_REVIEW_CYCLES`` the task is blocked for the user instead of starting
-    another review, and the user is notified the same way ``ask_user`` parks a
-    task for them.
-    """
+def _release_unused_folder(tid, run: Dict[str, Any]) -> None:
     try:
-        from tasks import service as _ts
-        from agents.registry import get_agent
-        from workspace import get_workspace_metadata
+        from tasks import branch as _branch, service as _ts
+        from tasks.models import REVIEW_AGENTS
+        agent_id = str(run.get("agent_id") or "")
+        if agent_id in REVIEW_AGENTS or agent_id in ("orchestrator", "decomposer", "outcome_grader"):
+            return
+        task = _ts.get_task(tid)
+        if task is not None and (_branch.record(task).get("folder")):
+            _branch.release(task, unused_only=True, but_run=str(run.get("run_id") or ""))
+    except Exception:  # noqa: BLE001 - housekeeping; the folder stays
+        log.debug("unused folder release failed for %s", tid, exc_info=True)
 
-        if not get_agent("code_reviewer"):
-            return False
-        ws_name = str(getattr(task, "workspace", "") or "default")
-        metadata = get_workspace_metadata(ws_name)
-        allowed = metadata.get("allowed_agents")  # None means unrestricted
-        if allowed is not None and "code_reviewer" not in allowed:
-            return False
-        if metadata.get("orchestrator", {}).get("execution_mode", "subprocess") == "node":
-            return False
 
-        cycles = int(getattr(task, "review_cycles", 0) or 0)
-        if cycles >= MAX_REVIEW_CYCLES:
-            reason = (
-                f"Review cycle limit ({MAX_REVIEW_CYCLES}) reached for this task — "
-                "it needs your input instead of another automatic fix/review pass."
+def _finish_review(tid, task, run_id: str, followup_mode: str) -> None:
+    """What a finished code_reviewer run means for the task it reviewed
+    (see the caller for the three verdicts). The verdict is read and
+    recorded; nothing is started here. What comes next is for whoever
+    assigned the reviewer: an orchestrator, or a person."""
+    from tasks import service as _ts
+
+    status = task.status
+    if status == _ts.TaskStatus.reviewed:
+        # "Reviewed" is the reviewer's word. Where the project names its own
+        # checks, the hub reads how they ended in the reviewer's runs: a
+        # review in which they did not all exit 0 does not count.
+        result = None
+        try:
+            from tasks.checks import block_reason, review_result
+            result = review_result(task)
+        except Exception:  # noqa: BLE001 - an unreadable record does not undo a verdict
+            log.warning("project checks could not be read for task %s", tid, exc_info=True)
+        if result is not None and not result["passed"]:
+            _ts.block_task(tid, reason=block_reason(result))
+            _ts.append_task_activity_log(
+                tid, "review_checks_failed",
+                "The reviewer passed the work, but the project's checks did not pass in its review"
+                if result["ran"] else
+                "The reviewer passed the work without running the project's checks",
+                run_id=run_id, agent_id="code_reviewer",
             )
-            _ts.block_task(tid, reason=reason)
-            _ts.append_task_activity_log(tid, "review_cycle_limit", reason)
-            try:
-                from plans import service as _plan_service
-                _plan_service.create_notification(
-                    title="A task hit its review cycle limit",
-                    body=reason,
-                    severity="warning",
-                    source={"origin": "agent", "task_id": str(tid),
-                            "message": notification_message(
-                                "reviewCycleLimit", title=getattr(task, "title", None),
-                                limit=MAX_REVIEW_CYCLES)},
-                    workspace=ws_name,
-                    channels=["dashboard"],
-                )
-            except Exception:  # noqa: BLE001 - best-effort notification, must not break blocking the task
-                log.debug("create_notification failed for %s", tid, exc_info=True)
-            return False
+            status = _ts.TaskStatus.blocked
 
-        from agents import agent_launcher
-        review_run_id, _sess = agent_launcher.start_run(str(tid), "code_reviewer", None)
-        _ts.assign_agent(tid, "code_reviewer", None, run_id=review_run_id)
-        _ts.update_task(tid, status=_ts.TaskStatus.reviewing, review_cycles=cycles + 1)
+    if status == _ts.TaskStatus.reviewed:
+        from tasks import branch as _branch
+        _branch.review_passed(task)
+        _ts.update_task(tid, review_cycles=0)
+        if followup_mode == "continuous":
+            _ts.update_task(tid, status=_ts.TaskStatus.done)
+            _ts.append_task_activity_log(
+                tid, "review_passed", "Review passed — task finalized as done",
+                run_id=run_id, agent_id="code_reviewer",
+            )
+        _ts.clear_agent(tid)
+    elif status == _ts.TaskStatus.reviewing:
+        _ts.update_task(tid, status=_ts.TaskStatus.resolved)
         _ts.append_task_activity_log(
-            tid,
-            "auto_review",
-            "Task resolved — code_reviewer started automatically",
-            run_id=review_run_id,
-            agent_id="code_reviewer",
+            tid, "review_no_verdict",
+            "Reviewer finished without recording a verdict — task returned to resolved",
+            run_id=run_id, agent_id="code_reviewer",
         )
-        return True
-    except Exception:  # noqa: BLE001 - falls back to a normal block on any failure to auto-start review
-        log.warning("auto-start of code review failed for task %s", tid, exc_info=True)
-        return False
+        _ts.clear_agent(tid)
+    elif status == _ts.TaskStatus.blocked or followup_mode == "continuous":
+        _ts.clear_agent(tid)
 
 
 def _maybe_retry_failed_run(tid, executor, run_status: str, reason: str) -> bool:
@@ -495,6 +479,11 @@ def finalize_task_from_run(run_id: str, status: str, exit_code: int) -> None:
         except Exception:  # noqa: BLE001 - best-effort memory episode (see comment), must not break finalization
             log.debug("silent_task_episode failed for run %s", run_id, exc_info=True)
 
+        # A copy of the repository made for this run that it changed nothing
+        # in is removed again (tasks/branch.py): a task that wrote no code
+        # keeps no folder. Work that was not committed stays where it is.
+        _release_unused_folder(tid, run or {})
+
         if status == "completed" and _superseded(tid, run_id):
             # The task has moved on to another live run (a steering interrupt
             # relaunched it, routes/steering.py): a remote or container run
@@ -588,28 +577,23 @@ def finalize_task_from_run(run_id: str, status: str, exit_code: int) -> None:
                                 run_id=run_id,
                             )
                         _ts.clear_agent(tid)
-                        # The continuation is the last LLM actor: if the task
-                        # ended up resolved and the orchestrator did not chain a
-                        # reviewer itself, start the review deterministically so
-                        # the pipeline (resolved → reviewing → reviewed → done →
-                        # next subtask) never stalls on a skipped tool call.
-                        current_task = _ts.get_task(tid)
-                        if current_task and current_task.status == _ts.TaskStatus.resolved:
-                            _auto_start_review(tid, current_task)
             elif agent_id_for_run == "code_reviewer":
                 # Deterministic review outcome handling. The reviewer records its
                 # verdict itself via tools (reviewed / blocked); finalize turns
                 # that verdict into pipeline progress instead of relying on yet
-                # another orchestrator turn:
-                #   reviewed  → done (releases dependents, dispatches the next
-                #               container subtask, may complete the parent);
+                # another orchestrator turn (_finish_review):
+                #   reviewed  → checked against the project's own checks, which
+                #               have to have passed in the review; then done in
+                #               continuous followup mode (releases dependents,
+                #               dispatches the next container subtask, may
+                #               complete the parent). In single mode the task
+                #               stays reviewed for the person to accept;
                 #   reviewing → the reviewer never recorded a verdict — park the
                 #               task back at resolved for the user (no auto-retry,
                 #               so a silent reviewer cannot cause a review loop);
-                #   blocked   → keep the block for a fix cycle.
-                # In every case release the reviewer's stale assignment. Only
-                # active in continuous followup mode — in single mode the user
-                # inspects the verdict and decides the next step themselves.
+                #   blocked   → the block stays, with the reviewer's reasons.
+                # Nothing is started here: the orchestrator that assigned the
+                # reviewer decides what comes next, or a person does.
                 current_task = _ts.get_task(tid)
                 ws_name = str(getattr(current_task, "workspace", "") or "default") if current_task else "default"
                 try:
@@ -618,30 +602,8 @@ def finalize_task_from_run(run_id: str, status: str, exit_code: int) -> None:
                 except Exception:  # noqa: BLE001 - an unreadable workspace falls back to the single-followup default
                     log.debug("followup_mode lookup failed for %s", ws_name, exc_info=True)
                     followup_mode = "single"
-                if (
-                    followup_mode == "continuous"
-                    and current_task
-                    and str(getattr(current_task, "assigned_agent_run_id", "") or "") == str(run_id)
-                ):
-                    if current_task.status == _ts.TaskStatus.reviewed:
-                        _ts.update_task(tid, status=_ts.TaskStatus.done)
-                        _ts.append_task_activity_log(
-                            tid,
-                            "review_passed",
-                            "Review passed — task finalized as done",
-                            run_id=run_id,
-                            agent_id="code_reviewer",
-                        )
-                    elif current_task.status == _ts.TaskStatus.reviewing:
-                        _ts.update_task(tid, status=_ts.TaskStatus.resolved)
-                        _ts.append_task_activity_log(
-                            tid,
-                            "review_no_verdict",
-                            "Reviewer finished without recording a verdict — task returned to resolved",
-                            run_id=run_id,
-                            agent_id="code_reviewer",
-                        )
-                    _ts.clear_agent(tid)
+                if current_task and str(getattr(current_task, "assigned_agent_run_id", "") or "") == str(run_id):
+                    _finish_review(tid, current_task, run_id, followup_mode)
         else:
             error_msg = str((run or {}).get("error") or "").strip()
             reason = error_msg or f"process exited with code {exit_code}"

@@ -454,10 +454,26 @@ def test_swe_agent_ships_run_shell_behind_an_override_and_an_approval():
     the guard and a policy that asks for a yes on every call."""
     seeds = {a["id"]: a for a in _seed_system_agents()}
     swe = seeds["swe_agent"]
-    assert "run_shell" in swe["tools"]
+    assert "run_shell" in swe["tools"] and "run_commands" in swe["tools"]
     assert swe["capability_override"] is True
-    assert swe["tool_policy"] == {"run_shell": "always_ask"}
+    # run_commands is the project's checks in one call, for one approval.
+    assert swe["tool_policy"] == {"run_shell": "always_ask", "run_commands": "always_ask"}
     assert "run_shell" not in seeds["main-agent"]["tools"]
+
+
+def test_the_coder_and_the_reviewer_commit_and_neither_calls_the_other():
+    """The hub commits nothing: the SWE agent holds the commit tool, and so
+    does the reviewer, for work it passed. Neither starts the other: the
+    orchestrator has the reviewer among its delegates and chains it."""
+    seeds = {a["id"]: a for a in _seed_system_agents()}
+    swe, reviewer, orchestrator = seeds["swe_agent"], seeds["code_reviewer"], seeds["orchestrator"]
+    assert "commit_task_work" in swe["tools"] and "commit_task_work" in reviewer["tools"]
+    assert not swe.get("delegates") and not reviewer.get("delegates")
+    calling = {"delegate_task_tool", "run_agent_tool", "assign_agent_tool", "start_agent_tool"}
+    assert not calling & set(swe["tools"]) and not calling & set(reviewer["tools"])
+    assert "@reviewer" in orchestrator["delegates"] and "assign_agent_tool" in orchestrator["tools"]
+    # The commit waits for no card: a local commit on the task's own branch.
+    assert set(swe["tool_policy"]) == {"run_shell", "run_commands"}
 
 
 def test_swe_agent_builds_with_run_shell_in_block_mode(monkeypatch):
@@ -480,15 +496,15 @@ def test_sync_gives_an_unedited_swe_agent_its_shell():
 
     seed = next(a for a in _seed_system_agents() if a["id"] == "swe_agent")
     stale = {k: v for k, v in seed.items() if k not in ("capability_override", "tool_policy")}
-    stale["tools"] = [t for t in seed["tools"] if t != "run_shell"]
+    stale["tools"] = [t for t in seed["tools"] if t not in ("run_shell", "run_commands")]
     _write_registry([stale])
 
     assert "swe_agent" in _sync_system_agents()
 
     after = _read_registry()["swe_agent"]
-    assert "run_shell" in after["tools"]
+    assert "run_shell" in after["tools"] and "run_commands" in after["tools"]
     assert after["capability_override"] is True
-    assert after["tool_policy"] == {"run_shell": "always_ask"}
+    assert after["tool_policy"] == {"run_shell": "always_ask", "run_commands": "always_ask"}
 
 
 def test_sync_takes_the_shell_back_from_an_unedited_main_agent():

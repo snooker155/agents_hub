@@ -74,9 +74,10 @@ whose heartbeat has gone quiet by itself, up to 2 times. Iterations already done
 keep their rows and their scores: a resume continues the trajectory rather than
 starting a new one.
 
-A loop run on a task claims it as executor kind `loop`. Retry and review now apply:
-the workspace's orchestrator retries a failed loop up to `orchestrator.max_retries`
-times, and review starts on every resolve when the code_reviewer agent is available.
+A loop run on a task claims it as executor kind `loop`. Retry applies: the
+workspace's orchestrator retries a failed loop up to `orchestrator.max_retries`
+times. A loop that finishes resolves its task and no review starts by itself
+([tasks](tasks.md#the-review-cycle)).
 
 ## Rubric
 

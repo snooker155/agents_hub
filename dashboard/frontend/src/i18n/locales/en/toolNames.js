@@ -57,6 +57,7 @@ export default {
   get_agent_status_tool: { label: 'Get Agent Status', description: 'Get the latest agent run status for a task.' },
   wait_for_agent_tool: { label: 'Wait For Agent', description: 'Wait a moment, then report the agent status for a task.' },
   delegate_task_tool: { label: 'Delegate (subtask run)', description: 'Hand part of the current task to another agent and get its output.' },
+  commit_task_work: { label: 'Commit Task Work', description: 'Commit what the task changed in the project\'s repository to the task\'s own branch. Never pushes.' },
   list_models_tool: { label: 'List Available Models', description: 'List the models a delegate may run on.' },
   handoff_to_agent: { label: 'Handoff To Agent', description: 'Give the conversation to one of the handoff targets.' },
   list_agents_tool: { label: 'List Available Agents', description: 'List all agents in the registry.' },

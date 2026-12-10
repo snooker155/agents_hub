@@ -768,12 +768,30 @@ def _command_results(call: Dict[str, Any]) -> List[tuple]:
         return [(command, output)]
     if str(call.get("tool") or "") != "run_commands":
         return []
-    from tools.shell import BATCH_HEADER
+    from tools.shell import BATCH_HEADER, BATCH_INDEX
     heads = list(BATCH_HEADER.finditer(output))
-    return [
+    sections = [
         (m.group(1).strip(), output[m.end():(heads[i + 1].start() if i + 1 < len(heads) else len(output))].strip())
         for i, m in enumerate(heads)
     ]
+    # The result opens with a list of every command and its exit code. A
+    # result too long to keep whole is cut in the middle (agents/tool_spill.py)
+    # and loses sections; the list is at its start and is whole, so each
+    # command still has its exit code, with its output when that survived.
+    listed = [(m.group(2).strip(), m.group(1))
+              for m in BATCH_INDEX.finditer(output[:heads[0].start() if heads else len(output)])]
+    if not listed:
+        return sections
+    kept = [s for s in sections if _shell_exit(s[1]) is not None]
+    out = []
+    for command, code in listed:
+        found = next((s for s in kept if s[0] == command), None)
+        if found is not None:
+            kept.remove(found)
+            out.append(found)
+        else:
+            out.append((command, f"exit_code: {code}\n(this command's output is not in the record: the result was too long)"))
+    return out
 
 
 def _commands_evidence(payload: Dict[str, Any]) -> str:
@@ -793,6 +811,22 @@ def _commands_evidence(payload: Dict[str, Any]) -> str:
         end = _output_end(output.split("\n", 1)[1] if "\n" in output else "")
         parts.append(entry + (f"\n{end}" if end else ""))
     return "\n\n".join(parts)
+
+
+def command_results(payload: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Every command a run executed, in order, as ``{"command", "exit",
+    "end"}``: the command line, its exit code and the end of its output.
+    What a check of the record reads (tasks/checks.py), where
+    :func:`run_evidence` is the same record as text for a model."""
+    out: List[Dict[str, Any]] = []
+    for call in _tool_calls(payload):
+        for command, output in _command_results(call):
+            code = _shell_exit(output)
+            if code is None:
+                continue
+            out.append({"command": command, "exit": code,
+                        "end": _output_end(output.split("\n", 1)[1] if "\n" in output else "")})
+    return out
 
 
 def run_evidence(payload: Optional[Dict[str, Any]]) -> str:

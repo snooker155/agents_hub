@@ -136,9 +136,10 @@ class DirectBackend:
 
     def assign_task(self, task_id: str, agent_id: str, params: Optional[dict] = None) -> dict:
         from uuid import UUID
-        from tasks.assign import assign_agent_to_task, AssignError
+        from tasks.assign import assign_agent_to_task, person_takes_over, AssignError
         from tasks.serialize import task_to_dict
         try:
+            person_takes_over(UUID(task_id))
             return _jsonable(assign_agent_to_task(UUID(task_id), agent_id, params, task_to_dict=task_to_dict))
         except AssignError as e:
             raise BackendError(e.detail)

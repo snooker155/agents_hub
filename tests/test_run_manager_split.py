@@ -109,7 +109,7 @@ def test_each_concern_lives_in_its_own_module():
                       "get_run_by_id", "stop_run", "stop_run_by_id", "_stop_run_record",
                       "get_status", "_pid_exists", "get_in_progress_runs_for_instance"],
         "task_finalize": ["finalize_task_from_run", "finalize_flow_task",
-                          "park_task_awaiting_input", "_auto_start_review",
+                          "park_task_awaiting_input",
                           "_maybe_retry_failed_run", "_trigger_session_continuation",
                           "delete_awaiting_approval_run", "delete_assigned_run"],
         "notifications": ["_notify_task_run_finished", "_notify_task_run_started",

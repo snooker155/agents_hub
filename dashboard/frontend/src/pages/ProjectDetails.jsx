@@ -11,6 +11,7 @@ import ImportRepoModal from '../components/ImportRepoModal';
 import DeployPanel from '../components/projects/DeployPanel';
 import ReleasesPanel from '../components/projects/ReleasesPanel';
 import TrackerCard from '../components/projects/TrackerCard';
+import ChecksCard from '../components/projects/ChecksCard';
 import ChangedFileModal from '../components/projects/ChangedFileModal';
 import BranchModal from '../components/projects/BranchModal';
 import CommitChangesModal from '../components/projects/CommitChangesModal';
@@ -1235,6 +1236,8 @@ export default function ProjectDetails() {
                 }`}>{gitMsg}</div>
               )}
             </div>
+
+            <ChecksCard key={project.id} project={project} onSaved={(saved) => saved && setProject((p) => ({ ...p, ...saved }))} />
 
             <TrackerCard projectId={project.id} workspace={project.workspace} />
 

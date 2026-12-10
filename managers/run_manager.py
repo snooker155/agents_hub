@@ -123,7 +123,6 @@ from .runs.store import (  # noqa: F401
     upsert_run,
 )
 from .runs.task_finalize import (  # noqa: F401
-    _auto_start_review,
     _delete_runs_by_task_status,
     _maybe_retry_failed_run,
     _trigger_session_continuation,

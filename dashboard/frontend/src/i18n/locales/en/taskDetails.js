@@ -173,6 +173,13 @@ export default {
     log: 'Log',
   },
   confirmDeleteWithSubtasks: 'Delete this task and its subtasks ({{count}})? This cannot be undone.',
+  // The task's branch in its project's repository (components/task/TaskMetaRow.jsx).
+  branch: {
+    from: 'Started from {{base}}. Folder: {{folder}}',
+    commits: '{{count}} commit(s)',
+    reviewed: 'reviewed',
+    notReviewed: 'not reviewed',
+  },
   // One activity entry in words (components/task/ActivityEntry.jsx).
   activityEntry: {
     statusChanged: 'Status changed',
@@ -204,5 +211,13 @@ export default {
     historyCleared: 'execution history and results cleared on the reset to todo',
     personChecks: 'For a person to check (no agent here can):',
     selfBlocked: 'checked its work and could not finish: {{reason}}',
+    committed: 'committed its work to the branch {{branch}}: {{count}} file(s), commit {{sha}}',
+    committedOwn: 'made a commit of its own, {{sha}}, now on the branch {{branch}}',
+    ownCopy: 'The task works in a copy of the repository of its own, {{folder}}, made from {{base}}',
+    ownCopyRemoved: 'The task\'s copy of the repository was removed: nothing in it was left uncommitted',
+    commitsReviewed: 'Review passed for the commits on {{branch}}, up to {{sha}}. Nothing was pushed',
+    reviewChecksFailed: 'The reviewer passed the work, but the project\'s checks did not pass in its review: the review does not count',
+    reviewNoVerdict: 'The reviewer finished without a verdict',
+    reviewCycleLimit: 'Review limit reached: the task waits for a person',
   },
 };

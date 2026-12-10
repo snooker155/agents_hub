@@ -184,9 +184,11 @@ soon as every node feeding it has finished, up to `max_parallel` (4 unless the
 flow says otherwise), so two branches of a fan-out are two branches in fact and
 not only on the canvas.
 
-Retry and review now apply to flow results: the workspace's orchestrator
-retries a failed flow run up to `orchestrator.max_retries` times, and review
-starts on every resolve when the code_reviewer agent is available.
+Retry applies to flow results: the workspace's orchestrator retries a failed
+flow run up to `orchestrator.max_retries` times. A flow that finishes resolves
+its task and no review starts by itself: the reviewer runs when a node of the
+flow is the reviewer, or when the orchestrator or a person assigns it
+([tasks](tasks.md#the-review-cycle)).
 
 ## What a run costs before it runs
 

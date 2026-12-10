@@ -364,7 +364,10 @@ runs, also after one that failed, and each comes back with its own exit code
 and output. The list is one tool call, so it is one card: the person reads
 every command (the task's card shows them a line each) and answers once for
 all of them. The approval is for that exact list. A resumed agent that adds,
-drops or changes a command makes a different call, and waits again.
+drops or changes a command makes a different call, and waits again. The
+result opens with every command's exit code, a line each, before any output:
+a result too long to keep whole is cut in the middle, and that list is what
+still says how each command ended.
 
 The Code Reviewer holds it with the policy `always_ask`: it decides which of
 the project's own checks the change needs (the build, the tests, the linter),
@@ -372,6 +375,14 @@ sends them as one list and the task waits in `awaiting_approval` for the yes,
 then goes back to `reviewing`. With the task's auto mode on, the list runs
 without the wait. The hub itself starts no command for a task: what runs is
 what an agent asked for and a person, or the task's auto mode, let through.
+
+Where the project names [its own checks](projects.md#the-projects-own-checks),
+that list is the one the reviewer sends, and the hub reads how each check
+ended before the verdict counts. The SWE agent holds `run_commands` too, with
+the same policy, and runs the same checks in one call before it reports.
+
+`commit_task_work` is not gated: it is a commit to the task's own branch of
+this machine's clone, and it never pushes ([tasks](tasks.md#the-tasks-branch)).
 
 ## What stays advisory
 

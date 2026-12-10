@@ -54,6 +54,7 @@ from tools.langchain_tools import (
     delete_agent_tool,
 )
 from tools.delegation import delegate_task_tool, list_models_tool
+from tools.task_commit import commit_task_work
 from tools.flow_management import (
     run_new_flow_tool,
     create_flow_tool,
@@ -535,6 +536,7 @@ class AgentFactory:
             wait_for_agent_tool,
             delegate_task_tool,
             list_models_tool,
+            commit_task_work,
         ]
         agent_management_tools = [
             create_agent_tool,

@@ -732,9 +732,11 @@ def resolve_task_workspace(task: Any, params: Any = None) -> tuple[str, Path]:
 
     Returns ``(ws_name, ws_path)`` where ``ws_name`` is the workspace name
     (from ``params['workspace']`` or ``task.workspace``, possibly empty) and
-    ``ws_path`` is the directory the agent runs in: the task's project subfolder
-    when it has one, otherwise the workspace root, falling back to the current
-    working directory when no workspace is set. Shared by the subprocess and
+    ``ws_path`` is the directory the agent runs in: the task's own folder
+    when it has a copy of the repository of its own (:func:`task_folder`),
+    else the task's project subfolder when it has one, otherwise the
+    workspace root, falling back to the current working directory when no
+    workspace is set. Shared by the subprocess and
     flow launchers so both place a task's runs in the same directory.
     """
     params = as_param_dict(params)
@@ -742,10 +744,35 @@ def resolve_task_workspace(task: Any, params: Any = None) -> tuple[str, Path]:
     if not ws_name:
         return "", Path.cwd()
     ws_path = (WORKSPACES_ROOT / ws_name).resolve()
+    own = task_folder(task)
+    if own is not None:
+        return ws_name, own
     project_name = resolve_task_project_name(task, params)
     if project_name:
         ws_path = resolve_project_root(ws_name, project_name)
     return ws_name, ws_path
+
+
+def task_folder(task: Any) -> Optional[Path]:
+    """The folder of the task's own copy of its project's repository
+    (tasks/branch.py), when its tree has one: where its runs work, in place
+    of the project folder. None for any other task."""
+    try:
+        from tasks.branch import folder_of
+        folder = folder_of(task)
+        return folder.resolve() if folder is not None else None
+    except Exception:  # noqa: BLE001 - a task whose folder cannot be read works in the project's
+        log.debug("task folder lookup failed for %s", getattr(task, "id", None), exc_info=True)
+        return None
+
+
+def resolve_task_root(task: Any, workspace_name: str) -> Path:
+    """Where the files of a task's runs are: its own folder when it has one
+    (:func:`task_folder`), else the project folder, else the workspace's."""
+    own = task_folder(task)
+    if own is not None:
+        return own
+    return resolve_project_root(workspace_name, resolve_task_project_name(task))
 
 
 # -------------------- plan storage --------------------

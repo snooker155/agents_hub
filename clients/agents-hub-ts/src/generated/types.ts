@@ -1616,6 +1616,8 @@ export type ProjectUpdate = {
   "repo"?: Record<string, unknown> | null;
   "frontend"?: Record<string, unknown> | null;
   "backend"?: Record<string, unknown> | null;
+  "checks"?: Record<string, unknown> | null;
+  "task_branches"?: boolean | null;
 };
 
 export type ProviderEntry = {

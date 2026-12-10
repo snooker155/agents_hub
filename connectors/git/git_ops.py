@@ -506,3 +506,147 @@ def fast_forward(repo_dir: Path, branch: str) -> bool:
     moved = _run(["git", "fetch", ".", f"{remote}:{local}"], cwd=repo_dir, timeout=BRANCH_TIMEOUT)
     after = _run(["git", "rev-parse", local], cwd=repo_dir, timeout=10).stdout.strip()
     return moved.returncode == 0 and after != before
+
+
+# ── a task's own copy of the repository (tasks/branch.py) ───────────────────
+
+# Folders of installed packages and caches: never part of a commit an agent
+# makes for a task, also in a repository whose .gitignore forgot them. An
+# agent that ran `npm ci` to get its checks going has not written 40,000
+# files of the project.
+WORK_SKIP_DIRS = ("node_modules", ".venv", "venv", "__pycache__", ".pytest_cache",
+                  ".mypy_cache", ".ruff_cache")
+
+_WORK_EXCLUDES = tuple(f":(exclude,glob)**/{name}/**" for name in WORK_SKIP_DIRS) + tuple(
+    f":(exclude,{pattern[2:]}" for pattern in DENYLIST_PATTERNS)
+
+# A commit needs somebody's name. The machine's own git identity is used
+# when it has one; a hub in a container usually has none.
+FALLBACK_IDENTITY = ("Agents Hub", "agents-hub@localhost")
+
+
+def branch_exists(repo_dir: Path, name: str) -> bool:
+    """Whether the repository has a branch of its own named *name*."""
+    return bool(name) and _ref_exists(repo_dir, f"refs/heads/{name}")
+
+
+def branch_sha(repo_dir: Path, name: str) -> str:
+    """The commit branch *name* of the repository is on, ``""`` when it has
+    no such branch."""
+    if not branch_exists(repo_dir, name):
+        return ""
+    return _run(["git", "rev-parse", f"refs/heads/{name}"], cwd=repo_dir, timeout=10).stdout.strip()
+
+
+def new_branch(repo_dir: Path, name: str) -> None:
+    """Make branch *name* at the commit checked out and switch to it. The
+    working tree is not touched, so what is changed in it comes along."""
+    result = _run(["git", "checkout", "-b", name], cwd=repo_dir, timeout=BRANCH_TIMEOUT)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or f"could not make branch {name!r}")
+
+
+def clone_local(source: Path, dest: Path, *, branch: Optional[str] = None) -> None:
+    """A copy of the repository *source* in the new folder *dest*, with a
+    ``.git`` of its own (``git clone --local``: the history is shared on
+    disk where the file system allows, nothing is fetched from a network).
+    *branch* is the branch of *source* to check out; its current one
+    otherwise. The copy takes the committed state: what is changed and not
+    committed in *source* stays there. The author of *source*'s commits, when
+    it names one, is the copy's too."""
+    args = ["git", "clone", "--quiet", "--local", "--no-tags"]
+    if branch:
+        args += ["--branch", branch]
+    result = _run([*args, "--", str(source), str(dest)], timeout=CLONE_TIMEOUT)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or "git clone failed")
+    for key in ("user.name", "user.email"):
+        value = _run(["git", "config", "--local", key], cwd=source, timeout=10).stdout.strip()
+        if value:
+            _run(["git", "config", "--local", key, value], cwd=dest, timeout=10)
+
+
+def take_branch(repo_dir: Path, source: Path, name: str) -> None:
+    """Bring branch *name* of the repository *source* (another folder of this
+    machine) into *repo_dir* under the same name: its commits, and the
+    branch moved up to them. The working tree of *repo_dir* is not touched.
+    Refused by git when that would not be a fast forward, or when *repo_dir*
+    has the branch checked out."""
+    ref = f"refs/heads/{name}"
+    result = _run(["git", "fetch", "--quiet", "--no-tags", str(source), f"{ref}:{ref}"],
+                  cwd=repo_dir, timeout=FETCH_TIMEOUT)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or f"could not take branch {name!r}")
+
+
+def work_paths(repo_dir: Path) -> list[str]:
+    """The files that differ from the last commit, as paths from the
+    repository's root: changed, deleted and new ones, each new file by its
+    own path. Ignored files, the denylist and WORK_SKIP_DIRS are left out."""
+    result = _run(["git", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
+                   "--", ".", *_WORK_EXCLUDES], cwd=repo_dir, timeout=30)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or "git status failed")
+    return [entry[3:] for entry in result.stdout.split("\0") if len(entry) > 3]
+
+
+def _identity_args(repo_dir: Path) -> list[str]:
+    name = _run(["git", "config", "user.name"], cwd=repo_dir, timeout=10).stdout.strip()
+    email = _run(["git", "config", "user.email"], cwd=repo_dir, timeout=10).stdout.strip()
+    if name and email:
+        return []
+    return ["-c", f"user.name={name or FALLBACK_IDENTITY[0]}",
+            "-c", f"user.email={email or FALLBACK_IDENTITY[1]}"]
+
+
+def commit_work(repo_dir: Path, message: str) -> tuple[str, list[str]]:
+    """Commit every change of the working tree on the branch checked out,
+    and return ``(sha, files)``: the commit and the paths it took.
+
+    Left out, and left as they are in the working tree: the denylist, the
+    folders of WORK_SKIP_DIRS and what .gitignore excludes. Raises
+    NothingToCommit when that leaves nothing.
+    """
+    add = _run(["git", "add", "-A", "--", ".", *_WORK_EXCLUDES], cwd=repo_dir, timeout=COMMIT_TIMEOUT)
+    if add.returncode != 0:
+        raise GitOpsError(add.stderr.strip() or "git add failed")
+    held = _denylisted_paths(repo_dir)
+    if held:
+        # Out of the index again, the file itself untouched. A repository
+        # without a commit has no HEAD to reset to.
+        specs = [_literal(p) for p in held]
+        args = ["git", "reset", "-q", "--", *specs] if _ref_exists(repo_dir, "HEAD") else \
+            ["git", "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", *specs]
+        result = _run(args, cwd=repo_dir, timeout=COMMIT_TIMEOUT)
+        if result.returncode != 0:
+            raise GitOpsError(result.stderr.strip() or "git reset failed")
+    staged = _run(["git", "diff", "--cached", "--name-only", "--no-renames", "-z"], cwd=repo_dir, timeout=30)
+    if staged.returncode != 0:
+        raise GitOpsError(staged.stderr.strip() or "git diff --cached failed")
+    files = [name for name in staged.stdout.split("\0") if name]
+    if not files:
+        raise NothingToCommit("nothing to commit — the working tree matches the last commit")
+    result = _run(["git", *_identity_args(repo_dir), "commit", "-q", "-m", message],
+                  cwd=repo_dir, timeout=COMMIT_TIMEOUT)
+    if result.returncode != 0:
+        raise GitOpsError(result.stderr.strip() or "git commit failed")
+    return head_sha(repo_dir) or "", files
+
+
+def diff_since(repo_dir: Path, base: str, *, limit: int = 14000) -> str:
+    """The diff of what is checked out against commit *base* (the commits
+    made since, not the uncommitted changes), a ``--stat`` first, cut in the
+    middle to *limit* characters. Empty when *base* is not a commit here or
+    nothing changed."""
+    if not base or not _ref_exists(repo_dir, f"{base}^{{commit}}"):
+        return ""
+    stat = _run(["git", "diff", "--stat", "--no-renames", f"{base}..HEAD"], cwd=repo_dir, timeout=30)
+    body = _run(["git", "diff", "--no-renames", "--no-color", "--no-ext-diff", f"{base}..HEAD"],
+                cwd=repo_dir, timeout=30)
+    if stat.returncode != 0 or body.returncode != 0 or not body.stdout.strip():
+        return ""
+    text = stat.stdout.rstrip() + "\n\n" + body.stdout.rstrip()
+    if len(text) <= limit:
+        return text
+    head, tail = limit * 2 // 3, limit // 3
+    return text[:head] + f"\n\n[... {len(text) - limit} characters of the diff not shown ...]\n\n" + text[-tail:]

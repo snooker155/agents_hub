@@ -496,6 +496,11 @@ class ProjectUpdate(BaseModel):
     repo: Optional[Dict[str, Any]] = None
     frontend: Optional[Dict[str, Any]] = None
     backend: Optional[Dict[str, Any]] = None
+    # {"setup": [...], "commands": [...]}: the project's own install and
+    # check commands (projects/models.py ChecksConfig); replaces both lists.
+    checks: Optional[Dict[str, Any]] = None
+    # Whether a task's work is committed on a branch of its own (tasks/branch.py).
+    task_branches: Optional[bool] = None
 
 
 class ProjectImportFromRepo(BaseModel):

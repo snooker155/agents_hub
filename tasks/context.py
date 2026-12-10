@@ -93,6 +93,9 @@ def collect_changed_files(task_id: str, started_at_iso: Optional[str]) -> list:
                 except Exception:  # noqa: BLE001 - without the project folder the workspace root is scanned
                     _log.debug("project folder lookup failed", exc_info=True)
         root = resolve_project_root(ws_name, project_name or None)
+        # A task with a copy of the repository of its own works there.
+        from workspace import task_folder
+        root = task_folder(task) or root
         started_at = datetime.fromisoformat(started_at_iso)
         if started_at.tzinfo is None:
             started_at = started_at.replace(tzinfo=timezone.utc)
@@ -194,24 +197,31 @@ def task_files_section(file_ids, work_dir=None) -> str:
     )
 
 
-def project_repo_note(task, work_dir=None) -> str:
-    """One sentence for a worker's run note: where the project's repository
-    is inside its working folder. Empty when there is nothing to say.
+def repo_inside(task, work_dir=None) -> str:
+    """Where the project's repository is inside a run's working folder: the
+    folder's name (``my-repo``), or ``""`` when there is nothing to say: the
+    task has no project, the project has no repository, the repository is
+    the project folder itself (an attached directory), or it is not there
+    (not cloned yet, or still outside the project folder).
 
     A run works in the project folder and the repository is a folder inside
     it (``<project folder>/<repository name>``, workspace/storage.py
-    ``project_repo_path``). A model told only "your working folder is the
-    project" looks at its top level, sees no source file and starts a new
-    project beside the code. Nothing is said when the task has no project,
-    the project has no repository, the repository is the project folder
-    itself (an attached directory), or it is not there (not cloned yet, or
-    still outside the project folder).
+    ``project_repo_path``).
     """
     project_id = getattr(task, "project_id", None)
     if not project_id:
         return ""
     try:
         from pathlib import Path
+        # A task with a copy of the repository of its own (tasks/branch.py)
+        # works in its own folder, where the copy has the same name.
+        from tasks.branch import record as _branch_record
+        own = _branch_record(task)
+        if own.get("folder") and own.get("repo"):
+            inside = str(own["repo"])
+            if work_dir and not (Path(str(work_dir)) / inside).is_dir():
+                return ""
+            return inside
         from projects.storage import ProjectStore
         from workspace import project_folder_name, project_repo_path, repo_inside_project
         project = ProjectStore(PROJECTS_FILE).get(str(project_id))
@@ -224,12 +234,45 @@ def project_repo_note(task, work_dir=None) -> str:
         inside = rel[len(project_folder_name(project.name)):].strip("/")
         if not inside or (work_dir and not (Path(str(work_dir)) / inside).is_dir()):
             return ""
-        return (f" The project's code is the repository in the folder `{inside}/` inside it: "
-                f"the files to read and change are there, and every path you give a tool "
-                f"starts with `{inside}/`.")
+        return inside
     except Exception:  # noqa: BLE001 - a hint; the note stands without it
         _log.debug("repository note failed for project %s", project_id, exc_info=True)
         return ""
+
+
+def project_repo_note(task, work_dir=None) -> str:
+    """One sentence for a worker's run note: where the project's repository
+    is inside its working folder (:func:`repo_inside`). Empty when there is
+    nothing to say.
+
+    A model told only "your working folder is the project" looks at its top
+    level, sees no source file and starts a new project beside the code.
+    """
+    inside = repo_inside(task, work_dir)
+    if not inside:
+        return ""
+    return (f" The project's code is the repository in the folder `{inside}/` inside it: "
+            f"the files to read and change are there, and every path you give a tool "
+            f"starts with `{inside}/`.")
+
+
+def _branch_note(task) -> str:
+    """Sentences for a worker's run note when the task has a copy of the
+    repository of its own (tasks/branch.py): no other task writes there, and
+    the agent commits its work itself. Empty for any other task."""
+    try:
+        from tasks.branch import record
+        if not record(task).get("folder"):
+            return ""
+    except Exception:  # noqa: BLE001 - a hint; the note stands without it
+        _log.debug("branch note failed for task %s", getattr(task, "id", None), exc_info=True)
+        return ""
+    return (" This is the task's own copy of the repository: no other task writes here, and "
+            "the project's own copy does not change with what you do. Your work belongs on this "
+            "task's branch: commit it with `commit_task_work` when you have that tool (nobody "
+            "commits for you), and do not commit, switch branches or push with git commands. "
+            "Packages are not installed in a fresh copy: install them with the project's own "
+            "command before a check that needs them.")
 
 
 #: How many of a task's comments a run reads (the latest ones), and how much
@@ -513,7 +556,8 @@ def build_task_instruction(task_id: str, base_instruction: str, work_dir=None, *
                 "Nobody reads your answer before the next step: do the work now, do not ask "
                 "for confirmation or offer options. Your working folder" + where + " is the "
                 "project, even when it is empty: create the files the task needs there, and "
-                "change existing ones in place." + project_repo_note(task, work_dir) + "\n"
+                "change existing ones in place." + project_repo_note(task, work_dir)
+                + _branch_note(task) + "\n"
                 "Before you finish, check your own work: read back every file you created or "
                 "changed and go through the task's requirements one by one against what is "
                 "actually in them. Fix what falls short. Then finish with what you did and "
@@ -535,7 +579,8 @@ def build_task_instruction(task_id: str, base_instruction: str, work_dir=None, *
             _log.warning("task files could not be prepared for task %s", task_id, exc_info=True)
 
         # A reviewer's scope: what the hub recorded of the work, not what
-        # the worker says it did.
+        # the worker says it did, and the commits the worker made of it on
+        # the task's branch, with their diff (tasks/branch.py).
         if reviewer:
             try:
                 record_block = work_record_section(task)
@@ -543,6 +588,25 @@ def build_task_instruction(task_id: str, base_instruction: str, work_dir=None, *
                     instruction = f"{instruction}\n\n{record_block}"
             except Exception:  # noqa: BLE001 - best-effort layer like the others, the instruction stands without it
                 _log.debug("work record failed for task %s", task_id, exc_info=True)
+            try:
+                from tasks.branch import reviewer_section
+                branch_block = reviewer_section(task)
+                if branch_block:
+                    instruction = (f"{instruction}\n\n{'=' * 60}\nTHE TASK'S BRANCH\n{'=' * 60}\n"
+                                   f"{branch_block}\n{'=' * 60}")
+            except Exception:  # noqa: BLE001 - best-effort layer like the others, the instruction stands without it
+                _log.debug("branch section failed for task %s", task_id, exc_info=True)
+
+        # The project's own install and check commands (tasks/checks.py): what
+        # the worker runs before it finishes and the reviewer runs to pass it.
+        if worker or reviewer:
+            try:
+                from tasks.checks import instruction_section as _checks_section
+                checks_block = _checks_section(task, work_dir, reviewer=reviewer)
+                if checks_block:
+                    instruction = f"{instruction}\n\n{checks_block}"
+            except Exception:  # noqa: BLE001 - best-effort layer like the others, the instruction stands without it
+                _log.debug("project checks failed for task %s", task_id, exc_info=True)
 
         # The task's definition of done and, after an attempt that did not
         # meet it, the grader's per-criterion feedback (tasks/outcome.py).

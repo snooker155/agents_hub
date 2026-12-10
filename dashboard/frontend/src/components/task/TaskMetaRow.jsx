@@ -99,6 +99,29 @@ export function TaskLinksRow({ depTasks, dependents = [], parentTask, linkState,
 
 // Key, id, creation time and the executor with its state: the first line of
 // the task card.
+// The task's branch (tasks/branch.py): its name, how many commits the
+// task's agents made on it, and whether a review has passed all of them.
+// The title says what it started from and where the task's own copy of the
+// repository is. Nothing while the task has no branch.
+export function TaskBranch({ git }) {
+  const { t } = useI18n();
+  if (!git?.branch) return null;
+  const commits = git.commits || [];
+  const reviewed = commits.length > 0 && commits.every((c) => c.reviewed);
+  return (
+    <span data-testid="task-branch" className="flex min-w-0 items-center gap-1.5 text-xs text-gray-500"
+      title={git.base ? t('taskDetails.branch.from', { base: git.base, folder: git.folder || '—' }) : undefined}>
+      <GitBranch className="w-3.5 h-3.5 shrink-0 text-gray-400" />
+      <span className="truncate font-mono">{git.branch}</span>
+      <span className="shrink-0 text-gray-400">{t('taskDetails.branch.commits', { count: commits.length })}</span>
+      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${
+        reviewed ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+        {t(reviewed ? 'taskDetails.branch.reviewed' : 'taskDetails.branch.notReviewed')}
+      </span>
+    </span>
+  );
+}
+
 export function TaskKeyRow({ task }) {
   const { t } = useI18n();
   return (
@@ -106,6 +129,7 @@ export function TaskKeyRow({ task }) {
       {task.key && <span className="text-xs text-gray-400">{t('taskDetails.key')} <span className="font-semibold text-gray-500">{task.key}</span></span>}
       <span className="text-xs text-gray-400 break-all">{t('taskDetails.id')} <span className="">{task.id}</span></span>
       <span className="text-xs text-gray-400">{t('taskDetails.createdAt')}: {new Date(task.created_at).toLocaleString()}</span>
+      <TaskBranch git={task.git} />
       {task.assigned_agent_type && (
         <span className="flex items-center gap-1 text-xs text-gray-500">
           {(() => { const { Icon } = executorLabel(task); return <Icon className="w-3.5 h-3.5" />; })()} {executorLabel(task).id}

@@ -26,6 +26,7 @@ _LOCAL_KEYS = (
     "id", "workspace", "created_by_user", "pending_question", "pending_approval",
     "approved_calls", "retry_count", "review_cycles", "assigned_agent_run_id",
     "session_id", "pre_assignment_status",
+    "git",      # a branch of this machine's clone (tasks/branch.py)
 )
 _MAX_ACTIVITY = 200
 _MAX_RESULTS = 50

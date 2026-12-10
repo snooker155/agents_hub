@@ -515,6 +515,8 @@
         "apply_unified_diff",
         "create_file",
         "run_shell",
+        "run_commands",
+        "commit_task_work",
         "read_memory",
         "search_docs",
         "read_doc"
@@ -565,8 +567,10 @@
       "skills_enabled": false,
       "capability_override": true,
       "tool_policy": {
-        "run_shell": "always_ask"
+        "run_shell": "always_ask",
+        "run_commands": "always_ask"
       },
+      "delegates": [],
       "effort": "none"
     },
     {
@@ -586,6 +590,7 @@
         "list_files",
         "search_text",
         "run_commands",
+        "commit_task_work",
         "search_docs",
         "read_doc"
       ],

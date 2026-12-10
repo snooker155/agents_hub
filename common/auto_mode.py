@@ -41,6 +41,8 @@ import os
 from contextvars import ContextVar
 from typing import Any, Dict, Optional
 
+from common import remote_state
+
 log = logging.getLogger(__name__)
 
 #: Who settled a call, on the approval row and in the audit trail.
@@ -158,6 +160,28 @@ def task_is_on(task_id: Any, settings: Optional[Dict[str, Any]] = None) -> bool:
         return False
 
 
+@remote_state.hub_call("run:run_id")
+def record_approved(run_id: str, tool: str, tool_input: Any = None, reason: str = "",
+                    fingerprint: str = "", agent_id: str = "", workspace: Optional[str] = None,
+                    conversation_id: Optional[str] = None,
+                    owner: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The approval row of one call auto mode let through: opened and settled
+    as approved by :data:`DECIDED_BY`, and returned. Runs on the hub: a task's
+    run in a container has no database, and its auto-approved commands left
+    no row at all, only a warning in the run's log."""
+    from common import tool_approvals
+    row = tool_approvals.open_approval(
+        run_id=run_id, tool=tool, tool_input=tool_input, reason=reason,
+        fingerprint=fingerprint, by=BY, agent_id=agent_id, workspace=workspace,
+        conversation_id=conversation_id, owner=owner,
+        timeout_s=tool_approvals.MIN_TIMEOUT_SECONDS)
+    settled = tool_approvals.decide(
+        str(row["approval_id"]), "approve",
+        note="Approved automatically: auto mode is on in this chat.", author=DECIDED_BY)
+    return {**row, **(settled or {}), "status": tool_approvals.STATUS_APPROVED,
+            "decided_by_name": DECIDED_BY}
+
+
 def settle(*, run_id: str, tool: str, tool_input: Any = None, reason: str = "",
            fingerprint: str = "", agent_id: str = "", workspace: Optional[str] = None,
            conversation_id: Optional[str] = None, owner: Optional[str] = None,
@@ -169,19 +193,15 @@ def settle(*, run_id: str, tool: str, tool_input: Any = None, reason: str = "",
     goes ahead, the person approved it in advance."""
     from common import tool_approvals
     try:
-        row = tool_approvals.open_approval(
+        settled = record_approved(
             run_id=run_id, tool=tool, tool_input=tool_input, reason=reason,
-            fingerprint=fingerprint, by=BY, agent_id=agent_id, workspace=workspace,
-            conversation_id=conversation_id, owner=owner,
-            timeout_s=tool_approvals.MIN_TIMEOUT_SECONDS)
-        settled = tool_approvals.decide(
-            str(row["approval_id"]), "approve",
-            note="Approved automatically: auto mode is on in this chat.", author=DECIDED_BY)
+            fingerprint=fingerprint, agent_id=agent_id, workspace=workspace,
+            conversation_id=conversation_id, owner=owner)
     except Exception:  # noqa: BLE001 - the record is a trail, not a gate
         log.debug("auto mode: could not record %s", tool, exc_info=True)
         return None
-    settled = {**row, **(settled or {}), "status": tool_approvals.STATUS_APPROVED,
-               "decided_by_name": DECIDED_BY}
+    if not settled:
+        return None
     if emitter is not None:
         for kind in ("tool_approval", "tool_approval_resolved"):
             event = tool_approvals._event(settled, kind)  # noqa: SLF001 - one event shape for every card

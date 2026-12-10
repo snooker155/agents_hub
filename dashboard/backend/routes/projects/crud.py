@@ -113,6 +113,14 @@ async def update_project(project_id: str, payload: ProjectUpdate):
         fields["frontend"] = payload.frontend
     if payload.backend is not None:
         fields["backend"] = payload.backend
+    if payload.checks is not None:
+        from projects.models import ChecksConfig
+        try:
+            fields["checks"] = ChecksConfig.model_validate(payload.checks).model_dump()
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"checks: {e}")
+    if payload.task_branches is not None:
+        fields["task_branches"] = bool(payload.task_branches)
 
     updated = store().update(project_id, **fields)
     if not updated:

@@ -148,10 +148,10 @@ starting on work it was given (`todo`/`ready` → `in_progress`), finishing
 `awaiting_*` status, `stopped`, or `pending` — those are reserved for the
 system and the person watching the task.
 
-Retry and review now apply to every executor kind: automatic retry and the
-review cycle apply to flow, team and loop results the same way they apply to
-agent results. For non-agent executors, the review starts on every resolve when
-the code_reviewer agent is available.
+Retry applies to every executor kind: a failed flow, team or loop run is
+retried the same way a failed agent run is. A review is never started by the
+hub, whatever did the work: an orchestrator assigns the reviewer, or a person
+does (see [the review cycle](#the-review-cycle)).
 
 ### What the reviewer reads
 
@@ -182,6 +182,147 @@ the reviewer said while it waited is not stored as the task's result. A
 command that fails because of the change is an issue in the verdict; one that
 could not start (a program that is not installed) is named in the verdict and
 does not fail the review alone. The hub starts no command of its own.
+
+### The review cycle
+
+**The reviewer never starts by itself.** The hub starts no review: not when a
+work run ends, not when a flow, a team or a loop resolves a task, not after
+a failed review. And the agent that did the work does not call it. The
+reviewer is assigned to the task by somebody with the right to:
+
+- **The orchestrator**, which has the reviewer among its delegates and
+  chains it after a developer's work that changed code (`assign_agent_tool`,
+  then `start_agent_tool`). This is how a coding task is reviewed without a
+  person: in a workspace whose orchestrator follows up continuously, it is
+  woken when the developer's run ends, when the reviewer's does, and so on.
+- **A person**, from the assign window of the task page.
+
+How a coding task goes under the orchestrator:
+
+1. **Work.** The developer (the SWE agent) changes the code in the task's
+   own copy of the repository, runs the project's
+   [own checks](projects.md#the-projects-own-checks), commits its work to
+   the task's branch (below) and finishes. The task is `resolved`.
+2. **Review.** The orchestrator assigns the reviewer; the task is
+   `reviewing`. The reviewer reads the diff of the task's commits, runs the
+   project's checks itself, and passes the work (`reviewed`) or blocks it
+   with its findings. Where the project names its own checks, `reviewed`
+   counts only when every check exited 0 in the reviewer's own run;
+   otherwise the hub turns the verdict into a block that names the failed
+   command. The hub reads the verdict; it starts nothing because of it.
+3. **Fix.** The orchestrator assigns the developer again; the block's reason
+   (the reviewer's findings, or the failed check and the end of its output)
+   is at the top of that run's instruction. The developer fixes what it
+   names, runs the checks and commits again; the orchestrator has the fix
+   reviewed.
+4. **Done.** A passed review marks the task's commits reviewed, and the
+   orchestrator closes the task.
+5. **The limit.** A task gets at most three reviews in a row
+   (`MAX_REVIEW_CYCLES`), counted where the reviewer is assigned. A fourth
+   assignment is refused with a 409, the task is blocked for a person with
+   what the last review found, and a notification is sent. A passed review
+   ends the count; a person assigning the task (the assign window, **Send
+   back**) starts it over.
+
+Without an orchestrator following the task, each of these steps is a
+person's: the task stops at `resolved` after the work, at `reviewed` or
+`blocked` after a review, and waits there. A reviewer that ends without a
+verdict leaves the task at `resolved` and is not started again.
+
+The task's History tab shows each step: the commit, the review's start, the
+checks that did not pass, the review passed.
+
+### The task's branch
+
+In a project with a repository, a task that writes code works in a copy of
+the repository of its own and commits to a branch of its own. Tasks of one
+project can then run at the same time, and the project's own working copy
+is never switched or written to by a task.
+
+**The folder.** Before the first run of an agent that can commit (one that
+holds `commit_task_work`; a flow, a team or a loop too), the hub makes the
+task a folder, `<workspace>/.tasks/<project folder>/<task key>/`, with the
+repository in it, in a folder named as in the project. It is a copy with a
+`.git` of its own (`git clone --local`: the history is shared on disk,
+nothing is fetched from a network), not a `git worktree`: a run in a
+container sees its own folder and nothing else, and a worktree's link to
+the project's `.git` would point outside it.
+
+- It starts from the branch the project's working copy is on, with what is
+  committed there. What a person changed and did not commit stays in the
+  project's copy and is not in the task's.
+- A task that depends on another (`depends`) starts from that task's
+  branch, when it has one: its work is what this one builds on.
+- Every later run of the task works in the same folder, the reviewer's too,
+  so its commands check the task's code. A subtask works in the folder of
+  the top task of its tree and commits to its branch.
+- An agent that cannot commit (a researcher, a planner) gets the task no
+  folder: it reads the project's own copy, as before.
+- A fresh copy has no installed packages. The agent installs them with the
+  project's [install commands](projects.md#the-projects-own-checks).
+
+**The commit.** The hub commits nothing. A commit is an agent's tool call,
+`commit_task_work`, with a line that says what it changes:
+
+- **The coding agent** commits its work when its checks pass, and again
+  after every fix. The first commit makes the branch,
+  `agent/<task key>-<title>`. A task that committed nothing has no branch.
+- **The reviewer** holds the tool too, for work it passed that nobody
+  committed: it commits that before it records `reviewed`. It never commits
+  on a failed review.
+- Every commit brings the branch into the project's repository under the
+  same name, so the Repository tab lists it. The project's working copy is
+  not touched by that.
+- A run that ends without committing leaves its changes in the task's
+  folder. Nobody commits them for it.
+
+Left out of a commit: installed packages and caches (`node_modules`,
+`.venv`, `__pycache__`...), also in a repository whose `.gitignore` forgot
+them; `.env` and key files; and whatever `.gitignore` excludes. A commit an
+agent made with its own git command is taken as the task's work as it is,
+but the SWE agent is told to use the tool.
+
+**Nothing is pushed.** The branch is pushed, with or without a pull
+request, from the project's Repository tab (**Commit to a branch** sends a
+branch that has commits no remote has), or by an agent that holds
+`git_publish`. To see a task's work in the project's own copy, switch that
+copy to the branch or merge it there (the Repository tab's **Switch** and
+**Merge**).
+
+**The end of the folder.** The hub removes it when nothing would be lost
+with it: no run of the task is going, nothing in the copy is uncommitted,
+and every commit of it is in the project's repository.
+
+- After a run that changed nothing: the copy made for it goes at once.
+- When the task is `done`. Sent back later, it gets a new copy on its own
+  branch and goes on from there.
+- When the task is deleted.
+
+A folder with uncommitted work, or with a commit the project's repository
+does not have, stays, also after its task was deleted: remove it by hand
+once you have what you need from it.
+
+The task page shows the branch beside the task's key, with its commits and
+whether they are reviewed; the History tab says where the copy is and when
+it was removed. The API gives the record as `git` on the task (`folder`,
+`repo`, `base`, `branch`, `head`, `commits`). The task's Files tab reads
+from the folder, and from the project's copy once the folder is gone.
+
+When the copy cannot be made (no room on the disk, a repository git cannot
+read), the run is not started and the assignment answers 409 with the
+reason: it would otherwise write to the project's own copy.
+
+Limits. Subtasks of one task that run at the same time share the task's
+folder: they are parts of one change, and one of them committing takes what
+the others have written so far. The branch and the folder are this
+machine's: they are not part of what [hub sync](hub-sync.md) sends to
+another hub. And each copy takes the room of the repository's files, and of
+the packages installed in it.
+
+A project switches this off with **A copy and a branch for every task** on
+its Repository tab (`task_branches` on `PUT /api/projects/{id}`): tasks then
+write to the project's own working copy, as they did before, and the commit
+tool answers that the task has nothing to commit to.
 
 Source of truth: `tasks.models.TRANSITIONS`, `USER_TARGETS`,
 `AGENT_TRANSITIONS`, and `tasks.service.update_task`'s `actor` parameter.
@@ -314,6 +455,19 @@ A task can be pinned to a stored agent version via `agent_version`; `null` means
 
 - A task with an agent assigned but never started sits forever. Assignment is
   not a launch.
+- A task that came back `blocked` with "Review cycle limit" has had three
+  reviews that did not pass. Read the reviewer's reasons above that line,
+  then send it back with a comment or take it over: either starts the count
+  again.
+- A coding task that ended `resolved` with changes still uncommitted in its
+  folder had an agent that did not commit (its run ended before it called
+  `commit_task_work`). The hub does not commit for it.
+- Looking for a task's changes in the project's own files and not finding
+  them: they are in the task's folder and on its branch. Switch the
+  project's copy to the branch, or merge it, on the Repository tab.
+- A coding task nobody reviewed had nobody to assign the reviewer: it does
+  not start by itself, and the developer does not call it. Let the
+  workspace's orchestrator follow the task, or assign the reviewer.
 - Taskless delegation (`run_agent_tool`) is refused inside a task context on
   purpose: tracked work goes through assign and start, or through
   `delegate_task_tool`, which hands one part to another agent as a subtask run

@@ -622,6 +622,13 @@ REVIEWED_NO_GRANT: FrozenSet[str] = frozenset({
     # system_prune_branches deletes branches of the copy, which the approval
     # gate governs. None of them moves data outside the system.
     "system_repo_sync", "system_commit", "system_attach_patch", "system_prune_branches",
+
+    # ── a task's branch in its project's repository ──────────────────────────
+    # commit_task_work (tools/task_commit.py) writes a commit to the task's
+    # own branch of the local clone and returns the branch, the sha and the
+    # names of the files the agent itself changed. Nothing is read and
+    # nothing leaves the machine: it never pushes.
+    "commit_task_work",
 })
 
 # Reviewed and classified, but outside the catalog.

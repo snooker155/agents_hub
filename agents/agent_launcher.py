@@ -136,6 +136,13 @@ def prepare_run(
     # when set, else workspace root, else cwd). The agent operates in ws_path;
     # the workspace root holds .logs/ (metadata lives in workspaces.json).
     params = as_param_dict(params)
+    # A task that writes code works in a copy of the repository of its own
+    # (tasks/branch.py), made here before its first such run: tasks of one
+    # project then run side by side, and the project's working copy is not
+    # touched. A copy that cannot be made stops the launch.
+    from tasks import branch as _task_branch
+    _task_branch.before_run(task, agent_id)
+    task = _ts.get_task(task_id) or task
     ws_name, ws_path = resolve_task_workspace(task, params)
     if ws_name and not Path(ws_path).exists():
         # A task made without a workspace is in ``default`` (tasks/service.py),

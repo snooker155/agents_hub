@@ -88,6 +88,10 @@ def test_a_list_of_commands_runs_each_one_and_keeps_every_result(monkeypatch):
     out = run_commands.invoke({"commands": ["echo built", "sh -c 'echo broken >&2; exit 3'", "  ", "echo tested"]})
 
     assert out.startswith("3 command(s) run: 2 exited 0, 1 did not.")
+    # Every exit code first, before any output: what is left of a long
+    # result that is kept cut in the middle (evals/graders.py reads it).
+    assert out.split("\n\n")[1] == (
+        "exit 0 $ echo built\nexit 3 $ sh -c 'echo broken >&2; exit 3'\nexit 0 $ echo tested")
     first, second, third = out.split("### ")[1:]
     assert first.startswith("1. $ echo built\nexit_code: 0") and "built" in first
     assert second.startswith("2. $ sh -c 'echo broken >&2; exit 3'\nexit_code: 3") and "broken" in second

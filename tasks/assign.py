@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from uuid import UUID, uuid4
 
 from tasks import service as tasks_service
+from tasks.branch import BranchError, before_run
 from tasks.context import augment_params_with_block_reason
 from tasks.models import Executor, TaskStatus, CreatedBy
 from agents import registry
@@ -71,6 +72,17 @@ def validate_launch_params(agent_id: str, params: Optional[Dict[str, Any]]) -> N
             raise AssignError(str(exc), status=409) from exc
         except run_overrides.OverrideError as exc:
             raise AssignError(str(exc), status=400) from exc
+
+
+def person_takes_over(task_id: UUID) -> None:
+    """A person assigns the task: the count of automatic fix and review
+    passes starts over (``Task.review_cycles``, capped by
+    managers.runs.task_finalize.MAX_REVIEW_CYCLES). The cap is there to stop
+    the hub from looping on its own, not to refuse the review of work a
+    person asked for after reading the last one."""
+    t = tasks_service.get_task(task_id)
+    if t is not None and int(getattr(t, "review_cycles", 0) or 0) > 0:
+        tasks_service.update_task(task_id, review_cycles=0)
 
 
 def assign_agent_to_task(
@@ -163,6 +175,17 @@ def assign_agent_to_task(
     ws_name = str(getattr(t, "workspace", "") or "default")
     execution_mode = get_workspace_metadata(ws_name).get("orchestrator", {}).get("execution_mode", "subprocess")
 
+    # The reviewer starts only here, assigned by an orchestrator or a person
+    # (tasks/review.py): never by the hub. A task gets so many reviews in a
+    # row; one more is refused and the task waits for a person, who starts
+    # the count over by assigning it.
+    if agent_id == "code_reviewer":
+        from tasks.review import count_start, stop_at_limit
+        if count_start(t):
+            reason = stop_at_limit(t)
+            raise AssignError(reason + " The task is blocked: report the outstanding findings to the user.",
+                              status=409)
+
     # If this task is blocked, fold the block reason into the worker's input
     # so the newly assigned agent knows what to fix. Capture it now, before
     # the status flip below clears blocked_reason.
@@ -202,7 +225,11 @@ def assign_agent_to_task(
         tasks_service.update_task(task_id, status=new_status)
     else:
         # start_run creates/reuses a session and returns (run_id, session_id)
-        run_id, session_id = agent_launcher.start_run(str(task_id), agent_id, assign_params)
+        try:
+            run_id, session_id = agent_launcher.start_run(str(task_id), agent_id, assign_params)
+        except BranchError as e:
+            # The repository could not be put on the task's branch: nothing started.
+            raise AssignError(str(e), status=409)
         tasks_service.assign_agent(task_id, agent_id, assign_params, run_id=run_id)
         new_status = TaskStatus.reviewing if agent_id == "code_reviewer" else TaskStatus.in_progress
         tasks_service.update_task(task_id, status=new_status)
@@ -284,6 +311,12 @@ def _assign_common_checks(task_id: UUID):
         raise AssignError("Task not found", status=404)
     if t.status == TaskStatus.stopped:
         raise AssignError("Task is stopped and cannot be assigned")
+    # A flow, a team or a loop writes the project's code like an agent run:
+    # the repository is put on the task's branch before it starts.
+    try:
+        before_run(t, "executor")
+    except BranchError as e:
+        raise AssignError(str(e), status=409)
     return t
 
 

@@ -19,10 +19,10 @@ from managers import run_manager
 from agents import agent_launcher
 from tasks import Actor, AgentState, CreatedBy, TaskStatus
 from tasks.models import REVIEW_AGENTS
-from workspace import create_workspace_folder, resolve_project_root, project_folder_name, resolve_task_project_name
+from workspace import create_workspace_folder, resolve_project_root, project_folder_name, resolve_task_project_name, task_folder
 from workspace import get_workspace_metadata
 from routes import task_decompose
-from tasks.assign import assign_agent_to_task, assign_executor_to_task, AssignError
+from tasks.assign import assign_agent_to_task, assign_executor_to_task, person_takes_over, AssignError
 from tasks.serialize import task_to_dict
 from models import TaskCreate, TaskWorkspaceUpdate, AgentAssign, DecomposeRequest, TaskUpdate, TaskAnswer, TaskComment, TaskListItem, TaskDetail, TaskPage
 from common.session_service import add_event_to_session
@@ -426,7 +426,7 @@ async def list_workspace_files(task_id: UUID, request: Request):
         return {"files": []}
 
     project_name = (getattr(t, "project", None) or "").strip() or None
-    root = resolve_project_root(name, project_name)
+    root = task_folder(t) or resolve_project_root(name, project_name)
     try:
         files = []
         for p in root.rglob("*"):
@@ -466,20 +466,24 @@ def _resolve_task_file(task_id: UUID, path: str, request: Optional[Request] = No
         raise HTTPException(status_code=404, detail="Task has no workspace")
 
     project_name = resolve_task_project_name(t)
-    root = resolve_project_root(name, project_name).resolve()
+    project_root = resolve_project_root(name, project_name).resolve()
 
     rel_path = (path or "").strip()
     if not rel_path:
         raise HTTPException(status_code=400, detail="Query parameter 'path' is required")
 
-    candidate = (root / rel_path).resolve()
-    try:
-        candidate.relative_to(root)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid file path")
-    if not candidate.exists() or not candidate.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-    return candidate
+    # A task with a copy of the repository of its own (tasks/branch.py) has
+    # its files there. The copy is laid out as the project folder is, so a
+    # file of a task whose copy was removed is looked for in the project's.
+    for root in filter(None, (task_folder(t), project_root)):
+        candidate = (root / rel_path).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid file path")
+        if candidate.exists() and candidate.is_file():
+            return candidate
+    raise HTTPException(status_code=404, detail="File not found")
 
 
 @router.get("/{task_id}/file-content")
@@ -596,6 +600,7 @@ async def assign_agent(task_id: UUID, assign: AgentAssign, request: Request):
         comment_id = tasks_service.add_task_comment(
             task_id, assign.comment, **_comment_author(request))["id"]
     try:
+        person_takes_over(task_id)
         if assign.executor is not None:
             return assign_executor_to_task(
                 task_id,

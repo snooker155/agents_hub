@@ -246,6 +246,16 @@ export default {
     extractSpec: 'Failed to extract spec from code',
     loadTasks: 'Failed to load tasks',
   },
+  checks: {
+    title: "Checks and task branches",
+    hint: "The commands that say whether this project's code is sound. An agent working on a task of the project runs them before it reports, the reviewer runs them again, and a review passes only when every check exited 0 in it. Each command starts in the repository's root.",
+    setup: "Install (what the checks need)",
+    commands: "Checks (each has to exit 0)",
+    perLine: "One command per line, at most 6 in each list.",
+    taskBranches: "A copy and a branch for every task",
+    taskBranchesHint: "A task that writes code works in a copy of the repository of its own, so tasks of this project run side by side and this working copy is not touched. Its agent commits to a branch of the task, which then appears here. The hub commits nothing itself and nothing is pushed. Off: tasks write to this working copy and commit nothing.",
+    saved: "Saved.",
+  },
   tracker: {
     title: "Issue tracker",
     hint: "Mirror a Jira project or a Linear team as tasks of this project. Credentials are set on",

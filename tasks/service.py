@@ -387,6 +387,7 @@ def update_task(
                 # may leave sibling subtasks runnable, and may have been the
                 # last open subtask of its parent.
                 if new_status in DEP_SATISFIED_STATUSES:
+                    _release_task_folder(store.get(task_id))
                     _release_dependents(task_id, store=store)
                     done_task = store.get(task_id)
                     if done_task and done_task.parent_id:
@@ -1092,6 +1093,21 @@ def _prune_dependencies(deleted_ids: set, *, store: TaskStore) -> None:
         _reevaluate_dependency_block(tid, store=store)
 
 
+def _release_task_folder(task: Optional[Task]) -> None:
+    """A top task that is done, or about to be deleted, gives up its own
+    copy of the repository when nothing would be lost with it
+    (tasks.branch.release: no uncommitted work, every commit in the
+    project's repository). A subtask's end leaves the folder: it is the
+    whole tree's."""
+    if task is None or task.parent_id or not (getattr(task, "git", None) or {}).get("folder"):
+        return
+    try:
+        from tasks.branch import release
+        release(task)
+    except Exception:  # noqa: BLE001 - housekeeping; the folder stays
+        log.debug("task folder release failed for %s", task.id, exc_info=True)
+
+
 @remote_state.hub_call("task:task_id")
 def delete_task(task_id: UUID, *, cascade: bool = False, store: TaskStore = default_store) -> int:
     """Delete a task by id. Returns the number of deleted tasks.
@@ -1101,6 +1117,8 @@ def delete_task(task_id: UUID, *, cascade: bool = False, store: TaskStore = defa
     active container goes on with the next one."""
     doomed = store.get(task_id)
     parent_id = doomed.parent_id if doomed else None
+    if doomed is not None and not parent_id:
+        _release_task_folder(doomed)
     deleted = _delete_task(task_id, cascade=cascade, store=store)
     if deleted and parent_id:
         try:

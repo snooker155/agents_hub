@@ -173,6 +173,13 @@ export default {
     log: 'Лог',
   },
   confirmDeleteWithSubtasks: 'Удалить задачу и её подзадачи ({{count}})? Действие необратимо.',
+  // The task's branch in its project's repository (components/task/TaskMetaRow.jsx).
+  branch: {
+    from: 'Начата от {{base}}. Папка: {{folder}}',
+    commits: 'коммитов: {{count}}',
+    reviewed: 'ревью пройдено',
+    notReviewed: 'без ревью',
+  },
   // One activity entry in words (components/task/ActivityEntry.jsx).
   activityEntry: {
     statusChanged: 'Статус изменён',
@@ -204,5 +211,13 @@ export default {
     historyCleared: 'ход выполнения и результаты стёрты при возврате в «К выполнению»',
     personChecks: 'Проверить человеку (агентам здесь это недоступно):',
     selfBlocked: 'проверил свою работу и не смог закончить: {{reason}}',
+    committed: 'закоммитил свою работу в ветку {{branch}}: файлов {{count}}, коммит {{sha}}',
+    committedOwn: 'сделал собственный коммит {{sha}}, теперь он в ветке {{branch}}',
+    ownCopy: 'Задача работает в своей копии репозитория, {{folder}}, сделанной от {{base}}',
+    ownCopyRemoved: 'Копия репозитория задачи удалена: незакоммиченного в ней не осталось',
+    commitsReviewed: 'Ревью пройдено для коммитов в {{branch}}, до {{sha}}. Ничего не запушено',
+    reviewChecksFailed: 'Ревьюер принял работу, но проверки проекта в его ревью не прошли: ревью не засчитано',
+    reviewNoVerdict: 'Ревьюер закончил без вердикта',
+    reviewCycleLimit: 'Лимит ревью исчерпан: задача ждёт человека',
   },
 };

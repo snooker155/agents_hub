@@ -9636,6 +9636,18 @@
             ],
             "title": "Backend"
           },
+          "checks": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checks"
+          },
           "description": {
             "anyOf": [
               {
@@ -9706,6 +9718,17 @@
               }
             ],
             "title": "Tags"
+          },
+          "task_branches": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Branches"
           },
           "type": {
             "anyOf": [

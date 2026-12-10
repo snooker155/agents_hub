@@ -90,6 +90,7 @@ _CATALOG_OVERRIDES: Dict[str, Dict[str, Any]] = {
     "extract_from_text": {"name": "Extract from Text"},
     "run_agent_tool": {"name": "Run Agent (taskless)"},
     "delegate_task_tool": {"name": "Delegate (subtask run)"},
+    "commit_task_work": {"name": "Commit Task Work"},
     "list_models_tool": {"name": "List Available Models"},
     "list_agents_tool": {"name": "List Available Agents"},
     "list_scheduled": {"name": "List Scheduled Jobs"},
@@ -371,11 +372,15 @@ def _agent_coordination_specs() -> List[ToolSpec]:
     )
     from tools.delegation import delegate_task_tool, list_models_tool
     from tools.flow_management import run_new_flow_tool
+    from tools.task_commit import commit_task_work
     tools = [
         assign_agent_tool, assign_flow_tool, start_agent_tool, run_agent_tool, list_flows_tool,
         run_flow_tool, run_new_flow_tool, reject_assignment_tool, stop_agent_tool,
         get_agent_status_tool, wait_for_agent_tool,
         delegate_task_tool, list_models_tool,
+        # The agent working on a task commits its work itself
+        # (tools/task_commit.py): the hub commits nothing.
+        commit_task_work,
     ]
     return [spec_from_tool(t, category="agent_coordination") for t in tools]
 

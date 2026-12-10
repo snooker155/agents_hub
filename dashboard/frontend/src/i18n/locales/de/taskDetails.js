@@ -173,6 +173,13 @@ export default {
     log: 'Log',
   },
   confirmDeleteWithSubtasks: 'Diese Aufgabe und ihre Teilaufgaben ({{count}}) löschen? Das lässt sich nicht rückgängig machen.',
+  // The task's branch in its project's repository (components/task/TaskMetaRow.jsx).
+  branch: {
+    from: 'Gestartet von {{base}}. Ordner: {{folder}}',
+    commits: '{{count}} Commit(s)',
+    reviewed: 'reviewt',
+    notReviewed: 'nicht reviewt',
+  },
   // One activity entry in words (components/task/ActivityEntry.jsx).
   activityEntry: {
     statusChanged: 'Status geändert',
@@ -204,5 +211,13 @@ export default {
     historyCleared: 'Ausführungsverlauf und Ergebnisse beim Zurücksetzen auf „Zu erledigen“ gelöscht',
     personChecks: 'Für eine Person zu prüfen (kein Agent hier kann das):',
     selfBlocked: 'hat die eigene Arbeit geprüft und konnte nicht abschließen: {{reason}}',
+    committed: 'hat seine Arbeit in den Branch {{branch}} committet: {{count}} Datei(en), Commit {{sha}}',
+    committedOwn: 'hat selbst committet ({{sha}}), jetzt im Branch {{branch}}',
+    ownCopy: 'Die Aufgabe arbeitet in einer eigenen Kopie des Repositorys, {{folder}}, erstellt von {{base}}',
+    ownCopyRemoved: 'Die Kopie des Repositorys der Aufgabe wurde entfernt: Nichts darin war uncommittet',
+    commitsReviewed: 'Review bestanden für die Commits in {{branch}}, bis {{sha}}. Nichts wurde gepusht',
+    reviewChecksFailed: 'Der Reviewer hat die Arbeit durchgelassen, aber die Prüfungen des Projekts sind in seinem Review nicht bestanden: Das Review zählt nicht',
+    reviewNoVerdict: 'Der Reviewer endete ohne Urteil',
+    reviewCycleLimit: 'Review-Limit erreicht: Die Aufgabe wartet auf einen Menschen',
   },
 };

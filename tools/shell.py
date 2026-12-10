@@ -357,6 +357,12 @@ _BATCH_OUTPUT = 6_000
 #: The line that opens one command's result in a ``run_commands`` answer
 #: (``### 2. $ npm test``); evals/graders.py reads the answer back by it.
 BATCH_HEADER = re.compile(r"^### \d+\. \$ (.*)$", re.M)
+#: A line of the list a ``run_commands`` result opens with: every command's
+#: exit code, before any output. A long result is cut in the middle where it
+#: is kept (agents/tool_spill.py), and this list is what still says how each
+#: command ended (evals/graders.py reads it).
+BATCH_INDEX = re.compile(r"^exit (-?\d+) \$ (.*)$", re.M)
+_EXIT_CODE = re.compile(r"\Aexit_code:\s*(-?\d+)")
 
 
 class RunCommandsInput(BaseModel):
@@ -403,6 +409,12 @@ def run_commands(commands: List[str], timeout: Optional[int] = DEFAULT_TIMEOUT) 
     results = [run_shell.func(command, timeout) for command in wanted]
     failed = sum(1 for r in results if not r.startswith("exit_code: 0"))
     summary = f"{len(wanted)} command(s) run: {len(wanted) - failed} exited 0, {failed} did not."
-    return "\n\n".join([summary, *(
+
+    def code(result: str) -> str:
+        m = _EXIT_CODE.match(result)
+        return m.group(1) if m else "-1"
+
+    index = "\n".join(f"exit {code(result)} $ {command}" for command, result in zip(wanted, results))
+    return "\n\n".join([summary, index, *(
         f"### {i}. $ {command}\n{_clip_result(result)}"
         for i, (command, result) in enumerate(zip(wanted, results), 1))])

@@ -124,6 +124,55 @@ machine** waits for a tick.
 the note that says so: connecting a repository already clones it. **Sync**
 and **Pull** show once there is a clone.
 
+### The project's own checks
+
+The card **Checks and task branches** on the Repository tab holds the
+commands that say whether the project's code is sound, written by a person
+once instead of guessed by every agent:
+
+- **Install**: what the checks need before they can start (`npm ci`,
+  `pip install -r requirements.txt -t .deps`). A task's own copy of the
+  repository starts without installed packages, so this is what makes its
+  checks run at all.
+- **Checks**: the build, the tests, the linter. Each has to exit 0.
+
+One command a line, at most 6 in each list; each starts in the repository's
+root. They are saved with the project (`PUT /api/projects/{id}` with
+`{"checks": {"setup": [...], "commands": [...]}}`).
+
+Three things read them:
+
+- **The worker.** An agent working on a task of the project gets both lists
+  in its instruction, under **THE PROJECT'S OWN CHECKS**, and is told to run
+  every check before it reports and to fix what one reports. The SWE agent
+  runs them as one `run_commands` call, so a person approves the list once.
+- **The reviewer.** The Code Reviewer is given the same lists as the content
+  of its one `run_commands` call: the install commands, then every check.
+- **The hub.** When the reviewer finishes with `reviewed`, the hub reads how
+  each check ended in the reviewer's own runs. The verdict counts only when
+  every one exited 0. A check that failed turns the verdict into a block
+  that names the command, its exit code and the end of its output; the
+  orchestrator sends the task back to the developer with it, like any other
+  finding ([tasks](tasks.md#the-review-cycle)). When no check ran at all
+  (the list was refused, the reviewer skipped it), the block says so and
+  that it is not the worker's to fix: a person allows the reviewer's
+  commands, or switches the task's auto mode on, and the review is started
+  again.
+
+The hub starts none of these commands itself, and it starts no reviewer:
+the agents run the commands, behind the approval of `run_shell` and
+`run_commands` ([hooks](hooks.md#the-approval-gate)), and the reviewer runs
+when the orchestrator or a person assigns it.
+A project that names no check keeps the earlier behaviour: the reviewer
+picks the commands, and a check that could not start does not fail the
+review alone.
+
+The same card has the switch **A copy and a branch for every task**, on by
+default: a task that writes code works in a copy of the repository of its
+own, so tasks of the project run side by side and the working copy this
+page shows is not touched; the task's branch appears in the branch list
+when its agent commits ([tasks](tasks.md#the-tasks-branch)).
+
 ### Branches: sync, switch, merge
 
 Three things work on the repository's branches, all on this machine: none of

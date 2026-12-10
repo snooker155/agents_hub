@@ -48,6 +48,11 @@ it: they are installed into the project folder by the project's own command
 container, where they are built for it. Packages installed on a macOS host
 do not run there, and the other way round.
 
+A coding task's run gets the task's own folder as its `/workspace`, not the
+project's: a copy of the repository with a `.git` of its own, so git works
+inside the container and two tasks of one project do not share a mount
+([tasks](tasks.md#the-tasks-branch)).
+
 `local` mode has none of this fence: a command is a process on the hub's
 host, as the hub's user, with the hub's files and network in reach; only the
 secrets among its environment variables are taken out. A workspace whose

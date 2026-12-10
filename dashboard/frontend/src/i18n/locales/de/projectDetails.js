@@ -246,6 +246,16 @@ export default {
     extractSpec: 'Spezifikation konnte nicht aus dem Code extrahiert werden',
     loadTasks: 'Aufgaben konnten nicht geladen werden',
   },
+  checks: {
+    title: "Prüfungen und Aufgaben-Branches",
+    hint: "Die Befehle, die sagen, ob der Code dieses Projekts in Ordnung ist. Ein Agent, der an einer Aufgabe des Projekts arbeitet, führt sie vor seinem Bericht aus, der Reviewer führt sie erneut aus, und ein Review besteht nur, wenn jede Prüfung darin mit 0 endete. Jeder Befehl startet im Wurzelverzeichnis des Repositorys.",
+    setup: "Installation (was die Prüfungen brauchen)",
+    commands: "Prüfungen (jede muss mit 0 enden)",
+    perLine: "Ein Befehl pro Zeile, höchstens 6 in jeder Liste.",
+    taskBranches: "Eine Kopie und ein Branch für jede Aufgabe",
+    taskBranchesHint: "Eine Aufgabe, die Code schreibt, arbeitet in einer eigenen Kopie des Repositorys; so laufen Aufgaben dieses Projekts nebeneinander, und diese Arbeitskopie bleibt unberührt. Ihr Agent committet in einen Branch der Aufgabe, der dann hier erscheint. Der Hub committet selbst nichts, und nichts wird gepusht. Aus: Aufgaben schreiben in diese Arbeitskopie und committen nichts.",
+    saved: "Gespeichert.",
+  },
   tracker: {
     title: "Issue-Tracker",
     hint: "Ein Jira-Projekt oder ein Linear-Team als Aufgaben dieses Projekts spiegeln. Die Zugangsdaten stehen auf",

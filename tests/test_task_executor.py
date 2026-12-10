@@ -322,11 +322,14 @@ def reviewer_available(monkeypatch):
     monkeypatch.setattr(registry, "get_agent", _get_agent)
 
 
-def test_finalize_task_starts_review_cycle_for_a_completed_flow(reviewer_available, monkeypatch):
-    review_calls = []
+def test_finalize_task_starts_no_review_for_a_completed_flow(reviewer_available, monkeypatch):
+    """A flow that finished resolves its task and nothing more: the reviewer
+    does not start by itself, an agent that may call it asks for the review
+    (tasks/review.py). It did start here before, on every resolve."""
+    launches = []
 
     def fake_start_run(task_id, agent_id, params=None, run_id=None):
-        review_calls.append((str(task_id), agent_id))
+        launches.append((str(task_id), agent_id))
         return (run_id or "review-run-1", "sess")
 
     import agents.agent_launcher as launcher
@@ -339,17 +342,18 @@ def test_finalize_task_starts_review_cycle_for_a_completed_flow(reviewer_availab
     rm.finalize_task(str(t.id), "completed", 0)
 
     task = ts.get_task(t.id)
-    assert task.status == TaskStatus.reviewing
-    assert task.review_cycles == 1
-    assert review_calls == [(str(t.id), "code_reviewer")]
+    assert task.status == TaskStatus.resolved
+    assert task.review_cycles == 0
+    assert launches == []
 
 
 def test_finalize_flow_task_is_a_thin_wrapper_around_finalize_task(reviewer_available, monkeypatch):
     """finalize_flow_task (what teams/runner.py and loops/runner.py call)
-    must show the same retry/review behaviour finalize_task provides, since
-    it now only forwards to it."""
+    must show the same behaviour finalize_task provides, since it now only
+    forwards to it."""
+    launches = []
     monkeypatch.setattr("agents.agent_launcher.start_run",
-                        lambda task_id, agent_id, params=None, run_id=None: (run_id or "rr", "sess"))
+                        lambda task_id, agent_id, params=None, run_id=None: launches.append(agent_id) or (run_id or "rr", "sess"))
 
     t = ts.create_task("work", status=TaskStatus.in_progress)
     ts.assign_executor(t.id, Executor(kind="team", id="team-b"), run_id="team-run-5")
@@ -358,7 +362,7 @@ def test_finalize_flow_task_is_a_thin_wrapper_around_finalize_task(reviewer_avai
     rm.finalize_flow_task(str(t.id), "completed", 0)
 
     task = ts.get_task(t.id)
-    assert task.status == TaskStatus.reviewing
+    assert task.status == TaskStatus.resolved and launches == []
 
 
 # ── agent_state for a non-agent executor ────────────────────────────────────
