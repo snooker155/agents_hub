@@ -40,6 +40,7 @@ export default {
   update_plan_status: { label: 'Статус плана', description: 'Отмечает шаги плана выполненными или меняет их статус.' },
   delete_plan: { label: 'Удаление плана', description: 'Удаляет сохранённый план.' },
   run_shell: { label: 'Команда в терминале', description: 'Выполняет команду оболочки в пространстве агента.' },
+  run_commands: { label: 'Список команд', description: 'Выполняет список команд оболочки одним вызовом: подтверждение одно на весь список.' },
   run_code: { label: 'Запуск кода (песочница)', description: 'Выполняет код на Python, Node или Bash в одноразовой песочнице.' },
   calculator: { label: 'Калькулятор', description: 'Вычисляет математическое выражение.' },
   assign_agent_tool: { label: 'Назначение агента', description: 'Назначает агента на задачу без запуска.' },

@@ -53,6 +53,9 @@ describe('toolInline', () => {
 
   it('shows a shell call as its command', () => {
     expect(toolInline('run_shell', { command: 'ls -la /tmp' })).toBe('ls -la /tmp');
+    expect(toolInline('run_commands', { commands: ['npm run build', 'npm test', 'npm run lint'] }))
+      .toBe('npm run build (+2)');
+    expect(toolInline('run_commands', { commands: ['npm test'] })).toBe('npm test');
   });
 
   it('formats a search as a regex literal, with the glob when present', () => {

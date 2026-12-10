@@ -585,6 +585,7 @@
         "read_file",
         "list_files",
         "search_text",
+        "run_commands",
         "search_docs",
         "read_doc"
       ],
@@ -596,6 +597,10 @@
       "shared": true,
       "temperature": 0.1,
       "skills_enabled": false,
+      "capability_override": true,
+      "tool_policy": {
+        "run_commands": "always_ask"
+      },
       "effort": "none"
     },
     {

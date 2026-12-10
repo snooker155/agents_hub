@@ -52,6 +52,8 @@ NEEDS_APPROVAL: frozenset[str] = frozenset({
     # a sandbox, but it still executes whatever the model wrote, and with
     # CODE_RUNNER_FALLBACK=local it runs on the host like run_shell.
     "run_shell",
+    # A list of commands in one call (tools/shell.py): one yes covers the list.
+    "run_commands",
     "run_code",
     "delete_file",
     "apply_unified_diff",

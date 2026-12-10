@@ -406,6 +406,75 @@ def test_denying_resumes_without_approving_anything(client):
     assert "too risky" in launched["params"]["description"]
 
 
+def test_the_reviewers_list_waits_by_its_own_policy_and_runs_once_approved(monkeypatch, in_task):
+    """The seeded Code Reviewer holds run_commands with the policy always_ask.
+    With the workspace's gate off, that policy alone holds the list for one
+    yes; the approved list passes once, and a list with one more command is a
+    different call that waits again. A task in auto mode does not wait."""
+    seed = next(a for a in json.loads(
+        (Path(__file__).resolve().parents[1] / "bootstrap" / "agents.json").read_text())["agents"]
+        if a["id"] == "code_reviewer")
+    assert "run_commands" in seed["tools"] and seed["tool_policy"] == {"run_commands": "always_ask"}
+    assert seed["capability_override"] is True
+
+    monkeypatch.setenv("AGENT_WORKSPACE", "acme")
+    monkeypatch.setattr(hooks, "load_hooks", lambda ws: {})
+    monkeypatch.setattr("workspace.get_workspace_metadata", lambda name: {"settings": {}})
+    from agents.registry import AgentSpec
+    spec = AgentSpec(id="code_reviewer", name="Reviewer", type="local",
+                     entrypoint="agents.standard_agent:StandardAgent",
+                     tools=list(seed["tools"]), tool_policy=dict(seed["tool_policy"]))
+    guard = hooks.ToolGuard(agent_id="code_reviewer", spec=spec, workspace="acme")
+    call = {"commands": ["npm run build", "npm test"], "timeout": 300}
+
+    with pytest.raises(ApprovalSignal) as excinfo:
+        guard.before("run_commands", call)
+    assert excinfo.value.tool == "run_commands" and guard.pending["agent_id"] == "code_reviewer"
+    assert guard.before("read_file", {"path": "a.txt"}) is None
+
+    ts.approve_tool_call(in_task.id, "run_commands", approval.call_fingerprint("run_commands", call))
+    with pytest.raises(ApprovalSignal):
+        guard.before("run_commands", {**call, "commands": [*call["commands"], "git push"]})
+    assert guard.before("run_commands", call) is None
+
+    ts.update_task(in_task.id, auto_approve=True)
+    assert guard.before("run_commands", {"commands": ["npm run lint"]}) is None
+
+
+def test_a_review_parks_on_its_list_of_commands_and_resumes_as_a_review(client):
+    """The reviewer's one run_commands call waits for a yes to the whole list.
+    The task leaves reviewing for that and comes back to it, since the verdict
+    is a move out of reviewing that an agent cannot make from in_progress; the
+    approval is for that list and no other."""
+    api, launched = client
+    call = {"commands": ["cd app && npm run build", "cd app && npm test"], "timeout": 300}
+    task = ts.create_task("review me", workspace="acme")
+    ts.update_task(task.id, status=TaskStatus.resolved)
+    ts.update_task(task.id, status=TaskStatus.reviewing, assigned_agent_type="code_reviewer")
+    ts.park_task_awaiting_approval(
+        task.id,
+        {"tool": "run_commands", "input": call, "reason": "The tool policy asks a person.",
+         "agent_id": "code_reviewer", "fingerprint": approval.call_fingerprint("run_commands", call)},
+        run_id="r-review",
+    )
+    assert ts.get_task(task.id).status == TaskStatus.awaiting_approval
+
+    resp = api.post(f"/api/tasks/{task.id}/approve", json={"approved": True})
+
+    assert resp.status_code == 200
+    resumed = ts.get_task(task.id)
+    assert resumed.status == TaskStatus.reviewing and resumed.pending_approval is None
+    assert launched["agent_id"] == "code_reviewer"
+    assert "npm run build" in launched["params"]["description"]
+    assert [c["fingerprint"] for c in resumed.approved_calls] == [
+        approval.call_fingerprint("run_commands", call)]
+    assert approval.call_fingerprint("run_commands", {**call, "commands": call["commands"] + ["git push"]}) \
+        != resumed.approved_calls[0]["fingerprint"]
+    # From reviewing the reviewer can record its verdict.
+    ts.update_task(task.id, status=TaskStatus.reviewed, actor="agent")
+    assert ts.get_task(task.id).status == TaskStatus.reviewed
+
+
 def test_approving_a_task_that_is_not_parked_is_refused(client):
     api, _ = client
     task = ts.create_task("ordinary work", workspace="acme")

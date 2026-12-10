@@ -18,6 +18,17 @@ Each top-level bullet is one criterion. If the rubric has no bullets, its headin
 
 After every completed run of the task, whether an agent, a flow, a team, a loop or a scenario worked it, an independent model grades the result criterion by criterion (orchestrator, code_reviewer and decomposer runs are skipped). For an agent run the result is the run's final answer and the grader also sees a short list of its tool calls; for the other executors it is the result they stored on the task. The grader never sees the agent's conversation. Each criterion gets passed or not, a score from 0 to 1, and feedback.
 
+### What the hub recorded
+
+The final answer is the agent's own account of its work, so for an agent run the grader also reads the record the hub kept of that work:
+
+- **The files it changed**: every edit the file tools made (`write_file`, `create_file`, `apply_unified_diff`, `delete_file`), in order, as a line per change and its diff. A file changed by a shell command is not among them; the command is.
+- **The commands it ran**: each `run_shell` call with its exit code and the end of its output. In the list of tool calls such a call reads `exit 0` or `exit 127`, not `ok`: a command that failed is not a tool that failed, and `ok` there once read as "the build passed" for a build that never started.
+
+The grader is told that the record wins where it disagrees with the answer, that a command which exited with anything but 0, timed out or was not found verified nothing, and that a criterion about code is met by the recorded changes and never by the answer saying so. A run that changed no file and ran no command adds nothing, so a research or writing task is graded as before.
+
+When the attempt took several runs (a task that parked for an approval or a question starts a new run with the answer), the record covers all of them since the last grading, not the last run alone. The diffs are cut to about 14,000 characters and the commands to the latest 12; what was left out is said. The grading's run record shows the record the grader read, under "RECORDED BY THE HUB" in its input.
+
 The outcome passes when every criterion passes, or when the mean score reaches the `threshold` if one is set (0 to 1). If it passes, the task resolves as usual. If not and attempts remain, the same agent or executor starts again. An agent and a flow read a "Definition of done" section plus "Outcome review of your previous attempt" with the grader's feedback per criterion in their instruction; a team or a loop gets the same text in the goal it starts from. Whatever waits on the task (an orchestrator continuation) waits for the last attempt.
 
 Once attempts are used up, the task is blocked with the unmet criteria and a dashboard notification is sent.

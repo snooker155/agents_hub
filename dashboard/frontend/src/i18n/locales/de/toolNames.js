@@ -40,6 +40,7 @@ export default {
   update_plan_status: { label: 'Planstatus ändern', description: 'Markiert Planschritte als erledigt oder ändert ihren Status.' },
   delete_plan: { label: 'Plan löschen', description: 'Löscht einen gespeicherten Plan.' },
   run_shell: { label: 'Shell ausführen', description: 'Führt einen Shell-Befehl im Arbeitsbereich des Agenten aus.' },
+  run_commands: { label: 'Befehle ausführen', description: 'Führt eine Liste von Shell-Befehlen in einem Aufruf aus, mit einer Bestätigung für die ganze Liste.' },
   run_code: { label: 'Code ausführen (Sandbox)', description: 'Führt Python-, Node- oder Bash-Code in einer Wegwerf-Sandbox aus.' },
   calculator: { label: 'Rechner', description: 'Berechnet einen mathematischen Ausdruck.' },
   assign_agent_tool: { label: 'Agent zuweisen', description: 'Weist einer Aufgabe einen Agenten zu, ohne ihn zu starten.' },

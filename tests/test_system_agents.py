@@ -409,12 +409,13 @@ def test_sync_prefers_the_seed_over_a_merge_that_would_be_blocked():
     form a blocked capability combination — reading private data alongside web
     access is the case this exists for. The seed wins and the extra is dropped.
 
-    Uses code_reviewer, which has no ``capability_override`` and reads private
-    data (read_file, list_files, search_text)."""
+    Uses the researcher, which has no ``capability_override`` and reads private
+    data (read_file, list_files, search_text). It was the code reviewer until
+    that agent got ``run_commands`` and, with it, an override of its own."""
     from common.bootstrap import _sync_system_agents
     from tools.capabilities import check_combination
 
-    seed = next(a for a in _seed_system_agents() if a["id"] == "code_reviewer")
+    seed = next(a for a in _seed_system_agents() if a["id"] == "researcher")
     assert not seed.get("capability_override"), "precondition: this agent is not overridden"
     live = dict(seed)
     live["tools"] = list(seed["tools"]) + ["web_search", "fetch_url"]
@@ -423,7 +424,7 @@ def test_sync_prefers_the_seed_over_a_merge_that_would_be_blocked():
 
     _sync_system_agents()
 
-    after = _read_registry()["code_reviewer"]["tools"]
+    after = _read_registry()["researcher"]["tools"]
     assert set(after) == set(seed["tools"])
     assert check_combination(after) is None or not check_combination(after).blocking
 

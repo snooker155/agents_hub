@@ -282,3 +282,111 @@ def test_a_flow_node_run_shows_its_thoughts_tool_calls_and_input(tmp_path, monke
     assert trail["timeline"][2]["input"] == "{'path': 'a.md'}"
     assert trail["input"] == "find coffee trends"
     assert trail["stats"]["tools"] == 2 and trail["stats"]["thoughts"] == 1
+
+
+def test_a_task_run_keeps_the_diffs_of_the_files_it_changed(monkeypatch, tmp_path):
+    """runtime/agent_run.py records the file tools' changes the way a chat
+    does: the run's payload holds each diff under ``artifacts``, which is
+    what the outcome grader reads instead of the agent's account."""
+    import os
+    import sys
+    import agents.registry as registry
+    import runtime.agent_run as agent_run
+    from common import artifact_sink
+
+    closed = {}
+
+    class _Inv:
+        duration_ms = 5
+        process = {"tool_calls": [{"tool": "write_file"}]}
+        stats = type("S", (), {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+                               "tool_calls": 1})()
+
+    def _lifecycle(agent_id, ws, instruction, *, on_success, **kw):
+        artifact_sink.record_artifact("add", "out/a.md", None, "hello\n")
+        artifact_sink.record_artifact("modify", "out/a.md", "hello\n", "hello there\n")
+        return on_success(type("R", (), {"ok": True, "agent_output": "done", "error": None})(), _Inv())
+
+    saved_env = dict(os.environ)
+    try:
+        monkeypatch.setattr(registry, "get_agent", lambda agent_id: object())
+        monkeypatch.setattr(agent_run, "run_agent_lifecycle", _lifecycle)
+        monkeypatch.setattr(agent_run, "_register_run_start", lambda *a, **kw: None)
+        monkeypatch.setattr(agent_run, "_update_run_lifecycle",
+                            lambda run_id, task_id, result, **kw: closed.update(kw))
+        monkeypatch.setattr(sys, "argv", ["agent_run.py", "swe_agent", "--workspace", str(tmp_path)])
+        with pytest.raises(SystemExit) as exc:
+            agent_run.main()
+    finally:
+        os.environ.clear()
+        os.environ.update(saved_env)
+    assert exc.value.code == 0
+    artifacts = closed["process"]["artifacts"]
+    assert [(a["op"], a["path"], a["additions"]) for a in artifacts] == [
+        ("add", "out/a.md", 1), ("modify", "out/a.md", 1)]
+    assert "+hello there" in artifacts[1]["diff"]
+    assert closed["process"]["tool_calls"] == [{"tool": "write_file"}]
+    # Outside the run the sink is gone again.
+    assert artifact_sink._artifact_recorder.get() is None
+
+
+@pytest.mark.parametrize("agent_id, worker, reviewer", [
+    ("swe_agent", True, False),
+    ("code_reviewer", False, True),
+    ("verifier", True, True),
+    ("orchestrator", False, False),
+])
+def test_a_reviewers_run_asks_for_the_record_of_the_work(monkeypatch, tmp_path, agent_id, worker, reviewer):
+    """Only a reviewer's instruction carries what the hub recorded of the work
+    (tasks.context.work_record_section)."""
+    import os
+    import sys
+    import agents.registry as registry
+    import runtime.agent_run as agent_run
+    from common.agent_context import current_task_id
+
+    asked = {}
+
+    def _instruction(task_id, instruction, **kw):
+        asked.update(kw)
+        return instruction
+
+    saved_env = dict(os.environ)
+    task_token = current_task_id.set(current_task_id.get())  # main() sets it: put it back after
+    try:
+        monkeypatch.setattr(registry, "get_agent", lambda agent_id: object())
+        monkeypatch.setattr(agent_run, "build_task_instruction", _instruction)
+        monkeypatch.setattr(agent_run, "run_agent_lifecycle", lambda *a, **kw: None)
+        monkeypatch.setattr(agent_run, "_register_run_start", lambda *a, **kw: None)
+        monkeypatch.setattr(sys, "argv", ["agent_run.py", agent_id, "--workspace", str(tmp_path),
+                                          "--task-id", "0b0e7c1e-0000-4000-8000-000000000001"])
+        agent_run.main()
+    finally:
+        current_task_id.reset(task_token)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    assert (asked["worker"], asked["reviewer"]) == (worker, reviewer)
+
+
+def test_what_a_reviewer_says_while_its_commands_wait_is_not_the_task_result(monkeypatch):
+    """A run that parks for an approval stores what it said as the task's
+    result, so the resumed run reads it. A reviewer's is left out: stored, it
+    would be what get_task_result hands the resumed reviewer in place of the
+    worker's summary."""
+    import runtime.agent_run as agent_run
+
+    class _State:
+        def __init__(self):
+            self.calls = []
+
+        def __getattr__(self, name):
+            return lambda *a, **kw: self.calls.append(name)
+
+    result = type("R", (), {"ok": True, "status": "awaiting_approval", "agent_output": "May I run the checks?",
+                            "pending_approval": {"tool": "run_commands"}})()
+    for agent_id, stored in (("swe_agent", True), ("code_reviewer", False)):
+        state = _State()
+        monkeypatch.setattr(agent_run, "get_state_transport", lambda state=state: state)
+        agent_run._update_run_lifecycle("r1", "t1", result, agent_id=agent_id)
+        assert ("persist_task_result" in state.calls) is stored
+        assert "park_task_awaiting_approval" in state.calls and "finalize_task_from_run" not in state.calls

@@ -126,10 +126,13 @@ TRANSITIONS: Dict[TaskStatus, FrozenSet[TaskStatus]] = {
     }),
     # A reviewer is running. Reassignable; records a verdict (reviewed),
     # falls back to resolved if it never records one, can be blocked/stopped,
-    # or kept "ongoing" by a session continuation fired while it runs.
+    # or kept "ongoing" by a session continuation fired while it runs. It
+    # parks on an approval like a worker: the reviewer's list of commands
+    # (run_commands, tools/shell.py) waits for a person's yes, and the answer
+    # puts the task back in reviewing (routes/tasks.py approve_task_call).
     TaskStatus.reviewing: _REASSIGNABLE_TARGETS | frozenset({
         TaskStatus.reviewed, TaskStatus.resolved, TaskStatus.blocked,
-        TaskStatus.stopped,
+        TaskStatus.stopped, TaskStatus.awaiting_approval,
     }),
     # Reviewed. Reassignable; passed (done), sent back for rework
     # (in_progress, already part of the reassignable set), blocked/stopped,
@@ -174,6 +177,13 @@ AGENT_TRANSITIONS: Dict[TaskStatus, FrozenSet[TaskStatus]] = {
     # reviewed and from nowhere else.
     TaskStatus.reviewed: frozenset({TaskStatus.done}),
 }
+
+
+#: The agents that review a task's finished work rather than do it. Their
+#: run on a task reads the hub's record of the work (tasks/context.py), a
+#: pause of theirs for an approval resumes into ``reviewing``, and what one
+#: says while it waits is not the task's result.
+REVIEW_AGENTS: FrozenSet[str] = frozenset({"code_reviewer", "verifier"})
 
 
 class IllegalTransition(ValueError):

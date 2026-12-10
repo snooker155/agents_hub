@@ -29,6 +29,26 @@ function show(props = {}) {
 }
 
 describe('ToolApprovalCard of a task', () => {
+  it('shows a list of commands as the list one yes covers', () => {
+    show({
+      task: {
+        status: 'awaiting_approval',
+        pending_approval: {
+          tool: 'run_commands',
+          input: { commands: ['cd app && npm run build', 'cd app && npm test'], timeout: 300 },
+        },
+      },
+    });
+    const rows = screen.getByTestId('approval-commands').querySelectorAll('li');
+    expect([...rows].map((row) => row.textContent)).toEqual(['cd app && npm run build', 'cd app && npm test']);
+  });
+
+  it('shows any other call as its arguments', () => {
+    show();
+    expect(screen.queryByTestId('approval-commands')).toBeNull();
+    expect(screen.getByText(/pytest -q/)).toBeTruthy();
+  });
+
   it('approves the call and asks for auto mode with one button', () => {
     const decide = show({ autoAllowed: true });
     fireEvent.click(screen.getByTestId('approve-and-stop-asking'));

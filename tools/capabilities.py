@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 # effects are unknown here.
 
 NON_IDEMPOTENT_TOOLS: FrozenSet[str] = frozenset({
-    "run_shell", "run_code", "browser_act", "git_publish", "git_commit", "git_push",
+    "run_shell", "run_commands", "run_code", "browser_act", "git_publish", "git_commit", "git_push",
     "deploy_project", "stop_project_deployment",
     "write_file", "delete_file", "apply_unified_diff", "create_file", "move_file",
     "create_task", "add_subtask", "update_task", "set_task_dependencies", "delete_task",
@@ -100,6 +100,8 @@ CAPABILITY_LABELS: Dict[str, str] = {
 CAPABILITY_GRANTS: Dict[str, FrozenSet[str]] = {
     # ── execution: the whole trifecta in one tool ────────────────────────────
     "run_shell": frozenset({INGESTS_UNTRUSTED, READS_PRIVATE, CAN_EXFILTRATE}),
+    # The same shell, a list of commands to a call (tools/shell.py).
+    "run_commands": frozenset({INGESTS_UNTRUSTED, READS_PRIVATE, CAN_EXFILTRATE}),
     # run_code's real grant depends on configuration and is answered by
     # ``run_code_grants`` below: reads_private only in a no-network sandbox,
     # ingests_untrusted and can_exfiltrate in a run with a limited network
@@ -1095,7 +1097,7 @@ def channel_capabilities(channel: Optional[str]) -> Set[str]:
 SYSTEM_WORKSPACE_FORBIDDEN_TOOLS: FrozenSet[str] = frozenset({
     # Pushing and shells, by name: git_push is not a catalog tool today, and is
     # listed so it can never become one silently.
-    "git_publish", "git_push", "run_shell",
+    "git_publish", "git_push", "run_shell", "run_commands",
     # Arbitrary code with the host's network unless container isolated.
     "run_code",
     # Runs a project's own install and start commands (tools/project_deploy.py).

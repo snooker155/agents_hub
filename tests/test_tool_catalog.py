@@ -54,7 +54,7 @@ def _tool_objects_by_id() -> dict:
     """
     from tools.filesystem_langchain import create_filesystem_tools
     from tools.calculator import calculator
-    from tools.shell import run_shell
+    from tools.shell import run_commands, run_shell
     from tools.human_input import ask_user
     from reasoning.think import think
     from tools.views import create_view_tools, VIEW_MUTATION_TOOLS
@@ -113,7 +113,7 @@ def _tool_objects_by_id() -> dict:
     from tools.proactive_setup import PROACTIVE_SETUP_TOOLS
 
     tools = [
-        calculator, run_shell, ask_user, think,
+        calculator, run_shell, run_commands, ask_user, think,
         *create_filesystem_tools(workspace=None),
         *create_view_tools(workspace=None), *VIEW_MUTATION_TOOLS,
         *GEOMETRY_TOOLS, *create_geometry_tools(None),

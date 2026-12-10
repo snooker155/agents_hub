@@ -214,7 +214,13 @@ def _update_run_lifecycle(run_id: str, task_id, result, agent_id: str = "", proc
         # exactly what would run before letting it (see agents/hooks.py).
         if getattr(result, "status", "") == "awaiting_approval":
             if task_id:
-                state.persist_task_result(task_id, run_id, result.agent_output or "", agent_id=agent_id)
+                # What a reviewer says while its commands wait for a yes is not
+                # the task's result: stored as one, it would be what the
+                # resumed reviewer gets from get_task_result in place of the
+                # worker's summary it is there to review.
+                from tasks.models import REVIEW_AGENTS
+                if agent_id not in REVIEW_AGENTS:
+                    state.persist_task_result(task_id, run_id, result.agent_output or "", agent_id=agent_id)
                 state.park_task_awaiting_approval(
                     task_id,
                     getattr(result, "pending_approval", None) or {},
@@ -390,11 +396,15 @@ def main():
     if args.task_id:
         from common.agent_context import current_task_id
         current_task_id.set(str(args.task_id))
+        from tasks.models import REVIEW_AGENTS
         from tasks.outcome import NON_GRADED_AGENTS
         # Routing, splitting and review are not the work: they get the
         # context without the note that tells a worker to make the files.
+        # A reviewer also reads what the hub recorded of the work it reviews
+        # (tasks.context.work_record_section).
         instruction = build_task_instruction(args.task_id, instruction, work_dir=ws,
-                                             worker=agent_id not in NON_GRADED_AGENTS)
+                                             worker=agent_id not in NON_GRADED_AGENTS,
+                                             reviewer=agent_id in REVIEW_AGENTS)
 
     # A resume replays the checkpointed tool trail as the conversation before
     # this turn and asks the model to carry on; the instruction it was started
@@ -503,6 +513,15 @@ def main():
     _citations = _citation_sink.CitationSink()
     _citation_token = _citation_sink.set_sink(_citations)
 
+    # The diff of every file the file tools change during this run
+    # (common/artifact_sink.py), kept on the run's payload as ``artifacts``
+    # like a chat run's. Without it a task run left no record of what it
+    # changed, and the outcome grader had the agent's word for it.
+    from agents.callbacks import ArtifactCollector
+    from common import artifact_sink as _artifact_sink
+    _artifacts = ArtifactCollector()
+    _artifact_token = _artifact_sink.set_recorder(_artifacts.record)
+
     def _emit_summary_and_finalize(result, invocation) -> None:
         callback = invocation.stats
         duration_ms = invocation.duration_ms
@@ -523,7 +542,10 @@ def main():
             f"duration_ms={duration_ms}"
         )
         if run_id:
-            _update_run_lifecycle(run_id, args.task_id, result, agent_id=agent_id, process=invocation.process)
+            process = invocation.process
+            if _artifacts.artifacts and isinstance(process, dict):
+                process = {**process, "artifacts": list(_artifacts.artifacts)}
+            _update_run_lifecycle(run_id, args.task_id, result, agent_id=agent_id, process=process)
         if _pub_cb is not None:
             _pub_cb._post({
                 "type": "done",
@@ -592,6 +614,7 @@ def main():
     finally:
         _heartbeat.stop()
         _citation_sink.reset_sink(_citation_token)
+        _artifact_sink.reset_recorder(_artifact_token)
         # Best-effort: a replica or worker on another host can then serve this
         # run's finished log even though it never ran the process itself
         # (common/blobs.py, docs/storage.md). Never raises, so it cannot turn a

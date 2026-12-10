@@ -11,4 +11,5 @@ Poor fits:
 How to invoke:
 - Provide the Task ID on the first line of your instruction (`Task ID: <uuid>`)
 - The agent will retrieve the prior agent's output via `get_task_result`
+- It runs the project's checks itself, as one list of commands (`run_commands`); the task waits for your yes to the list unless its auto mode is on
 - On block, the reason field carries the actionable feedback for the next iteration

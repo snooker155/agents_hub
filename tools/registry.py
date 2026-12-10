@@ -345,13 +345,14 @@ def _reasoning_specs() -> List[ToolSpec]:
 
 
 def _execution_specs() -> List[ToolSpec]:
-    from tools.shell import run_shell
+    from tools.shell import run_commands, run_shell
     from tools.run_code import run_code
     from tools.node_map import map_on_nodes
     # run_code needs no workspace: it runs in a throwaway container and only
     # mounts the workspace (read-only) when the agent asks for it.
     return [
         spec_from_tool(run_shell, category="execution", requires_workspace=True),
+        spec_from_tool(run_commands, category="execution", requires_workspace=True),
         spec_from_tool(run_code, category="execution"),
         spec_from_tool(map_on_nodes, category="execution"),
     ]

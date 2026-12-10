@@ -26,6 +26,7 @@ const PHRASES = {
   search_text: 'searchText',
   apply_unified_diff: 'editFiles',
   run_shell: 'runShell',
+  run_commands: 'runShell',
   run_code: 'runCode',
   calculator: 'calculate',
   search_docs: 'searchDocs',

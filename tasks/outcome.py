@@ -21,9 +21,11 @@ the task (``Task.outcome_evaluations``), and then:
   blocked for a person with a reason naming what is unmet.
 
 The grader is independent on purpose: it sees the request, the rubric, the
-result and a compact summary of the tool calls, never the agent's own
-conversation, so it cannot be argued into agreement by the reasoning that
-produced the work.
+result, a compact summary of the tool calls and what the hub recorded of the
+work (the diff of every file changed, every command with its exit code and
+the end of its output), never the agent's own conversation, so it cannot be
+argued into agreement by the reasoning that produced the work, and the
+answer saying "done" is not what it grades a code change on.
 """
 from __future__ import annotations
 
@@ -34,6 +36,8 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from uuid import UUID
+
+from tasks.models import REVIEW_AGENTS
 
 log = logging.getLogger(__name__)
 
@@ -411,13 +415,92 @@ def _graded_text(task: Any, output: str) -> str:
     return "\n\n".join(sections)
 
 
-def grading_input_text(task: Any, rubric: str, graded: str) -> str:
+def grading_input_text(task: Any, rubric: str, graded: str, evidence: str = "") -> str:
     """The grading's input as a reader sees it on its run record."""
-    return "\n\n".join([
+    sections = [
         "TASK\n" + (_task_context(task) or "(no title)"),
         "RUBRIC\n" + rubric.strip(),
         "RESULT GRADED\n" + (graded.strip() or "(empty: the run produced no answer)"),
-    ])
+    ]
+    if evidence.strip():
+        sections.append("RECORDED BY THE HUB\n" + evidence.strip())
+    return "\n\n".join(sections)
+
+
+def _attempt_payload(task: Any, run_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The payload the grader reads for the attempt that ended with ``run_id``.
+
+    An attempt is often several runs: a task parks at a tool call that needs
+    a yes and the answer starts a new run, which records only its own calls.
+    Graded on the last run alone, an attempt whose edits came before the
+    approval and whose test run came after it shows a test run and no
+    change. So the tool calls and the file changes of the task's earlier
+    work runs since the last graded one are put in front of this run's.
+    """
+    from evals.graders import _load_run_payload
+
+    payload = _load_run_payload(run_id) if run_id else None
+    if not run_id or task is None:
+        return payload
+    try:
+        from tasks import service as _ts
+        runs = [r for r in (_ts.get_task_runs(task.id) or [])
+                if str(r.get("agent_id") or "") not in NON_GRADED_AGENTS]
+    except Exception:  # noqa: BLE001 - without the run list the last run is graded alone, as before
+        log.debug("get_task_runs failed for %s", getattr(task, "id", None), exc_info=True)
+        return payload
+    ids = [str(r.get("run_id") or "") for r in runs]
+    if str(run_id) not in ids:
+        return payload
+    end = ids.index(str(run_id))
+    graded = {str(e.get("run_id") or "") for e in (getattr(task, "outcome_evaluations", None) or [])
+              if (e.get("trigger") or "run") == "run"} - {str(run_id)}
+    start = max((i + 1 for i, rid in enumerate(ids[:end]) if rid in graded), default=0)
+    earlier = [p for p in (_load_run_payload(rid) for rid in ids[start:end] if rid) if isinstance(p, dict)]
+    if not earlier:
+        return payload
+    return _merged_record(earlier, payload)
+
+
+def _merged_record(earlier: List[Dict[str, Any]], last: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """``last`` with the tool calls and file changes of ``earlier`` runs in
+    front of its own."""
+    merged = dict(last or {})
+    for key in ("tool_calls", "artifacts"):
+        merged[key] = [x for p in (*earlier, last or {}) for x in (p.get(key) or [])]
+    return merged
+
+
+#: The agents whose runs on a task are not its work: routing, splitting,
+#: grading and the reviewers.
+_NOT_WORK_AGENTS = NON_GRADED_AGENTS | REVIEW_AGENTS
+
+
+def work_record(task: Any) -> str:
+    """What the hub recorded of the work done on a task, for its reviewer:
+    every file the work runs changed, with the diffs, and every command they
+    ran, with its exit code and the end of its output
+    (``evals.graders.run_evidence``). All the work runs of the task, so a
+    review after a fix reads the first change and the fix. Empty when nothing
+    was recorded.
+
+    The worker's result names the files it says it changed; a reviewer whose
+    scope is that list reviews the worker's account. This is the scope the
+    file tools and the shell tool kept.
+    """
+    from evals.graders import _load_run_payload, run_evidence
+
+    if task is None:
+        return ""
+    try:
+        from tasks import service as _ts
+        ids = [str(r.get("run_id") or "") for r in (_ts.get_task_runs(task.id) or [])
+               if str(r.get("agent_id") or "") not in _NOT_WORK_AGENTS]
+    except Exception:  # noqa: BLE001 - without the run list there is no record to show
+        log.debug("get_task_runs failed for %s", getattr(task, "id", None), exc_info=True)
+        return ""
+    payloads = [p for p in (_load_run_payload(rid) for rid in ids if rid) if isinstance(p, dict)]
+    return run_evidence(_merged_record(payloads, None)) if payloads else ""
 
 
 def grade_outcome(task: Any, output: str, *, run_id: Optional[str] = None,
@@ -431,7 +514,7 @@ def grade_outcome(task: Any, output: str, *, run_id: Optional[str] = None,
     The text the grader read rides along as ``input_text`` for the grading's
     run record and is dropped before the evaluation is kept.
     """
-    from evals.graders import _load_run_payload, grade_rubric
+    from evals.graders import grade_rubric, run_evidence
 
     outcome = dict(effective_outcome(task) or {})
     rubric = str(outcome.get("rubric") or "").strip()
@@ -440,7 +523,7 @@ def grade_outcome(task: Any, output: str, *, run_id: Optional[str] = None,
     grader = resolve_grader(outcome.get("grader"), getattr(task, "workspace", None))
     threshold = outcome.get("threshold")
     context = _task_context(task)
-    payload = _load_run_payload(run_id) if run_id else None
+    payload = _attempt_payload(task, run_id)
     graded = _graded_text(task, output or "")
     result = grade_rubric(
         graded,
@@ -464,7 +547,7 @@ def grade_outcome(task: Any, output: str, *, run_id: Optional[str] = None,
         "cost_usd": float(extra.get("cost_usd") or 0.0),
         "tokens": dict(extra.get("tokens") or {}),
         "graded_at": _utc_now_iso(),
-        "input_text": grading_input_text(task, rubric, graded),
+        "input_text": grading_input_text(task, rubric, graded, run_evidence(payload)),
     }
     if extra.get("error"):
         evaluation["error"] = str(extra["error"])

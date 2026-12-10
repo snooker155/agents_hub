@@ -48,6 +48,7 @@ from agents.callbacks.chat_stream import (
     write_log,
     format_tool_payload,
     build_artifact,
+    ArtifactCollector,
 )
 
 __all__ = [
@@ -82,4 +83,5 @@ __all__ = [
     "write_log",
     "format_tool_payload",
     "build_artifact",
+    "ArtifactCollector",
 ]

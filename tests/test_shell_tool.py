@@ -74,3 +74,56 @@ def test_the_limit_reaches_the_command_and_a_timeout_is_said(monkeypatch):
     assert "timed out after 600s" in out
     out = run_shell.invoke({"command": "pytest -q"})
     assert seen["timeout"] == 120
+
+
+
+# ── run_commands: a list of commands in one call, one approval for the list ──
+
+def test_a_list_of_commands_runs_each_one_and_keeps_every_result(monkeypatch):
+    """Every command runs, also after one that failed, each with its own exit
+    code, and the answer says how many did not exit 0."""
+    from tools.shell import run_commands
+    monkeypatch.setattr(shell, "_shell_in_container", lambda: False)
+
+    out = run_commands.invoke({"commands": ["echo built", "sh -c 'echo broken >&2; exit 3'", "  ", "echo tested"]})
+
+    assert out.startswith("3 command(s) run: 2 exited 0, 1 did not.")
+    first, second, third = out.split("### ")[1:]
+    assert first.startswith("1. $ echo built\nexit_code: 0") and "built" in first
+    assert second.startswith("2. $ sh -c 'echo broken >&2; exit 3'\nexit_code: 3") and "broken" in second
+    assert third.startswith("3. $ echo tested\nexit_code: 0")
+
+
+def test_a_list_that_is_empty_or_too_long_runs_nothing(monkeypatch):
+    from tools.shell import MAX_BATCH_COMMANDS, run_commands
+    ran = []
+    monkeypatch.setattr(shell.subprocess, "run", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(shell, "_shell_in_container", lambda: False)
+
+    assert "no command given" in run_commands.invoke({"commands": ["", "  "]})
+    out = run_commands.invoke({"commands": ["true"] * (MAX_BATCH_COMMANDS + 1)})
+    assert "Nothing was run" in out and ran == []
+
+
+def test_a_long_result_in_a_list_keeps_its_start_and_its_end(monkeypatch):
+    from tools.shell import run_commands
+    monkeypatch.setattr(shell, "_shell_in_container", lambda: False)
+
+    out = run_commands.invoke({"commands": ["python3 -c \"print('x' * 30000); print('12 passed')\""]})
+
+    assert "exit_code: 0" in out and "12 passed" in out and "characters left out" in out
+    assert len(out) < 8000
+
+
+def test_the_list_tool_is_gated_and_classed_like_the_shell():
+    """One yes covers the list, and the list is still a shell: on the approval
+    list, the whole trifecta, never repeated blindly after an interrupted run,
+    and not for an agent of the system workspace."""
+    from tools import approval, capabilities
+    from tools.registry import get_tool_by_id
+
+    assert "run_commands" in approval.NEEDS_APPROVAL
+    assert capabilities.CAPABILITY_GRANTS["run_commands"] == capabilities.CAPABILITY_GRANTS["run_shell"]
+    assert "run_commands" in capabilities.NON_IDEMPOTENT_TOOLS
+    assert "run_commands" in capabilities.SYSTEM_WORKSPACE_FORBIDDEN_TOOLS
+    assert get_tool_by_id("run_commands").requires_workspace is True

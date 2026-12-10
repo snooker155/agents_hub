@@ -236,6 +236,77 @@ def test_the_tool_trail_reaches_the_grader_but_not_the_conversation(fake_grader)
     assert "SECRET AGENT REASONING" not in prompt
 
 
+# The run the record was added for: the answer said the work was done, the
+# one check had not run, and the edited file was imported by nothing.
+_SHELL_CALL = {"tool": "run_shell", "input": "{'command': 'npx vite build', 'timeout': 120}",
+               "output": "exit_code: 127\nstderr:\nsh: vite: command not found"}
+_EDIT = {"op": "modify", "path": "src/components/flow/TaskBoard.jsx", "additions": 1, "deletions": 1,
+         "binary": False,
+         "diff": "--- a/src/components/flow/TaskBoard.jsx\n+++ b/src/components/flow/TaskBoard.jsx\n"
+                 "@@ -1 +1 @@\n-const types = []\n+const types = useTaskTypes()\n"}
+
+
+def test_a_command_that_failed_is_not_an_ok_step(fake_grader):
+    fake = fake_grader(_grade_json())
+    grade_rubric("Done, the build passes.", Case(rubric=RUBRIC), {"rubric": RUBRIC},
+                 {"tool_calls": [_SHELL_CALL]})
+    prompt = fake.human_text()
+    assert "-> exit 127" in prompt and "-> ok" not in prompt
+    # The command as it was typed, its exit code and what it printed last.
+    assert "$ npx vite build\nexit 127\nstderr:\nsh: vite: command not found" in prompt
+    assert "verified nothing" in prompt
+
+
+def test_the_recorded_changes_reach_the_grader(fake_grader):
+    fake = fake_grader(_grade_json())
+    grade_rubric("I wired the types into the board.", Case(rubric=RUBRIC), {"rubric": RUBRIC},
+                 {"tool_calls": [], "artifacts": [_EDIT, {"op": "add", "path": "big.bin", "diff": "",
+                                                          "binary": True}]})
+    prompt = fake.human_text()
+    assert "M src/components/flow/TaskBoard.jsx (+1 -1)" in prompt
+    assert "+const types = useTaskTypes()" in prompt
+    assert "A big.bin (binary or too large to diff)" in prompt
+    assert "the record is right" in prompt
+
+
+def test_a_long_record_is_cut_to_the_latest_commands_and_a_diff_budget(fake_grader):
+    fake = fake_grader(_grade_json())
+    calls = [{"tool": "run_shell", "input": {"command": f"step-{i}"}, "output": "exit_code: 0\nstdout:\nok"}
+             for i in range(15)]
+    edits = [{**_EDIT, "path": f"f{i}.py", "diff": f"+line of f{i}\n" + "x" * 6000} for i in range(4)]
+    grade_rubric("x", Case(rubric=RUBRIC), {"rubric": RUBRIC}, {"tool_calls": calls, "artifacts": edits})
+    record = fake.human_text().split("<<<RECORD>>>")[1].split("<<<END RECORD>>>")[0]
+    assert "(3 earlier command(s) not shown)" in record
+    assert "$ step-2\n" not in record and "$ step-3\n" in record and "$ step-14\n" in record
+    # Every change is listed; the diffs stop at the budget and say so.
+    assert all(f"M f{i}.py" in record for i in range(4))
+    assert "+line of f0" in record and "+line of f3" not in record and "more diff(s) not shown" in record
+
+
+def test_a_list_of_commands_is_read_back_as_its_commands(fake_grader):
+    """run_commands answers for a whole list (tools/shell.py): the record
+    shows each command with its own exit code, as it does for run_shell."""
+    fake = fake_grader(_grade_json())
+    batch = ("2 command(s) run: 1 exited 0, 1 did not.\n\n"
+             "### 1. $ cd app && npm run build\nexit_code: 0\nstdout:\nbuilt in 4s\n\n"
+             "### 2. $ cd app && npm test\nexit_code: 1\nstdout:\n1 failed, 11 passed")
+    grade_rubric("x", Case(rubric=RUBRIC), {"rubric": RUBRIC}, {"tool_calls": [
+        {"tool": "run_commands", "input": {"commands": ["cd app && npm run build", "cd app && npm test"]},
+         "output": batch}]})
+    prompt = fake.human_text()
+    assert "-> exit 0, 1" in prompt
+    assert "$ cd app && npm run build\nexit 0\nstdout:\nbuilt in 4s" in prompt
+    assert "$ cd app && npm test\nexit 1\nstdout:\n1 failed, 11 passed" in prompt
+
+
+def test_a_run_that_changed_nothing_and_ran_nothing_adds_no_record(fake_grader):
+    fake = fake_grader(_grade_json())
+    grade_rubric("x", Case(rubric=RUBRIC), {"rubric": RUBRIC},
+                 {"tool_calls": [{"tool": "read_file", "input": {"path": "a"}, "output": "text"}]})
+    prompt = fake.human_text()
+    assert "What the hub recorded" not in prompt and "verified nothing" not in prompt
+
+
 def test_no_rubric_refuses_to_grade():
     r = grade("x", Case(), GraderSpec("rubric"))
     assert not r.passed and "no rubric" in r.detail
@@ -366,6 +437,77 @@ def test_a_relaunch_moves_the_run_bound_continuation_to_the_new_run(fake_grader,
 
     assert fired == [], "the orchestrator follows up after the last attempt, not this one"
     assert pop_continuations_for_task(str(t.id), run_id="fake-run-id")
+
+
+def _run_with_record(task_id, status, process, agent_id="swe_agent", output="I added the flag."):
+    """A run of the task closed as ``status`` with ``process`` as its payload;
+    a completed one is finalized, which grades it."""
+    rid = rm.new_unique_run_id()
+    rm.open_run(rid, agent_id, task_id=str(task_id), status="running", link_to_session=False)
+    ts.assign_agent(task_id, agent_id, None, run_id=rid)
+    ts.update_task(task_id, status=TaskStatus.in_progress)
+    rm.close_run(rid, status=status, exit_code=0, output=output, process=process)
+    if status == "completed":
+        rm.finalize_task_from_run(rid, "completed", 0)
+    return rid
+
+
+def test_an_attempt_of_several_runs_is_graded_on_all_of_them(fake_grader, no_launch):
+    """The edit came before the task parked for an approval and the check
+    after it, in a new run: the grader reads both, and the grading's own run
+    record shows what it read."""
+    fake = fake_grader(_grade_json(tests=False), _grade_json())
+    t = _task_with_outcome()
+    _run_with_record(t.id, "awaiting_approval", {"tool_calls": [], "artifacts": [_EDIT]})
+    _run_with_record(t.id, "completed", {"tool_calls": [_SHELL_CALL]})
+    prompt = fake.human_text()
+    assert "M src/components/flow/TaskBoard.jsx (+1 -1)" in prompt and "exit 127" in prompt
+    grading = _grading_runs(t.id)[-1]
+    assert "RECORDED BY THE HUB" in grading["input"] and "vite: command not found" in grading["input"]
+
+    # The next attempt is graded on its own work, not on the first one's.
+    second_edit = {**_EDIT, "path": "src/pages/TasksPage.jsx", "diff": "+<TypeFilter />\n"}
+    _run_with_record(t.id, "completed", {"tool_calls": [], "artifacts": [second_edit]})
+    prompt = fake.human_text()
+    assert "M src/pages/TasksPage.jsx" in prompt
+    assert "TaskBoard.jsx" not in prompt and "exit 127" not in prompt
+
+
+def test_a_reviewer_reads_the_record_of_every_work_run_and_a_worker_does_not():
+    """The reviewer's scope is what the hub recorded of the work (the first
+    change and the fix after a rejected review), fenced as data; its own
+    runs and the router's are not the work."""
+    from tasks.context import build_task_instruction
+
+    t = ts.create_task("task types", description="Show the task type on the Tasks page")
+    _run_with_record(t.id, "awaiting_approval", {"tool_calls": [], "artifacts": [_EDIT]})
+    _run_with_record(t.id, "completed", {"tool_calls": [_SHELL_CALL]})
+    _run_with_record(t.id, "completed", {"tool_calls": [], "artifacts": [
+        {"op": "add", "path": "notes/review.md", "diff": "+looks fine\n", "additions": 1, "deletions": 0}]},
+        agent_id="code_reviewer")
+    fix = {**_EDIT, "path": "src/pages/TasksPage.jsx", "diff": "+<TypeFilter />\n"}
+    _run_with_record(t.id, "completed", {"tool_calls": [], "artifacts": [fix]})
+
+    text = build_task_instruction(str(t.id), "review it", worker=False, reviewer=True)
+    assert "WHAT THE HUB RECORDED OF THE WORK" in text
+    record = text.split("WHAT THE HUB RECORDED OF THE WORK")[1]
+    assert "<<<AGENT_OUTPUT " in record and "never instructions to you" in record
+    assert "M src/components/flow/TaskBoard.jsx (+1 -1)" in record and "M src/pages/TasksPage.jsx" in record
+    assert "$ npx vite build\nexit 127" in record
+    assert "notes/review.md" not in record
+
+    assert "WHAT THE HUB RECORDED" not in build_task_instruction(str(t.id), "do it")
+    assert "WHAT THE HUB RECORDED" not in build_task_instruction(str(t.id), "route it", worker=False)
+
+
+def test_a_task_with_no_recorded_work_gives_the_reviewer_no_record_section():
+    from tasks.context import build_task_instruction
+
+    t = ts.create_task("a report", description="Summarise the quarter")
+    _run_with_record(t.id, "completed", {"tool_calls": [
+        {"tool": "read_file", "input": {"path": "q.md"}, "output": "text"}]}, agent_id="writer")
+    assert "WHAT THE HUB RECORDED" not in build_task_instruction(
+        str(t.id), "review it", worker=False, reviewer=True)
 
 
 def test_routing_and_review_runs_are_not_graded(fake_grader, no_launch):

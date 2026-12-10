@@ -239,6 +239,23 @@ def build_artifact(op: str, path: str, before: str | None, after: str | None) ->
     }
 
 
+class ArtifactCollector:
+    """The file changes of a run that has no chat stream to send them to: a
+    task's agent run. ``record`` is the recorder common/artifact_sink.py
+    takes; ``artifacts`` goes into the run's payload under the same key a
+    chat run uses, where the run page and the outcome grader read it."""
+
+    def __init__(self) -> None:
+        self.artifacts: list[dict] = []
+
+    def record(self, op: str, path: str, before: str | None, after: str | None,
+               url: str | None = None) -> None:
+        artifact = build_artifact(op, path, before, after)
+        if url:
+            artifact["url"] = url
+        self.artifacts.append(artifact)
+
+
 # ── the callback ───────────────────────────────────────────────────────────────
 
 #: The memory tools whose result names the memory they changed (memory/tool.py).

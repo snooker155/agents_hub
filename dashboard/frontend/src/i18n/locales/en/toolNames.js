@@ -42,6 +42,7 @@ export default {
   update_plan_status: { label: 'Update Plan Status', description: 'Mark plan steps as done or change their status.' },
   delete_plan: { label: 'Delete Plan', description: 'Delete a saved plan.' },
   run_shell: { label: 'Run Shell', description: 'Run a shell command in the agent workspace.' },
+  run_commands: { label: 'Run Commands', description: 'Run a list of shell commands in the agent workspace as one call, approved once.' },
   run_code: { label: 'Run Code (sandboxed)', description: 'Run a Python, Node or Bash snippet in a throwaway sandbox.' },
   calculator: { label: 'Calculator', description: 'Evaluate a math expression.' },
   assign_agent_tool: { label: 'Assign Agent', description: 'Assign an agent to a task without starting it.' },

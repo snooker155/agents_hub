@@ -105,6 +105,12 @@ export function BudgetPauseCard({ approvalSubmitting, budgetCapDraft, handleBudg
   );
 }
 
+/** The commands of a waiting `run_commands` call, or null for any other call. */
+function commandList(pending) {
+  const commands = pending?.tool === 'run_commands' ? pending?.input?.commands : null;
+  return Array.isArray(commands) && commands.length > 0 ? commands.map(String) : null;
+}
+
 export function ToolApprovalCard({
   approvalNote, approvalSubmitting, autoAllowed = false, handleApprovalDecision, setApprovalNote, task,
 }) {
@@ -122,9 +128,23 @@ export function ToolApprovalCard({
       {task.pending_approval?.reason && (
         <p className="text-sm text-amber-900 mt-1 whitespace-pre-wrap">{task.pending_approval.reason}</p>
       )}
-      <pre className="mt-2 p-2 bg-white border border-amber-200 rounded text-xs text-gray-800 overflow-x-auto">
-        {JSON.stringify(task.pending_approval?.input ?? {}, null, 2)}
-      </pre>
+      {commandList(task.pending_approval) ? (
+        // A list of commands in one call (run_commands): the yes covers the
+        // whole list, so it is shown as the list it is, a command a line.
+        <ol
+          data-testid="approval-commands"
+          className="mt-2 p-2 bg-white border border-amber-200 rounded text-xs text-gray-800 overflow-x-auto space-y-1 list-decimal list-inside"
+        >
+          {commandList(task.pending_approval).map((command, i) => (
+            // The list is fixed and may repeat a command: the position is the key.
+            <li key={`${i}:${command}`}><code className="font-mono whitespace-pre-wrap">{command}</code></li>
+          ))}
+        </ol>
+      ) : (
+        <pre className="mt-2 p-2 bg-white border border-amber-200 rounded text-xs text-gray-800 overflow-x-auto">
+          {JSON.stringify(task.pending_approval?.input ?? {}, null, 2)}
+        </pre>
+      )}
       <div className="flex flex-wrap items-center gap-2 mt-3">
         <input
           type="text"

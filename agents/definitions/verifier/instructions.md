@@ -12,7 +12,10 @@ short: a few sentences of reasoning, then the next tool call.
    task description itself.
 2. `update_task` with `status="reviewing"` immediately, the same signal the Code Reviewer sends.
 3. `get_task_result` for what the worker produced and the files, figures or sources it names.
-   That is your review scope.
+   That is your review scope. When your instruction carries a section headed
+   **WHAT THE HUB RECORDED OF THE WORK**, the files it lists are the ones the work really
+   changed and the commands are the ones it really ran: a file the result says it wrote that is
+   not there was not written, and a command that did not exit 0 confirmed nothing.
 4. Re-check, do not re-trust:
    - A number: recompute it with `calculator` rather than eyeballing it.
    - A claim about a file or a prior decision: read the file (`read_file`, `list_files`,

@@ -9,7 +9,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import List, Mapping, Optional
 
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
@@ -347,3 +347,62 @@ def run_shell(command: str, timeout: Optional[int] = DEFAULT_TIMEOUT) -> str:
         return f"exit_code: -1\nerror: command timed out after {timeout}s"
     except Exception as exc:  # noqa: BLE001 - the error goes back to the caller as a message
         return f"exit_code: -1\nerror: {exc}"
+
+
+#: How many commands one ``run_commands`` call takes, and how much of one
+#: command's result it keeps: the start, where the exit code is, and the end,
+#: where a test runner or a build prints its verdict.
+MAX_BATCH_COMMANDS = 12
+_BATCH_OUTPUT = 6_000
+#: The line that opens one command's result in a ``run_commands`` answer
+#: (``### 2. $ npm test``); evals/graders.py reads the answer back by it.
+BATCH_HEADER = re.compile(r"^### \d+\. \$ (.*)$", re.M)
+
+
+class RunCommandsInput(BaseModel):
+    commands: List[str] = Field(
+        ...,
+        description=(
+            f"The shell commands to run, in order (at most {MAX_BATCH_COMMANDS}). Each one starts "
+            "in the workspace folder: a `cd` in one command does not carry to the next, so write "
+            "`cd app && npm test` as one command"
+        ),
+    )
+    timeout: Optional[int] = Field(
+        DEFAULT_TIMEOUT,
+        description=f"Timeout in seconds for each command (default {DEFAULT_TIMEOUT}, max {MAX_TIMEOUT})",
+    )
+
+
+def _clip_result(text: str) -> str:
+    if len(text) <= _BATCH_OUTPUT:
+        return text
+    head, tail = _BATCH_OUTPUT // 3, _BATCH_OUTPUT * 2 // 3
+    return f"{text[:head]}\n...[{len(text) - _BATCH_OUTPUT} characters left out]...\n{text[-tail:]}"
+
+
+@tool("run_commands", args_schema=RunCommandsInput)
+def run_commands(commands: List[str], timeout: Optional[int] = DEFAULT_TIMEOUT) -> str:
+    """Run a list of shell commands in the agent workspace, one after another, and return every result.
+
+    The whole list is one call, so where a command needs a person's approval the
+    person reads the list and answers once, for all of it. Decide every command
+    you need first (the build, the tests, the linter) and send them together:
+    a second call is a second approval.
+
+    Every command runs, also after one that failed, the way the checks of a CI
+    run do, and each has its own exit code: 0 = success, anything else = failure.
+    A command that timed out or was not found verified nothing.
+    """
+    wanted = [str(c).strip() for c in (commands or []) if str(c or "").strip()]
+    if not wanted:
+        return "exit_code: -1\nerror: no command given"
+    if len(wanted) > MAX_BATCH_COMMANDS:
+        return (f"exit_code: -1\nerror: {len(wanted)} commands in one call, the limit is "
+                f"{MAX_BATCH_COMMANDS}. Nothing was run: send the ones the check needs.")
+    results = [run_shell.func(command, timeout) for command in wanted]
+    failed = sum(1 for r in results if not r.startswith("exit_code: 0"))
+    summary = f"{len(wanted)} command(s) run: {len(wanted) - failed} exited 0, {failed} did not."
+    return "\n\n".join([summary, *(
+        f"### {i}. $ {command}\n{_clip_result(result)}"
+        for i, (command, result) in enumerate(zip(wanted, results), 1))])

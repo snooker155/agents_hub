@@ -181,8 +181,8 @@ The gate holds a tool call until a person decides. It is opt-in per workspace:
 ```
 
 With it off (the default), only a hook's `ask` decision can require approval.
-With it on, these tools need a yes every time: `run_shell`, `delete_file`,
-`apply_unified_diff`, the `delete_*` entity tools, `remove_eval_case_tool`,
+With it on, these tools need a yes every time: `run_shell`, `run_commands`,
+`delete_file`, `apply_unified_diff`, the `delete_*` entity tools, `remove_eval_case_tool`,
 `stop_run`, `stop_instance`, `restart_instance`, `stop_container` and `prune_run_logs`.
 Every one of them ends something, drops something, or writes over something a
 person may not get back.
@@ -355,6 +355,23 @@ at its next gated call, so turning it off takes effect at once.
 
 For a standing rule instead of a per-task one, give the agent a
 [tool policy](tool-policy.md): `always_allow` or `auto` for `run_shell`.
+
+### One yes for a list of commands
+
+`run_commands` takes a list of shell commands (at most 12) and runs them one
+after another in the workspace folder, as `run_shell` runs one: every command
+runs, also after one that failed, and each comes back with its own exit code
+and output. The list is one tool call, so it is one card: the person reads
+every command (the task's card shows them a line each) and answers once for
+all of them. The approval is for that exact list. A resumed agent that adds,
+drops or changes a command makes a different call, and waits again.
+
+The Code Reviewer holds it with the policy `always_ask`: it decides which of
+the project's own checks the change needs (the build, the tests, the linter),
+sends them as one list and the task waits in `awaiting_approval` for the yes,
+then goes back to `reviewing`. With the task's auto mode on, the list runs
+without the wait. The hub itself starts no command for a task: what runs is
+what an agent asked for and a person, or the task's auto mode, let through.
 
 ## What stays advisory
 

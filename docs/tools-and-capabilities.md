@@ -25,7 +25,11 @@ can exfiltrate; that is what a web agent is.
 
 `run_shell` alone is the whole trifecta: `curl` ingests and exfiltrates, `cat`
 reads. A rule that only fires when three *named* tools co-occur would do nothing
-against the single most dangerous tool.
+against the single most dangerous tool. `run_commands`, the same shell with a
+list of commands to a call ([hooks](hooks.md#one-yes-for-a-list-of-commands)),
+is classed the same way. The Code Reviewer holds it, under an override like the
+SWE agent's, so an agent that reads private data and may delegate to the
+reviewer needs an override too, as one that may delegate to the coder does.
 
 ## Consequences you will actually hit
 

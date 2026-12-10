@@ -145,6 +145,11 @@ const FORMATTERS = {
 
   // Execution / reasoning.
   run_shell: (a) => a.command ?? '',
+  // A list of commands in one call: the first, and how many follow.
+  run_commands: (a) => {
+    const commands = Array.isArray(a.commands) ? a.commands : [];
+    return commands.length > 1 ? `${commands[0]} (+${commands.length - 1})` : (commands[0] ?? '');
+  },
   // The language, then the first non-empty line of the snippet.
   run_code: (a) => {
     const first = String(a.code ?? '').split('\n').find((l) => l.trim()) ?? '';

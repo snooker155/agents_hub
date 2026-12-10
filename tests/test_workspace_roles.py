@@ -142,7 +142,10 @@ def test_run_agent_tool_resolves_the_role_before_anything_else(two_workspaces, m
     from common.workspace_context import _workspace_ctx
     from tools.langchain_tools import run_agent_tool
 
-    registry.add_agent(_spec("lead", tools=["run_agent_tool"], delegates=["@reviewer"]))
+    # The reviewer runs the project's checks (run_commands), so an agent that
+    # may delegate to it needs the same override as one that reaches a coder.
+    registry.add_agent(_spec("lead", tools=["run_agent_tool"], delegates=["@reviewer"],
+                             capability_override=True))
     roles.set_binding(WS, "coder", "claude-code")
     agent_token = current_agent_id.set("lead")
     ws_token = _workspace_ctx.set(WS)
@@ -198,22 +201,24 @@ def test_the_guard_sees_every_holder_of_a_role(two_workspaces):
 def test_a_binding_that_would_close_the_trifecta_for_a_caller_is_refused(two_workspaces):
     from workspace import get_workspace_metadata, update_workspace_metadata
 
-    # A caller that reads private data and delegates reviews by role (the
-    # reviewer's default holder has no shell, so the caller is fine as it is).
-    registry.add_agent(_spec("lead", tools=["read_file", "run_agent_tool"], delegates=["@reviewer"]))
+    # A caller that reads private data and delegates task keeping by role (the
+    # task manager's default holder has no shell, so the caller is fine as it
+    # is). The reviewer was the example until it got run_commands: a caller of
+    # the reviewer now needs an override before any binding.
+    registry.add_agent(_spec("lead", tools=["read_file", "run_agent_tool"], delegates=["@task_manager"]))
     # A coder with a shell: ingest, private read and exfiltration in one tool,
     # saved under its own override, as an operator may.
     registry.add_agent(_spec("shell-coder", tools=["run_shell"], capability_override=True))
     allowed = list(get_workspace_metadata(WS).get("allowed_agents") or [])
     update_workspace_metadata(WS, {"allowed_agents": [*allowed, "shell-coder"]})
 
-    assert roles.binding_violations("reviewer", "shell-coder")
+    assert roles.binding_violations("task_manager", "shell-coder")
     with pytest.raises(roles.RoleError) as err:
-        roles.set_binding(WS, "reviewer", "shell-coder")
+        roles.set_binding(WS, "task_manager", "shell-coder")
     assert "lead" in str(err.value)
     assert roles.bindings(WS) == {}
     # The harmless one goes through.
-    roles.set_binding(WS, "reviewer", "claude-code")
+    roles.set_binding(WS, "task_manager", "claude-code")
 
 
 # ── the seed and an operator-edited system agent ─────────────────────────────

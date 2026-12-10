@@ -102,6 +102,7 @@ small set of moves marked **bold** below. Anything else raises
 | reviewing | ready | system, user |
 | reviewing | in_progress | system, user, agent (the reviewer) |
 | reviewing | blocked | system, user |
+| reviewing | awaiting_approval | system |
 | reviewing | stopped | system, user |
 | reviewing | resolved | system, user |
 | reviewing | reviewed | system, user, agent (the reviewer) |
@@ -151,6 +152,36 @@ Retry and review now apply to every executor kind: automatic retry and the
 review cycle apply to flow, team and loop results the same way they apply to
 agent results. For non-agent executors, the review starts on every resolve when
 the code_reviewer agent is available.
+
+### What the reviewer reads
+
+Grading and review are two levels. The [outcome](outcomes.md) grader checks
+each attempt against the task's own criteria, and an unmet one sends the work
+back to the same agent. The reviewer then looks at the finished work in the
+project: whether the change is where the task needs it, whether the code is in
+use, whether a check ran.
+
+Neither reads only the worker's summary. A reviewer's instruction (the Code
+Reviewer's and the Verifier's) carries a section **WHAT THE HUB RECORDED OF
+THE WORK**: every file the task's work runs changed, with the diffs, and every
+command they ran, with its exit code and the end of its output, the same
+record the outcome grader reads ([outcomes](outcomes.md#what-the-hub-recorded)).
+It covers all the work runs of the task, so a review after a fix sees the
+first change and the fix. Those files are the Code Reviewer's scope, not the
+list in the worker's summary, and it is told to report a change the summary
+claims that the record does not hold, a check that did not exit 0 and a
+changed file that nothing imports. The section is left out when nothing was
+recorded.
+
+The Code Reviewer also runs the project's checks itself, with `run_commands`:
+one list of commands (the build, the tests that cover the change, the linter)
+in one call, which a person approves once
+([hooks](hooks.md#one-yes-for-a-list-of-commands)). While the list waits, the
+task is `awaiting_approval`; the answer puts it back in `reviewing`, and what
+the reviewer said while it waited is not stored as the task's result. A
+command that fails because of the change is an issue in the verdict; one that
+could not start (a program that is not installed) is named in the verdict and
+does not fail the review alone. The hub starts no command of its own.
 
 Source of truth: `tasks.models.TRANSITIONS`, `USER_TARGETS`,
 `AGENT_TRANSITIONS`, and `tasks.service.update_task`'s `actor` parameter.

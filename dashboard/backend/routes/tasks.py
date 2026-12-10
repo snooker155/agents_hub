@@ -18,6 +18,7 @@ from flow import launcher as flow_launcher
 from managers import run_manager
 from agents import agent_launcher
 from tasks import Actor, AgentState, CreatedBy, TaskStatus
+from tasks.models import REVIEW_AGENTS
 from workspace import create_workspace_folder, resolve_project_root, project_folder_name, resolve_task_project_name
 from workspace import get_workspace_metadata
 from routes import task_decompose
@@ -1001,7 +1002,11 @@ async def approve_task_call(request: Request, task_id: UUID, payload: TaskApprov
         if payload.approved:
             tasks_service.approve_tool_call(task_id, tool, fingerprint, note=note)
         tasks_service.assign_agent(task_id, agent_id, params, run_id=run_id)
-        tasks_service.update_task(task_id, status=TaskStatus.in_progress, pending_approval=None)
+        # A reviewer that parked on its list of commands goes back to
+        # reviewing, as assigning it does (tasks/assign.py): its verdict is a
+        # move out of reviewing, which an agent cannot make from in_progress.
+        resumed = TaskStatus.reviewing if agent_id in REVIEW_AGENTS else TaskStatus.in_progress
+        tasks_service.update_task(task_id, status=resumed, pending_approval=None)
         # Audit trail (common/audit.py): the operator's decision on the call,
         # by fingerprint when it was approved (that is what the gate spends),
         # by tool name alone when it was refused (there is nothing to spend).
