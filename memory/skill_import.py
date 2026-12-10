@@ -345,7 +345,7 @@ def skill_roots(workspace: str) -> List[SkillRoot]:
     skill source (memory/skill_sources.py). Duplicates (a repo cloned into
     the project folder) collapse."""
     from workspace import get_workspace_folder
-    from workspace.storage import project_folder_name
+    from workspace.storage import project_folder_name, project_repo_path
 
     ws_folder = get_workspace_folder(workspace)
     if ws_folder is None:
@@ -360,7 +360,7 @@ def skill_roots(workspace: str) -> List[SkillRoot]:
     for project in projects:
         candidates = []
         if project.repo and (project.repo.url or project.repo.local_path):
-            candidates.append(ws_folder / (project.repo.local_path or "repo"))
+            candidates.append(ws_folder / project_repo_path(project, ws_folder=ws_folder))
         candidates.append(ws_folder / project_folder_name(project.name))
         for candidate in candidates:
             if candidate.is_dir():

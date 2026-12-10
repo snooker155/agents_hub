@@ -606,6 +606,8 @@ def ensure_initial_state() -> dict[str, bool]:
     result["role_references_adopted"] = bool(_adopt_role_references())
     result["capabilities_grandfathered"] = bool(_grandfather_capability_violations())
     result["system_workspace"] = _seed_system_workspace()
+    # After the system workspace, which moves its own copy under its own name.
+    result["repos_moved_into_projects"] = _move_repos_into_projects()
     result["demo_workspace"] = _seed_demo_workspace()
     return result
 
@@ -721,6 +723,23 @@ def _seed_system_workspace() -> bool:
     except Exception:  # noqa: BLE001 - startup must not raise; the doctor reports a missing system workspace
         log.debug("system workspace seed skipped", exc_info=True)
         return False
+
+
+def _move_repos_into_projects() -> int:
+    """A project's repository belongs inside its project folder; one an older
+    version cloned beside it (``<workspace>/repo``) is moved in
+    (projects/git_service.py). Never raising: a failure leaves the repository
+    where it was, and it is logged there."""
+    try:
+        from projects.git_service import move_repos_into_projects
+        moved = move_repos_into_projects()
+        for item in moved:
+            log.info("project %s: repository moved from %s to %s",
+                     item["project_id"], item["from"], item["to"])
+        return len(moved)
+    except Exception:  # noqa: BLE001 - startup must not raise
+        log.debug("moving repositories into their project folders skipped", exc_info=True)
+        return 0
 
 
 def _seed_demo_workspace() -> bool:

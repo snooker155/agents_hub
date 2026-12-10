@@ -578,6 +578,70 @@ def project_folder_name(name: str) -> str:
     return slug or "project"
 
 
+def repo_folder_name(*sources: Any) -> str:
+    """The folder a repository is cloned into, named after the repository:
+    the last segment of the first source that has one, without ``.git``.
+
+    A source is whatever names the repository: its URL
+    (``https://github.com/acme/site.git``, ``git@github.com:acme/site.git``),
+    its id at the provider (``acme/site``) or a path to it. ``repo`` only
+    when nothing names it.
+
+    Examples: "https://github.com/acme/site.git" -> "site", "acme/My.Repo" -> "My.Repo"
+    """
+    for source in sources:
+        text = str(source or "").strip().rstrip("/")
+        if not text:
+            continue
+        tail = re.split(r"[/:\\]", text)[-1]
+        if tail.lower().endswith(".git"):
+            tail = tail[:-4]
+        slug = re.sub(r"[^\w.\-]", "", tail).strip(".")
+        if slug:
+            return slug
+    return "repo"
+
+
+def repo_inside_project(project: Any, rel: Optional[str] = None) -> bool:
+    """Whether ``rel`` (default: the project's recorded ``repo.local_path``),
+    a path inside the workspace, is the project folder or lies inside it."""
+    if rel is None:
+        rel = getattr(getattr(project, "repo", None), "local_path", None)
+    rel = str(rel or "").strip().strip("/")
+    folder = project_folder_name(str(getattr(project, "name", "") or ""))
+    return bool(rel) and (rel == folder or rel.startswith(folder + "/"))
+
+
+def project_repo_path(project: Any, *named_by: Any, ws_folder: Optional[Path] = None) -> str:
+    """Where a project's repository is, as a path inside its workspace.
+
+    The repository belongs in the project folder, in a folder named after
+    the repository itself: ``<project folder>/<repository name>``. That is
+    where a clone goes, and where an agent working in the project folder
+    finds the code. ``named_by`` are further sources for the name (a URL, an
+    id at the provider) when the record does not hold them yet; ``ws_folder``
+    is the workspace folder when the caller already has it.
+
+    A place the project already records (``repo.local_path``) is kept while
+    it is in the project folder: an attached directory is the project folder
+    itself, and a clone made as ``<project folder>/repo`` stays where it is.
+    A recorded place outside the project folder is kept only while that
+    folder exists (a clone not moved in yet, projects/git_service.py
+    ``move_repo_into_project``); otherwise the rule above applies.
+    """
+    repo = getattr(project, "repo", None)
+    recorded = str(getattr(repo, "local_path", None) or "").strip().strip("/")
+    if recorded:
+        if repo_inside_project(project, recorded):
+            return recorded
+        workspace = ws_folder or get_workspace_folder(str(getattr(project, "workspace", "") or ""))
+        if workspace is not None and (Path(workspace) / recorded).is_dir():
+            return recorded
+    folder = project_folder_name(str(getattr(project, "name", "") or ""))
+    name = repo_folder_name(getattr(repo, "url", None), getattr(repo, "remote_id", None), *named_by)
+    return f"{folder}/{name}"
+
+
 def resolve_project_root(workspace_name: str, project_name: Optional[str] = None) -> Path:
     """Return the directory agents should operate in.
 

@@ -4,7 +4,9 @@ A workspace named `system` in which the service looks after itself. Its one
 project, **Agents Hub (copy)**, is a git clone of this repository kept under
 the state directory. A scheduled loop reads the service's own diagnostics,
 files what it finds as tasks, and proposes fixes as branches of that copy. It
-never pushes: a human fetches a branch, reviews it and pushes it.
+never pushes: a human fetches a branch, reviews it and pushes it. A branch
+can also be built and run as a version of the hub from the project's Deploy
+tab ([versions of the hub](releases.md)).
 
 It is on by default (`SYSTEM_WORKSPACE=true`) and seeded at startup. Turning
 it off hides the routes (404) and skips the doctor's system check; nothing
@@ -12,12 +14,28 @@ already seeded is deleted.
 
 ## The copy
 
-The project's folder is `repo/` inside the workspace, so the copy lives at
-`<AGENTS_HUB_ROOT>/workspaces/system/repo`. It is made on the first sync, not
-at startup: `POST /api/system/sync`, the Sync button on the Health page, or
+The copy is the project's repository, and like every project's it is inside
+the project folder, in a folder named after the repository:
+`<AGENTS_HUB_ROOT>/workspaces/system/Agents_Hub_copy/agents_hub` for a hub
+run from a checkout of `agents_hub`. The name is the last part of the
+repository's origin URL, else the name of the checkout's folder; when the
+project is pointed at a repository of its own, that repository's name. The
+project record holds it (`repo.local_path`), and `GET /api/system` and
+`system_repo_sync` report it.
+
+So an agent given a task of **Agents Hub (copy)** works in the project
+folder and has the code in front of it, in that folder. The maintenance loop
+runs at the top of the workspace and names the copy by the path
+`system_repo_sync` returns (`workspace_path`).
+
+A copy an older version made at `system/repo`, beside the project folder,
+is moved in at the next start, with its branches; nothing else in the
+project folder is touched.
+
+It is made on the first sync, not at startup: `POST /api/system/sync`, the Sync button on the Health page, or
 the engineer agent's `system_repo_sync`.
 
-- The first sync runs `git clone --no-hardlinks <project root> repo`. No hard
+- The first sync runs `git clone --no-hardlinks <project root> <the copy>`. No hard
   links, so nothing written in the copy can reach an object file the running
   tree shares.
 - Later syncs run `git fetch origin` and fast forward the copy's default
@@ -92,7 +110,7 @@ the commit, the command to fetch it, the test result and the diff (cut at 60
 KB). From your own clone:
 
 ```bash
-git fetch /path/to/.agents_hub/workspaces/system/repo system/2026-09-24-fix-stale-runs:system/2026-09-24-fix-stale-runs
+git fetch /path/to/.agents_hub/workspaces/system/Agents_Hub_copy/agents_hub system/2026-09-24-fix-stale-runs:system/2026-09-24-fix-stale-runs
 ```
 
 Review it, rebase it if you like, and push it yourself.
@@ -147,10 +165,13 @@ its copy has been made.
 
 Writes need an administrator under `AUTH_MODE=multi`.
 
-## Deferred
+## Trying a branch before it is pushed
 
-A second instance started from the copy, with smoke tests run against it
-before a branch is offered, is not built yet. Today a patch is checked by its
-unit tests only.
+The loop checks a patch by its unit tests only. To see a branch run, build
+it as a version on the Deploy tab of **Agents Hub (copy)**: the version
+starts in containers of its own on a subdomain, and from there it can be
+made the primary and rolled back. That is a person's decision, made with a
+button; the loop's agents have no tool for it. See
+[versions of the hub](releases.md).
 
-Related: [service-health](service-health.md), [loops](loops.md), [workspaces](workspaces.md), [tools-and-capabilities](tools-and-capabilities.md).
+Related: [service-health](service-health.md), [loops](loops.md), [workspaces](workspaces.md), [projects](projects.md), [releases](releases.md), [tools-and-capabilities](tools-and-capabilities.md).

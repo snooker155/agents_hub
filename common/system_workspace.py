@@ -8,10 +8,12 @@ Three rules shape everything here, and each is enforced in code rather than
 left to a prompt:
 
 1. **The copy is never the working tree.** Every git operation goes through
-   :func:`copy_dir`, which refuses unless the directory is the clone under
-   ``<WORKSPACES_ROOT>/system/repo``, is its own git top level (so a missing
-   clone can never make git walk up into ``PROJECT_ROOT``'s repository), and is
-   not ``PROJECT_ROOT`` or one of its parents.
+   :func:`copy_dir`, which refuses unless the directory is the clone inside
+   the project folder of the system workspace
+   (``<WORKSPACES_ROOT>/system/<project folder>/<repository name>``,
+   :func:`repo_dir`), is its own git top level (so a missing clone can never
+   make git walk up into ``PROJECT_ROOT``'s repository), and is not
+   ``PROJECT_ROOT`` or one of its parents.
 2. **Nothing leaves.** The clone's push URL is set to a value git cannot push
    to, and the loop's agents hold no push, shell or outbound tool (the
    capability guard's ``system_workspace_no_push`` rule, tools/capabilities.py).
@@ -41,7 +43,7 @@ import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional
 
 from common.paths import PROJECT_ROOT
@@ -53,7 +55,9 @@ log = logging.getLogger(__name__)
 WORKSPACE = "system"
 PROJECT_ID = "system-agents-hub-copy"
 PROJECT_NAME = "Agents Hub (copy)"
-REPO_DIRNAME = "repo"
+#: Where the copy used to be: beside the project folder, not inside it.
+#: :func:`_move_copy_into_project` moves one found there.
+LEGACY_REPO_DIRNAME = "repo"
 FLOW_ID = "system_maintenance"
 LOOP_ID = "system_loop"
 #: A scheduled job's id is a UUID; a name-based one keeps it fixed across
@@ -107,8 +111,72 @@ def workspace_dir() -> Path:
     return (storage.WORKSPACES_ROOT / WORKSPACE).resolve()
 
 
+def _project_record() -> Any:
+    """The system project's record, or None (not seeded yet, or unreadable)."""
+    try:
+        from common.paths import PROJECTS_FILE
+        from projects.storage import ProjectStore
+        return ProjectStore(path=PROJECTS_FILE).get(PROJECT_ID)
+    except Exception:  # noqa: BLE001 - without the record the default place is used
+        log.debug("system workspace: project record unreadable", exc_info=True)
+        return None
+
+
+def _service_repo_name() -> str:
+    """The name of the repository this service runs from, which is what the
+    copy is a copy of: the last segment of its origin URL, else the name of
+    the checkout's folder (on the host, when this process is in a container
+    that mounts it at /app)."""
+    from workspace import repo_folder_name
+    url = ""
+    try:
+        url = _git(["config", "--get", "remote.origin.url"], cwd=Path(PROJECT_ROOT),
+                   check=False).stdout.strip()
+    except SystemCopyError:
+        url = ""
+    own = Path(PROJECT_ROOT).name
+    return repo_folder_name(url, os.environ.get("HOST_PROJECT_ROOT", ""),
+                            "" if own == "app" else own, "agents_hub")
+
+
+def _repo_name_for(record: Any) -> str:
+    """The folder name of the copy for a project record: after the
+    repository the project points at, else after this service's own."""
+    from workspace import repo_folder_name
+    repo = getattr(record, "repo", None)
+    url, remote_id = getattr(repo, "url", None), getattr(repo, "remote_id", None)
+    return repo_folder_name(url, remote_id) if (url or remote_id) else _service_repo_name()
+
+
+def project_folder() -> str:
+    """The system project's folder inside the workspace, where its agents work."""
+    from workspace import project_folder_name
+    record = _project_record()
+    return project_folder_name(record.name if record is not None else PROJECT_NAME)
+
+
+def repo_rel() -> str:
+    """The copy's place inside the system workspace:
+    ``<project folder>/<repository name>``.
+
+    The project's repository lives in the project folder, like every
+    project's, in a folder named after the repository, so an agent working in
+    the project folder has the code in front of it. The record's
+    ``repo.local_path`` is what holds the name once the project is seeded;
+    before that, and for a record that names a place outside the project
+    folder, the name is worked out (:func:`_repo_name_for`)."""
+    from workspace import repo_folder_name
+    record = _project_record()
+    folder = project_folder()
+    recorded = str(getattr(getattr(record, "repo", None), "local_path", None) or "").strip().strip("/")
+    parts = PurePosixPath(recorded).parts if recorded else ()
+    if len(parts) == 2 and parts[0] == folder and repo_folder_name(parts[1]) == parts[1]:
+        return recorded
+    return f"{folder}/{_repo_name_for(record)}"
+
+
 def repo_dir() -> Path:
-    return workspace_dir() / REPO_DIRNAME
+    return workspace_dir() / repo_rel()
 
 
 def _check_location(path: Path) -> Path:
@@ -121,9 +189,12 @@ def _check_location(path: Path) -> Path:
             f"refusing to work in {resolved}: that is the running instance's own "
             "tree, and the system workspace only ever works on its copy")
     ws = workspace_dir()
-    if resolved != ws / REPO_DIRNAME:
+    expected = repo_dir()
+    # Exactly the copy's own folder, and that folder two levels inside the
+    # system workspace: a project folder, then the repository.
+    if resolved != expected or resolved.parent.parent != ws:
         raise SystemCopyError(
-            f"refusing to work in {resolved}: the system copy lives at {ws / REPO_DIRNAME}")
+            f"refusing to work in {resolved}: the system copy lives at {expected}")
     return resolved
 
 
@@ -229,9 +300,9 @@ def _configure_copy(repo: Path) -> None:
 def probe_clone() -> Dict[str, Any]:
     """A read only look at the copy, for status pages and the doctor."""
     path = repo_dir()
-    out: Dict[str, Any] = {"exists": False, "repo_dir": str(path), "head": None,
-                           "branch": None, "default_branch": None, "synced_at": None,
-                           "dirty": None, "error": None}
+    out: Dict[str, Any] = {"exists": False, "repo_dir": str(path), "workspace_path": repo_rel(),
+                           "head": None, "branch": None, "default_branch": None,
+                           "synced_at": None, "dirty": None, "error": None}
     try:
         _check_location(path)
     except SystemCopyError as exc:
@@ -254,18 +325,20 @@ def probe_clone() -> Dict[str, Any]:
 def ensure_clone() -> Dict[str, Any]:
     """Make the copy exist and bring its default branch up to date.
 
-    Missing: ``git clone --no-hardlinks PROJECT_ROOT repo`` (no hard links, so
+    Missing: ``git clone --no-hardlinks PROJECT_ROOT <the copy's folder>`` (no hard links, so
     nothing written in the copy can ever reach an object file the running
     tree shares). Present: ``git fetch origin`` and a fast forward of the
     default branch only; ``system/*`` branches are never touched, and a
     default branch that cannot fast forward is reported, not forced.
 
-    Returns ``{"exists", "repo_dir", "head", "branch", "synced_at", "error"}``
-    and never raises.
+    Returns ``{"exists", "repo_dir", "workspace_path", "head", "branch",
+    "synced_at", "error"}`` and never raises. ``workspace_path`` is the copy's
+    folder as a path inside the system workspace, which is how an agent of
+    the maintenance loop (it works at the top of the workspace) names it.
     """
     path = repo_dir()
-    result: Dict[str, Any] = {"exists": False, "repo_dir": str(path), "head": None,
-                              "branch": None, "synced_at": None, "error": None}
+    result: Dict[str, Any] = {"exists": False, "repo_dir": str(path), "workspace_path": repo_rel(),
+                              "head": None, "branch": None, "synced_at": None, "error": None}
     try:
         _check_location(path)
         source = Path(PROJECT_ROOT).resolve()
@@ -706,9 +779,44 @@ def _ensure_project() -> bool:
         description=("A git clone of this Agents Hub repository, kept under the state "
                      "directory. The maintenance loop commits fixes here on system/ "
                      "branches; a human fetches, reviews and pushes them."),
-        repo=RepoConfig(type=RepoType.local, local_path=REPO_DIRNAME, branch=None),
+        repo=RepoConfig(type=RepoType.local, local_path=repo_rel(), branch=None),
         tags=["system"],
     ))
+    return True
+
+
+def _move_copy_into_project() -> bool:
+    """Bring the copy and the project record in line with where the copy
+    belongs: inside the project folder, under the repository's name.
+
+    The copy used to be made at ``system/repo``, beside the project folder,
+    so an agent given a task of the project worked in an empty folder and
+    never saw the code. A copy found there (or anywhere outside the project
+    folder the record names) is moved in, and the record is pointed at it.
+    True when the record changed."""
+    record = _project_record()
+    if record is None:
+        return False
+    from workspace import repo_inside_project
+    if repo_inside_project(record):
+        return False
+    from common.paths import PROJECTS_FILE
+    from projects.git_service import move_repo_into_project
+    from projects.storage import ProjectStore
+    ws = workspace_dir()
+    name = _repo_name_for(record)
+    old = str(getattr(record.repo, "local_path", None) or LEGACY_REPO_DIRNAME)
+    if not getattr(record.repo, "local_path", None):
+        record.repo.local_path = LEGACY_REPO_DIRNAME
+    local_path = move_repo_into_project(record, ws, name=name)
+    if local_path:
+        log.info("system workspace: the copy moved from %s to %s", ws / old, ws / local_path)
+    else:
+        local_path = f"{project_folder()}/{name}"
+        if (ws / old).is_dir():
+            log.warning("system workspace: the copy at %s was not moved (is %s taken?); the project "
+                        "now points at %s", ws / old, ws / local_path, ws / local_path)
+    ProjectStore(path=PROJECTS_FILE).update(PROJECT_ID, repo={"local_path": local_path})
     return True
 
 
@@ -811,7 +919,8 @@ def ensure_system_workspace() -> bool:
     folder, the project record, the flow, the loop and the (paused) job.
     Never clones. Returns True when anything was created."""
     created = False
-    for step in (_ensure_workspace, _ensure_project, _ensure_flow, _ensure_loop, _ensure_job):
+    for step in (_ensure_workspace, _ensure_project, _move_copy_into_project, _ensure_flow,
+                 _ensure_loop, _ensure_job):
         try:
             created = bool(step()) or created
         except Exception:  # noqa: BLE001 - one missing piece must not stop the rest; the doctor reports it
@@ -893,7 +1002,7 @@ def is_system_workspace_agent(agent_id: str, owner_workspace: Optional[str] = No
 
 __all__ = [
     "WORKSPACE", "PROJECT_ID", "FLOW_ID", "LOOP_ID", "JOB_ID", "SYSTEM_LOOP_AGENTS",
-    "SystemCopyError", "enabled", "workspace_dir", "repo_dir", "copy_dir",
+    "SystemCopyError", "enabled", "workspace_dir", "project_folder", "repo_rel", "repo_dir", "copy_dir",
     "probe_clone", "ensure_clone", "list_branches", "prune_branches", "fetch_command",
     "commit_on_branch", "branch_for_task", "branch_name", "diff_against_default",
     "run_tests", "patch_markdown", "flow_definition", "ensure_system_workspace",

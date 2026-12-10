@@ -2,9 +2,9 @@ Makes small, tested fixes in the system workspace's copy of this repository.
 
 - `list_tasks`, `get_task`, `get_task_result`, `update_task`: the `[system]` tasks marked
   `code: yes`, and their status.
-- `system_repo_sync`: clone or fast forward the copy.
+- `system_repo_sync`: clone or fast forward the copy, and say which folder it is in.
 - `list_files`, `read_file`, `search_text`, `write_file`, `apply_unified_diff`, `create_file`:
-  the code, under `repo/`.
+  the code, under the copy's folder.
 - `system_run_tests`: pytest in the copy, in a no network container when the workspace runs
   agents in docker.
 - `system_commit`: commit on the task's `system/` branch, never on the default branch.

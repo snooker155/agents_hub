@@ -52,7 +52,9 @@ def system_repo_sync() -> str:
     """Make the repository copy exist and bring its default branch up to date
     with the real repository (a clone the first time, then a fetch and a fast
     forward). Call it before starting a fix. Your system/ branches are never
-    touched. Returns the copy's path, head commit and checked out branch."""
+    touched. Returns the copy's folder (`workspace_path`: its path inside the
+    system workspace, `<project folder>/<repository name>`), its head commit
+    and its checked out branch."""
     from common import system_workspace as sw
     result = sw.ensure_clone()
     if result.get("error") and not result.get("exists"):

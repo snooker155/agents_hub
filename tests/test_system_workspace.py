@@ -66,7 +66,10 @@ def test_ensure_system_workspace_is_idempotent():
     assert meta["budget"]["hard_limit_usd"] > 0
 
     project = ProjectStore(path=PROJECTS_FILE).get(sw.PROJECT_ID)
-    assert project.name == "Agents Hub (copy)" and project.repo.local_path == "repo"
+    # The copy belongs inside the project folder, under the repository's name.
+    assert project.name == "Agents Hub (copy)"
+    assert project.repo.local_path == sw.repo_rel()
+    assert project.repo.local_path.startswith("Agents_Hub_copy/") and not project.repo.local_path.endswith("/repo")
     assert project.workspace == "system"
 
     flow = flow_store.get_flow(sw.FLOW_ID)
