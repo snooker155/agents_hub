@@ -1,26 +1,23 @@
 """
-Deterministic graph builders for a project's technical and business structure.
+A project's structure graph: its layout, and its generation by the Architect Agent.
 
-Two views are produced, both in a React-Flow–compatible shape
+A project has two views, both in a React-Flow–compatible shape
 (``{"nodes": [...], "edges": [...]}`` where each node carries an explicit
 ``position``):
 
-  - **architecture** — the technical structure inferred from the project's
-    config (frontend/backend/repo) and a shallow scan of its source tree:
-    client → service → data-store / external dependencies.
-  - **process** — the business/process flow. It has no deterministic
-    source: it is built by the Architect Agent (or by hand) from the project's
-    description and documentation. Project tasks are never an input: the
-    Planner derives tasks FROM the process and architecture views, so reading
-    tasks back here would close a loop.
+  - **architecture** — the technical structure: client → service →
+    data-store / external dependencies.
+  - **process** — the business/process flow. Project tasks are never an input:
+    the Planner derives tasks FROM the process and architecture views, so
+    reading tasks back here would close a loop.
 
-These are intentionally deterministic (no LLM): they read what is already
-known about the project so the graph is exact, cheap, and reproducible. The
-result is meant to seed an editable canvas, not replace one.
+A view holds what a person drew on the canvas or what the Architect Agent built
+when asked. Until then it is empty: the hub derives no graph of its own from
+the project's folder, because a guess shown on the canvas reads as the
+project's structure to the person and to every agent that reads the graph.
 """
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -54,90 +51,10 @@ def _edge(source: str, target: str, label: str = "") -> Dict[str, Any]:
     }
 
 
-# ─────────────────────────── ARCHITECTURE ────────────────────────────
-
-# Data stores / infra we recognise from dependency and compose files.
-_DATASTORE_HINTS = {
-    "postgres": "PostgreSQL",
-    "postgresql": "PostgreSQL",
-    "psycopg": "PostgreSQL",
-    "mysql": "MySQL",
-    "mariadb": "MariaDB",
-    "mongo": "MongoDB",
-    "mongodb": "MongoDB",
-    "redis": "Redis",
-    "sqlite": "SQLite",
-    "chroma": "Chroma",
-    "elasticsearch": "Elasticsearch",
-    "rabbitmq": "RabbitMQ",
-    "kafka": "Kafka",
-}
-
-
-def _read_text(path: Path, limit: int = 200_000) -> str:
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")[:limit]
-    except OSError:
-        return ""
-
-
-def _detect_frontend_framework(root: Path) -> str:
-    pkg = root / "package.json"
-    if not pkg.is_file():
-        # search one level down for a frontend subfolder
-        for child in root.iterdir() if root.is_dir() else []:
-            cand = child / "package.json"
-            if cand.is_file():
-                pkg = cand
-                break
-    if not pkg.is_file():
-        return ""
-    try:
-        data = json.loads(_read_text(pkg))
-    except ValueError:
-        return ""
-    deps = {**data.get("dependencies", {}), **data.get("devDependencies", {})}
-    for name, label in (("next", "Next.js"), ("react", "React"),
-                        ("vue", "Vue"), ("@angular/core", "Angular"),
-                        ("svelte", "Svelte")):
-        if name in deps:
-            return label
-    return "Node"
-
-
-def _detect_backend_framework(root: Path) -> str:
-    reqs = ""
-    for fname in ("requirements.txt", "requirements-agents.txt",
-                  "pyproject.toml", "Pipfile"):
-        reqs += _read_text(root / fname).lower()
-    # also peek at a couple of source files
-    for py in list(root.rglob("*.py"))[:20]:
-        reqs += _read_text(py).lower()
-    for needle, label in (("fastapi", "FastAPI"), ("flask", "Flask"),
-                          ("django", "Django"), ("express", "Express"),
-                          ("aiohttp", "aiohttp")):
-        if needle in reqs:
-            return label
-    return ""
-
-
-def _detect_datastores(root: Path) -> List[str]:
-    """Recognised data stores, from dependency files and docker-compose."""
-    blob = ""
-    for fname in ("requirements.txt", "requirements-agents.txt", "pyproject.toml",
-                  "docker-compose.yml", "docker-compose.yaml", "package.json",
-                  "Pipfile"):
-        blob += _read_text(root / fname).lower()
-    found: List[str] = []
-    for hint, label in _DATASTORE_HINTS.items():
-        if hint in blob and label not in found:
-            found.append(label)
-    return found
-
+# ─────────────────────────── PROJECT MAP ────────────────────────────
 
 # Directories never worth descending into for analysis (vendored deps, build
-# output, VCS, caches, test/docs trees). Shared by the module scan and the
-# project-map tree so both prune the same noise.
+# output, VCS, caches, test/docs trees), pruned from the project-map tree.
 _SKIP_DIRS = {
     "node_modules", "venv", ".venv", "env", "__pycache__", "dist", "build",
     ".git", ".pytest_cache", ".agents_hub", "chroma_db", "coverage",
@@ -161,25 +78,6 @@ _KEY_FILES = [
     "Dockerfile", "main.py", "app.py", "server.py", "manage.py", "cli.py",
     "go.mod", "Cargo.toml", "pom.xml", "Makefile",
 ]
-
-
-def _top_level_modules(root: Path, limit: int = 8) -> List[str]:
-    """Top-level source directories worth showing as modules."""
-    mods: List[str] = []
-    if not root.is_dir():
-        return mods
-    for child in sorted(root.iterdir()):
-        if not child.is_dir():
-            continue
-        name = child.name
-        if name.startswith(".") or name in _SKIP_DIRS:
-            continue
-        # only keep dirs that actually contain source
-        if any(child.rglob("*.py")) or any(child.rglob("*.js")) or any(child.rglob("*.ts")):
-            mods.append(name)
-        if len(mods) >= limit:
-            break
-    return mods
 
 
 def _render_tree(root: Path, max_depth: int = 2, max_entries: int = 160) -> str:
@@ -312,78 +210,7 @@ def _docs_context(root: Optional[Path], budget: int = 8000) -> str:
     return "\n\n".join(out)
 
 
-def build_architecture_graph(project, root: Optional[Path]) -> Dict[str, Any]:
-    """Technical/architecture view: client → service → data & dependencies."""
-    nodes: List[Dict[str, Any]] = []
-    edges: List[Dict[str, Any]] = []
-
-    fe_cfg = getattr(project, "frontend", None)
-    be_cfg = getattr(project, "backend", None)
-    repo_cfg = getattr(project, "repo", None)
-
-    fe_enabled = bool(getattr(fe_cfg, "enabled", False))
-    be_enabled = bool(getattr(be_cfg, "enabled", False))
-
-    fe_fw = _detect_frontend_framework(root) if root else ""
-    be_fw = _detect_backend_framework(root) if root else ""
-    datastores = _detect_datastores(root) if root else []
-    modules = _top_level_modules(root) if root else []
-
-    # Column 0: client.  Column 1: service.  Column 2: data / deps.
-    frontend_id = None
-    if fe_enabled or fe_fw:
-        port = getattr(fe_cfg, "port", None)
-        sub = " · ".join(x for x in [fe_fw or "frontend", f":{port}" if port else ""] if x)
-        frontend_id = "frontend"
-        nodes.append(_node(frontend_id, project.name + " UI", kind="frontend",
-                          col=0, row=1, subtitle=sub))
-
-    backend_id = None
-    if be_enabled or be_fw:
-        port = getattr(be_cfg, "port", None)
-        sub = " · ".join(x for x in [be_fw or "backend", f":{port}" if port else ""] if x)
-        backend_id = "backend"
-        nodes.append(_node(backend_id, project.name + " API", kind="backend",
-                          col=1, row=1, subtitle=sub))
-        if frontend_id:
-            edges.append(_edge(frontend_id, backend_id, "HTTP"))
-
-    # Anchor for connecting data/modules when there is no explicit backend.
-    service_anchor = backend_id or frontend_id
-
-    # Data stores (column 2).
-    for i, ds in enumerate(datastores):
-        ds_id = f"ds-{ds.lower()}"
-        nodes.append(_node(ds_id, ds, kind="datastore", col=2, row=i,
-                          subtitle="data store"))
-        if service_anchor:
-            edges.append(_edge(service_anchor, ds_id, "reads/writes"))
-
-    # External git remote (column 2, below data stores).
-    repo_type = getattr(getattr(repo_cfg, "type", None), "value",
-                        getattr(repo_cfg, "type", None))
-    repo_type = str(repo_type) if repo_type else "none"
-    if repo_type not in ("none", "local"):
-        repo_id = "repo"
-        nodes.append(_node(repo_id, repo_type.capitalize(), kind="external",
-                          col=2, row=len(datastores),
-                          subtitle=getattr(repo_cfg, "url", "") or "remote repo"))
-        if service_anchor:
-            edges.append(_edge(service_anchor, repo_id, "VCS"))
-
-    # Top-level modules hang below the service node (column 1).
-    for i, mod in enumerate(modules):
-        mod_id = f"mod-{mod}"
-        nodes.append(_node(mod_id, mod, kind="module", col=1, row=i + 2,
-                          subtitle="module"))
-        if service_anchor:
-            edges.append(_edge(service_anchor, mod_id))
-
-    # Nothing detected → leave the graph empty (the UI shows its own empty state).
-    return {"view": "architecture", "nodes": nodes, "edges": edges}
-
-
-# ─────────────────────────── PROCESS ────────────────────────────
+# ─────────────────────────── SAVED GRAPHS ────────────────────────────
 
 def strip_placeholder_nodes(nodes: List[Dict[str, Any]], edges: List[Dict[str, Any]]):
     """Drop legacy empty-state placeholder nodes (kind 'empty'/'project') and
@@ -396,21 +223,6 @@ def strip_placeholder_nodes(nodes: List[Dict[str, Any]], edges: List[Dict[str, A
     nodes = [n for n in nodes if n.get("id") not in dead]
     edges = [e for e in edges if e.get("source") not in dead and e.get("target") not in dead]
     return nodes, edges
-
-
-def build_process_graph(project) -> Dict[str, Any]:
-    """Process view seed: empty (the UI shows its own empty state).
-
-    Nothing deterministic describes a business flow, and the project's tasks
-    are the Planner's output from this view, not its input."""
-    return {"view": "process", "nodes": [], "edges": []}
-
-
-def build_project_graph(project, view: str, root: Optional[Path]) -> Dict[str, Any]:
-    """Dispatch to the requested view builder."""
-    if view == "process":
-        return build_process_graph(project)
-    return build_architecture_graph(project, root)
 
 
 # ─────────────────────────── AUTO-LAYOUT ────────────────────────────
@@ -735,16 +547,9 @@ def _generation_context(project, view: str, root: Optional[Path]) -> str:
         lines.append(f"Type: {ptype}")
 
     if view == "architecture" and root is not None:
-        # Reuse the deterministic architecture scan as a factual prior, then
-        # front-load a bounded project map so the agent reasons from it instead
-        # of crawling the tree file-by-file.
-        arch = build_architecture_graph(project, root)
-        detected = [f"{n['data']['label']} ({n['data']['kind']})" for n in arch["nodes"]]
-        if detected:
-            lines.append("Detected components: " + ", ".join(detected))
-        modules = _top_level_modules(root)
-        if modules:
-            lines.append("Top-level modules: " + ", ".join(modules))
+        # Front-load a bounded project map (the tree and the heads of the key
+        # files, as they are) so the agent reasons from it instead of crawling
+        # the tree file-by-file. No list of guessed components goes with it.
         project_map = _build_project_map(root)
         if project_map:
             lines.append("")
@@ -971,21 +776,18 @@ def build_generation_prompt(project, view: str, root: Optional[Path]) -> str:
     )
 
 
-def finalize_generated_output(text: Optional[str], project, view: str,
-                              root: Optional[Path]) -> Dict[str, Any]:
-    """Turn raw agent output into a graph: parse → normalize → fallback.
+def finalize_generated_output(text: Optional[str], view: str) -> Optional[Dict[str, Any]]:
+    """Turn raw agent output into a graph: parse → normalize.
 
-    Shared by the blocking and streaming generation paths. Falls back to the
-    deterministic builder (``source: auto``) when ``text`` has no parseable
-    graph, so callers always get a usable result.
+    Shared by the blocking and streaming generation paths. ``None`` when
+    ``text`` holds no parseable graph: the caller reports the failure and
+    leaves what is saved as it is, there is no graph to put in its place.
     """
     from memory.json_extract import extract_json_object
 
     parsed = extract_json_object(text) if text else None
     if not parsed or not parsed.get("nodes"):
-        fallback = build_project_graph(project, view, root)
-        fallback["source"] = "auto"
-        return fallback
+        return None
 
     result = _normalize_generated(parsed)
     result["view"] = view
@@ -993,16 +795,15 @@ def finalize_generated_output(text: Optional[str], project, view: str,
     return result
 
 
-def generate_graph_via_llm(project, view: str, root: Optional[Path]) -> Dict[str, Any]:
+def generate_graph_via_llm(project, view: str, root: Optional[Path]) -> Optional[Dict[str, Any]]:
     """Generate a graph for ``view`` using the Architect Agent, normalized to
     our schema.
 
     Runs the dedicated ``architect_agent`` (read-only filesystem tools, scoped
     to the project workspace). The model is resolved by ``create_agent`` through
     its normal chain — workspace model_override / settings → global ``.env`` —
-    so generation uses the user's selected model. Falls back to the
-    deterministic builder if the agent is unavailable or returns nothing
-    parseable, so the caller always gets a usable graph.
+    so generation uses the user's selected model. ``None`` if the agent is
+    unavailable or returns nothing parseable.
     """
     prompt = build_generation_prompt(project, view, root)
     text = None
@@ -1018,8 +819,7 @@ def generate_graph_via_llm(project, view: str, root: Optional[Path]) -> Dict[str
                     "project_id": str(getattr(project, "id", "") or "") or None,
                     "build": {"max_tool_repeats": 0}, "prompt": prompt,
                 }))
-                return finalize_generated_output(res.agent_output if res.ok else None,
-                                                 project, view, root)
+                return finalize_generated_output(res.agent_output if res.ok else None, view)
             from agents.agent_factory import create_agent
             from agents.agent_invoke import invoke_agent
 
@@ -1039,8 +839,8 @@ def generate_graph_via_llm(project, view: str, root: Optional[Path]) -> Dict[str
             res = invoke_agent(agent, prompt, catch_exceptions=True).result
             if res.ok:
                 text = str(res.agent_output)
-        except Exception:  # noqa: BLE001 - any model or tool failure falls back to the heuristic graph
+        except Exception:  # noqa: BLE001 - any model or tool failure reads as no graph generated
             log.debug("architect agent run failed", exc_info=True)
             text = None
 
-    return finalize_generated_output(text, project, view, root)
+    return finalize_generated_output(text, view)

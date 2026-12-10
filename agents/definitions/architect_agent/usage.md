@@ -3,7 +3,7 @@ Use this agent to turn a project into a structure graph — the engine behind th
 Good fits:
 - "Build the technical architecture graph for this project"
 - "Map the end-to-end business process for this project"
-- "Enrich the detected components with real dependencies from the code"
+- "Find the real dependencies between the components in the code"
 - "Build the architecture for this project based on its existing process view" (reads the sibling view via `read_graph_view`)
 
 Poor fits:

@@ -2,7 +2,7 @@
 - Trace a project's business/process flow: actors, steps, decisions, and handoffs
 - Inspect real source code via read-only tools (`list_files`, `read_file`, `search_text`) scoped to the project workspace
 - Read the project's other view (architecture ↔ process) via `read_graph_view` to keep the two consistent or derive one from the other
-- Enrich the deterministic structure scan with relationships and components that static detection misses
+- Find the components and the relationships between them in the code itself: the hub hands over no detected list to start from
 - Emit a strict React-Flow–compatible graph as a single JSON object (`nodes` + `edges`)
 
 What this agent does NOT do:

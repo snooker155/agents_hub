@@ -35,13 +35,12 @@ def _project_tasks_for(project_id: str):
 async def get_project_graph(project_id: str, view: str = Query("architecture")):
     """Return the project's structure graph.
 
-    Serves a saved (hand-edited or AI-generated) graph when one exists;
-    otherwise builds it deterministically. ``view=architecture`` is the technical
-    structure (client → service → data/dependencies) inferred from config + a
-    shallow source scan; ``view=process`` is the business/process flow, which
-    has no deterministic source (tasks are made from it, never read into it),
-    so its auto graph is empty. The response carries a
-    ``source`` of ``auto`` | ``manual`` | ``generated``.
+    Serves the saved graph, hand-edited or built by the Architect Agent.
+    ``view=architecture`` is the technical structure (client → service →
+    data/dependencies); ``view=process`` is the business/process flow. A view
+    nobody built is empty: the hub derives no graph of its own from the
+    project's folder. The response carries a ``source`` of ``manual`` |
+    ``generated``, or ``auto`` for a view with nothing built.
     """
     _validate_view(view)
     project = store().get(project_id)
@@ -54,16 +53,7 @@ async def get_project_graph(project_id: str, view: str = Query("architecture")):
         saved["nodes"], saved["edges"] = strip_placeholder_nodes(
             saved.get("nodes") or [], saved.get("edges") or [])
         return saved
-
-    from projects.graph import build_project_graph
-
-    root = _project_root_path(project)
-    try:
-        graph = await asyncio.to_thread(build_project_graph, project, view, root)
-        graph["source"] = "auto"
-        return graph
-    except Exception as e:  # noqa: BLE001 - reported to the client as an HTTP error
-        raise HTTPException(status_code=500, detail=str(e))
+    return {"view": view, "nodes": [], "edges": [], "source": "auto"}
 
 
 @router.put("/{project_id}/graph")
@@ -94,7 +84,7 @@ async def relayout_project_graph(project_id: str, payload: ProjectGraphSave,
 
 @router.delete("/{project_id}/graph")
 async def reset_project_graph(project_id: str, view: str = Query("architecture")):
-    """Discard the saved graph so the view reverts to the deterministic build."""
+    """Discard the saved graph: the view is empty again."""
     _validate_view(view)
     if not store().get(project_id):
         raise HTTPException(status_code=404, detail="Project not found")
@@ -105,8 +95,9 @@ async def reset_project_graph(project_id: str, view: str = Query("architecture")
 
 @router.post("/{project_id}/graph/generate")
 async def generate_project_graph(project_id: str, view: str = Query("architecture")):
-    """Generate the graph with an LLM (project context + detected structure),
-    persist it as ``generated``, and return it."""
+    """Generate the graph with the Architect Agent, persist it as ``generated``,
+    and return it. When the agent returns no graph the answer is 502 and what
+    is saved stays as it was."""
     _validate_view(view)
     project = store().get(project_id)
     if not project:
@@ -120,9 +111,10 @@ async def generate_project_graph(project_id: str, view: str = Query("architectur
     except Exception as e:  # noqa: BLE001 - reported to the client as an HTTP error
         raise HTTPException(status_code=500, detail=f"Generation failed: {e}")
 
-    saved = _graph_store.save(project_id, view, graph["nodes"], graph["edges"],
-                              source=graph.get("source", "generated"))
-    return saved
+    if graph is None:
+        raise HTTPException(status_code=502,
+                            detail="Generation failed: the architect agent returned no graph")
+    return _graph_store.save(project_id, view, graph["nodes"], graph["edges"], source="generated")
 
 
 _SSE_HEADERS = {
@@ -312,8 +304,9 @@ async def generate_project_graph_stream(project_id: str, view: str = Query("arch
 
     Forwards the agent's live execution events — ``tool_start`` / ``tool_end`` /
     ``thinking`` / ``token`` / ``error`` — then emits the final ``graph`` (also
-    persisted as ``generated``) and a ``done`` marker. Falls back to the
-    deterministic build if the agent is unavailable or returns no graph.
+    persisted as ``generated``) and a ``done`` marker. If the agent is
+    unavailable or returns no graph, an ``error`` event says so and the
+    ``graph`` event carries what was saved before, unchanged.
     """
     _validate_view(view)
     project = store().get(project_id)
@@ -385,11 +378,17 @@ async def generate_project_graph_stream(project_id: str, view: str = Query("arch
         else:
             yield _sse(_error_event("registry", "architect agent unavailable"))
 
-        graph = await asyncio.to_thread(finalize_generated_output, text, project, view, root)
-        saved = _graph_store.save(project_id, view, graph["nodes"], graph["edges"],
-                                  source=graph.get("source", "generated"))
+        graph = await asyncio.to_thread(finalize_generated_output, text, view)
+        if graph is None:
+            if text is not None:  # the run ended well and held no graph; other failures are reported above
+                yield _sse(_error_event("agent", "the architect agent returned no graph"))
+            saved = _graph_store.get(project_id, view) or {
+                "view": view, "nodes": [], "edges": [], "source": "auto"}
+        else:
+            saved = _graph_store.save(project_id, view, graph["nodes"], graph["edges"],
+                                      source="generated")
         yield _sse({"type": "graph", **saved})
-        yield _sse({"type": "done", "source": saved["source"]})
+        yield _sse({"type": "done", "source": saved.get("source") or "auto"})
 
     return StreamingResponse(event_stream(), media_type="text/event-stream", headers=_SSE_HEADERS)
 

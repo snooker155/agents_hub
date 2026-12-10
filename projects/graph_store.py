@@ -2,9 +2,7 @@
 Persistence for project structure graphs.
 
 A saved graph is a hand-edited or AI-generated ``{nodes, edges}`` for one
-project + view. It is stored so it survives the deterministic rebuild: when a
-saved graph exists the API serves it instead of re-deriving from source. The
-deterministic builder ([projects.graph]) remains the "reset to auto" path.
+project + view. A view nobody built has no saved graph and reads as empty.
 
 Storage is the "project_graphs" document collection (common/docstore.py), one
 document per ``"<project_id>:<view>"`` key, so a read-modify-write is atomic
@@ -46,7 +44,13 @@ class ProjectGraphStore:
     def get(self, project_id: str, view: str, timeout: float = 10.0) -> Optional[Dict[str, Any]]:
         if remote_state.is_remote():
             return _graph(str(project_id), view)
-        return self.docs.get(self._key(project_id, view))
+        doc = self.docs.get(self._key(project_id, view))
+        if doc and doc.get("source") == "auto" and (doc.get("nodes") or doc.get("edges")):
+            # A sketch the hub once derived from the project's folder and kept
+            # when a generation failed. Nobody built it, so it reads as empty;
+            # a save or a build replaces it.
+            doc["nodes"], doc["edges"] = [], []
+        return doc
 
     def save(self, project_id: str, view: str, nodes: List[dict], edges: List[dict],
              source: str = "manual", timeout: float = 10.0) -> Dict[str, Any]:
@@ -57,7 +61,7 @@ class ProjectGraphStore:
                 "view": view,
                 "nodes": nodes,
                 "edges": edges,
-                "source": source,            # "auto" | "manual" | "generated"
+                "source": source,            # "manual" | "generated" ("auto": nothing built)
                 # Preserve the interactive chat transcript + session epoch + the
                 # rich display trace across graph saves (a graph edit must not
                 # reset the conversation or its tool/thinking history).

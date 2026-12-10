@@ -597,6 +597,23 @@ turns that section into the next release.
   that still has them loads and ignores them). With it the Containers page's
   Preview of an agent container and the preview ticket kind `container`;
   projects and deployments keep theirs.
+- The sketch a project's Architecture view showed before anyone built it.
+  The hub put it together on every read from the project's settings and a
+  look at its folder (a framework found by a word in a file, a data store by
+  a word in `requirements.txt`, the top-level folders as modules), nobody
+  had asked for it, and it read as the project's architecture to the person
+  and to every agent: `get_project_graph` returned it as the structure "the
+  user laid out", the Task Manager planned from it, and the Architect Agent
+  got it as "detected components" to keep. A view nobody built is now empty
+  everywhere: on the canvas (no `Auto` badge, Reset leaves it empty), in
+  `GET /api/projects/{id}/graph` (`nodes: []`, `source: "auto"`), in
+  `get_project_graph` ("No architecture graph has been built for this
+  project yet") and in the Architect's prompt, which keeps the directory
+  tree and the heads of the key files. A generation that returns no graph no
+  longer saves the sketch over what was there: `POST .../graph/generate`
+  answers 502, the stream sends an `error` event, and the saved graph stays
+  as it was. A sketch such a failure saved earlier (`source: "auto"`) reads
+  as empty.
 
 ### Fixed
 

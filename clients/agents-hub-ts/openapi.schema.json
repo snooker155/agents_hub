@@ -47149,7 +47149,7 @@
     },
     "/api/projects/{project_id}/graph": {
       "delete": {
-        "description": "Discard the saved graph so the view reverts to the deterministic build.",
+        "description": "Discard the saved graph: the view is empty again.",
         "parameters": [
           {
             "in": "path",
@@ -47197,7 +47197,7 @@
         ]
       },
       "get": {
-        "description": "Return the project's structure graph.\n\nServes a saved (hand-edited or AI-generated) graph when one exists;\notherwise builds it deterministically. ``view=architecture`` is the technical\nstructure (client \u2192 service \u2192 data/dependencies) inferred from config + a\nshallow source scan; ``view=process`` is the business/process flow, which\nhas no deterministic source (tasks are made from it, never read into it),\nso its auto graph is empty. The response carries a\n``source`` of ``auto`` | ``manual`` | ``generated``.",
+        "description": "Return the project's structure graph.\n\nServes the saved graph, hand-edited or built by the Architect Agent.\n``view=architecture`` is the technical structure (client \u2192 service \u2192\ndata/dependencies); ``view=process`` is the business/process flow. A view\nnobody built is empty: the hub derives no graph of its own from the\nproject's folder. The response carries a ``source`` of ``manual`` |\n``generated``, or ``auto`` for a view with nothing built.",
         "parameters": [
           {
             "in": "path",
@@ -47405,7 +47405,7 @@
     },
     "/api/projects/{project_id}/graph/generate": {
       "post": {
-        "description": "Generate the graph with an LLM (project context + detected structure),\npersist it as ``generated``, and return it.",
+        "description": "Generate the graph with the Architect Agent, persist it as ``generated``,\nand return it. When the agent returns no graph the answer is 502 and what\nis saved stays as it was.",
         "parameters": [
           {
             "in": "path",
@@ -47455,7 +47455,7 @@
     },
     "/api/projects/{project_id}/graph/generate/stream": {
       "get": {
-        "description": "Stream the Architect Agent generating the graph (SSE).\n\nForwards the agent's live execution events \u2014 ``tool_start`` / ``tool_end`` /\n``thinking`` / ``token`` / ``error`` \u2014 then emits the final ``graph`` (also\npersisted as ``generated``) and a ``done`` marker. Falls back to the\ndeterministic build if the agent is unavailable or returns no graph.",
+        "description": "Stream the Architect Agent generating the graph (SSE).\n\nForwards the agent's live execution events \u2014 ``tool_start`` / ``tool_end`` /\n``thinking`` / ``token`` / ``error`` \u2014 then emits the final ``graph`` (also\npersisted as ``generated``) and a ``done`` marker. If the agent is\nunavailable or returns no graph, an ``error`` event says so and the\n``graph`` event carries what was saved before, unchanged.",
         "parameters": [
           {
             "in": "path",

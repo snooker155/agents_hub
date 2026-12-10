@@ -59,8 +59,8 @@ const KIND_STYLE = {
   empty:     { bg: 'var(--graph-empty-bg)',     border: 'var(--graph-empty-border)' },
 };
 
+// Who built what is on the canvas. A view nobody built ('auto') is empty and has no badge.
 const SOURCE_BADGE = {
-  auto:      { label: 'Auto', cls: 'bg-gray-100 text-gray-500' },
   manual:    { label: 'Edited', cls: 'bg-amber-100 text-amber-700' },
   generated: { label: 'AI-built', cls: 'bg-violet-100 text-violet-700' },
 };
@@ -681,7 +681,7 @@ function ProjectGraph({ projectId }) {
     { key: 'process', label: t('flowProjectGraph.tabs.process'), icon: GitBranch },
     { key: 'architecture', label: t('flowProjectGraph.tabs.architecture'), icon: Boxes },
   ];
-  const badge = SOURCE_BADGE[source] || SOURCE_BADGE.auto;
+  const badge = SOURCE_BADGE[source];
   const anyBusy = loading || busy;
   const emptyCanvas = nodes.length === 0 && !loading;
 
@@ -727,7 +727,7 @@ function ProjectGraph({ projectId }) {
               </button>
             ))}
           </div>
-          <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${badge.cls}`}>{badge.label}</span>
+          {badge && <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${badge.cls}`}>{badge.label}</span>}
           {dirty && <span className="text-[11px] text-amber-600">{t('flowProjectGraph.unsaved')}</span>}
         </div>
 

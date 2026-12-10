@@ -6,14 +6,14 @@ the canvas persists (see :mod:`projects.graph_store`). A general agent gets this
 only when its run is scoped to a project — :meth:`AgentFactory.create_agent` injects it
 (plus a short usage note) based on ``resolve_active_project()`` so it is absent in
 unscoped chats. With it, an agent can consult the structure a user laid out on the
-canvas instead of re-deriving it from a raw file scan.
+canvas instead of re-deriving it from a raw file scan. A view nobody built reads as
+empty, and the tool says so: the hub puts no guess of its own in its place.
 
 The active project is read from the run context, never passed by the model — the agent
 only chooses which *view* to read.
 """
 from __future__ import annotations
 
-import logging
 import json
 from typing import Any, Dict, List, Optional
 
@@ -22,9 +22,6 @@ from langchain_core.tools import tool
 
 from common.entity_sink import record_entity
 from common.workspace_context import resolve_active_project
-
-log = logging.getLogger(__name__)
-
 
 class GetProjectGraphInput(BaseModel):
     view: str = Field(
@@ -36,22 +33,9 @@ class GetProjectGraphInput(BaseModel):
     )
 
 
-def _resolve_root(project) -> Optional[Any]:
-    from workspace import get_workspace_folder, project_folder_name
-    try:
-        ws = get_workspace_folder(project.workspace)
-        if ws is None:
-            return None
-        cand = (ws / project_folder_name(project.name)).resolve()
-        return cand if cand.exists() else None
-    except Exception:  # noqa: BLE001 - an unresolvable project folder means no on-disk graph
-        log.debug("project root lookup failed", exc_info=True)
-        return None
-
-
 def _load_graph(project_id: str, view: str) -> Optional[Dict[str, Any]]:
-    """The saved graph for ``(project_id, view)`` if present, else the deterministic
-    build (the same auto path the dashboard serves). ``None`` if the project is gone."""
+    """The saved graph for ``(project_id, view)``, empty when nobody built one
+    (the hub derives none of its own). ``None`` if the project is gone."""
     from projects.storage import ProjectStore
     from projects.graph_store import ProjectGraphStore
     from common.paths import PROJECTS_FILE
@@ -73,15 +57,7 @@ def _load_graph(project_id: str, view: str) -> Optional[Dict[str, Any]]:
             saved.get("nodes") or [], saved.get("edges") or [])
         return saved
 
-    from projects.graph import build_project_graph
-
-    try:
-        graph = build_project_graph(project, view, _resolve_root(project))
-        graph["source"] = "auto"
-        return graph
-    except Exception:  # noqa: BLE001 - a graph that cannot be built reads as absent
-        log.debug("project graph build failed", exc_info=True)
-        return None
+    return {"view": view, "nodes": [], "edges": [], "source": "auto"}
 
 
 def _compact(graph: Dict[str, Any]) -> Dict[str, Any]:
