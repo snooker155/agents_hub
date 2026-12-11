@@ -305,6 +305,10 @@ turns that section into the next release.
   of the page chat stands over it (`PAGE_TABS` and `TabStrip` in
   `components/PageTabs.jsx`, `.ah-page-tabs` in `src/index.css`). A card's
   own tabs (a memory pool's, a widget's) stay where they are.
+- On a narrow screen a workspace's Settings tab offers its sections through
+  a button across the whole width that names the open one and opens them
+  as a sheet across the screen, by group, with the open section marked; it
+  was the system's own select.
 - On a phone a swipe from the screen's left edge to the right opens a
   drawer: the page's own first, where it has one (the Chat page's list of
   chats, the Workspaces page's list), and the app's menu on the next swipe;

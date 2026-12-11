@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { useWorkspace } from '../components/workspace';
 import { useLiveRefetch } from '../components/stream';
 import { getWorkspace, getWorkspaceFilesByName, getWorkspaceFileContent, getAgents, addAgentToWorkspace, removeAgentFromWorkspace, deleteWorkspace, getProjects, getWorkspaceInstructions, updateWorkspaceInstructions, uploadWorkspaceFile, getWorkspaceFileRawUrl, getWorkspaceFileId, deleteWorkspaceFile, listFlows, removeFlowFromWorkspace, getWorkspaceSettingsOverrides, updateWorkspaceSettingsOverrides, getWorkspaceMembers } from '../api';
-import { ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen, FileText, Users, ShoppingBag, Plus, Trash2, Shield, Search, CheckSquare, AlertTriangle, Lock, FolderGit2, Globe, Server, BarChart2, BookOpen, Save, Check, Upload, Eye, Code2, Workflow, Palette as PaletteIcon, RefreshCw, Loader, Settings as SettingsIcon, ShieldAlert, Sparkles, Repeat, Cpu, UserPlus } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen, FileText, Users, ShoppingBag, Plus, Trash2, Shield, Search, CheckSquare, AlertTriangle, Lock, FolderGit2, Globe, Server, BarChart2, BookOpen, Save, Check, Upload, Eye, Code2, Workflow, Palette as PaletteIcon, RefreshCw, Loader, Settings as SettingsIcon, ShieldAlert, Sparkles, Repeat, Cpu, UserPlus, X as XIcon } from 'lucide-react';
 import { isHtmlFile } from '../lib/fileKind';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import CodeBlock from '../components/CodeBlock';
@@ -1347,6 +1348,9 @@ function WorkspaceSettingsTab({ workspace, agentRecords, personal = false, onDel
   }));
   const items = groups.flatMap((group) => group.items);
   const active = items.find((item) => item.id === searchParams.get('section')) || items[0];
+  const sectionLabel = (item) => (item.label ? t(item.label) : t(`workspaceDetails.settingsTab.sections.${item.id}`));
+  // The sections as a sheet, on a screen too narrow for the menu beside.
+  const [sectionsOpen, setSectionsOpen] = useState(false);
 
   const open = (id) => {
     const next = new URLSearchParams(searchParams);
@@ -1395,21 +1399,68 @@ function WorkspaceSettingsTab({ workspace, agentRecords, personal = false, onDel
 
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="max-w-3xl space-y-5 pb-16">
-          {/* Mobile section selector */}
+          {/* On a narrow screen, where the menu of sections is not beside the
+              page: a button across the whole width that names the open
+              section, and the sections as a sheet across the screen, by
+              group, with the open one marked. */}
           <div className="md:hidden">
-            <select
-              value={active.id}
-              onChange={(e) => open(e.target.value)}
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm"
+            <button
+              type="button"
+              onClick={() => setSectionsOpen(true)}
+              aria-haspopup="dialog"
+              data-testid="settings-section-open"
+              className="w-full flex items-center gap-2.5 border-b border-gray-200 bg-white px-4 py-3 text-left text-sm font-medium text-gray-900"
             >
-              {groups.map((group) => (
-                <optgroup key={group.key} label={t(`workspaceDetails.settingsTab.groups.${group.key}`)}>
-                  {group.items.map((item) => (
-                    <option key={item.id} value={item.id}>{(item.label ? t(item.label) : t(`workspaceDetails.settingsTab.sections.${item.id}`))}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+              <active.icon className="w-4 h-4 shrink-0 text-indigo-600" />
+              <span className="min-w-0 flex-1 truncate">{sectionLabel(active)}</span>
+              <ChevronDown className="w-4 h-4 shrink-0 text-gray-400" aria-hidden="true" />
+            </button>
+            {sectionsOpen && createPortal(
+              <div className="fixed inset-0 z-[70] bg-black/40 flex items-end" onClick={() => setSectionsOpen(false)} data-testid="settings-section-sheet">
+                <div role="dialog" aria-label={t('workspaceDetails.tabs.settings')} onClick={(e) => e.stopPropagation()}
+                  className="w-full max-h-[80vh] flex flex-col rounded-t-2xl bg-white shadow-xl pb-safe">
+                  <div className="shrink-0 flex items-center justify-between pl-4 pr-2 pt-3 pb-1">
+                    <h3 className="text-base font-semibold text-gray-900">{t('workspaceDetails.tabs.settings')}</h3>
+                    <button type="button" onClick={() => setSectionsOpen(false)} title={t('common.close')} aria-label={t('common.close')}
+                      className="p-2 rounded-md text-gray-500 hover:bg-gray-100">
+                      <XIcon className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <div className="flex-1 min-h-0 overflow-y-auto pb-2" role="listbox">
+                    {groups.map((group) => (
+                      <div key={group.key}>
+                        <p className="px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-gray-400">
+                          {t(`workspaceDetails.settingsTab.groups.${group.key}`)}
+                        </p>
+                        {group.items.map((item) => {
+                          const picked = item.id === active.id;
+                          const Icon = item.icon;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              role="option"
+                              aria-selected={picked}
+                              onClick={() => { open(item.id); setSectionsOpen(false); }}
+                              className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-sm ${
+                                picked ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-gray-800 active:bg-gray-50'}`}
+                            >
+                              <span className={`inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-lg ${
+                                picked ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-100 text-gray-500'}`}>
+                                <Icon className="w-4 h-4" />
+                              </span>
+                              <span className="min-w-0 flex-1 truncate">{sectionLabel(item)}</span>
+                              {picked && <Check className="w-4 h-4 shrink-0 text-indigo-600" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>,
+              document.body,
+            )}
           </div>
 
           {active.id === 'roles' && <WorkspaceRoles key={workspace} workspace={workspace} />}
