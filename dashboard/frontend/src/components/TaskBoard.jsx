@@ -791,6 +791,77 @@ export default function TaskBoard({
             />
           ))}
         </div>
+      ) : phone ? (
+        /* ── LIST VIEW on a phone: a row per task, with what the table has in
+           columns folded under the title, so nothing runs past the screen. ── */
+        topLevelWithProgress.length === 0 ? (
+          <div className="text-sm text-gray-400">{t('taskBoard.noTasksFound')}</div>
+        ) : (
+          <div className="bg-white border-y border-gray-200 divide-y divide-gray-100" data-testid="task-list-phone">
+            {topLevelWithProgress.map((task) => {
+              const executor = task.assigned_agent_type ? executorLabel(task) : null;
+              const open = () => navigate(`/tasks/${task.id}`, { state: backState });
+              return (
+                <div
+                  key={task.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={open}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}
+                  className="flex items-start gap-2 px-4 py-3 cursor-pointer active:bg-gray-50"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <StatusBadge status={task.status} />
+                      {task.key && <span className="text-xs font-semibold text-gray-400 shrink-0">{task.key}</span>}
+                      {task.status === 'blocked' && (
+                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 shrink-0">{t('taskBoard.blocked')}</span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-sm font-medium text-gray-900 break-words">{task.title}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+                      <ProjectBadge name={projectNameForTask(task)} />
+                      {showWorkspaceColumn && task.workspace && (
+                        <span className="bg-gray-100 px-1.5 py-0.5 rounded">{task.workspace}</span>
+                      )}
+                      {executor && (
+                        <span className="inline-flex items-center gap-1 min-w-0">
+                          <executor.Icon className="w-3 h-3 shrink-0 text-purple-500" />
+                          <span className="truncate">{executor.id}</span>
+                        </span>
+                      )}
+                      {task.agent_state === 'pending_approval' && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">{t('taskBoard.waitApproval')}</span>
+                      )}
+                      {task.subtasks.length > 0 && (
+                        <span>{Math.round(task.progress)}% ({task.doneSubtasks}/{task.subtasks.length})</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center shrink-0 -mr-1.5">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleAssign(task); }}
+                      className="p-2 text-indigo-500 rounded active:bg-indigo-50"
+                      title={t('taskBoard.assignAgent')}
+                      aria-label={t('taskBoard.assignAgent')}
+                    >
+                      <UserPlus className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleDelete(task.id, task.title); }}
+                      disabled={!!deletingById[task.id]}
+                      className="p-2 text-red-400 rounded active:bg-red-50 disabled:opacity-40"
+                      title={t('taskBoard.deleteTask')}
+                      aria-label={t('taskBoard.deleteTask')}
+                    >
+                      {deletingById[task.id] ? <Loader className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
       ) : (
         /* ── LIST VIEW ── */
         <div className="bg-white shadow-md rounded-lg overflow-hidden">

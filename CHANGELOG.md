@@ -235,6 +235,10 @@ turns that section into the next release.
 
 - On a phone the form that makes a task is the whole screen, with its
   buttons at the foot; it was a card over the page.
+- On a phone the task board's list view is a row per task: status and key,
+  the title, then project, workspace, executor, approval and progress under
+  it, with assign and delete beside. It was the wide screen's table of nine
+  columns, which ran far past the screen's edge.
 - A workspace's page opens without waiting for its list of files, and the
   Files tab shows the loader until the list is in. The list is read off the
   server's event loop (`GET /api/workspaces/{name}/files`): for a workspace
