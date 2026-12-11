@@ -695,8 +695,12 @@ const WorkspaceDetails = () => {
         )}
 
         {activeTab === 'projects' && (
-          <div className="bg-white p-6 shadow-md rounded-lg">
-            <div className="flex items-center justify-between mb-4">
+          // The projects stand on the page itself, as on the Projects page and
+          // on "All": each is a card already, and a card under the cards only
+          // boxed them in. On a phone the tab's content runs edge to edge, so
+          // the grid keeps the page's gutter and a little room under the bar.
+          <div className="max-sm:px-4 phone:pt-4">
+            <div className="flex items-center justify-between mb-4 phone:hidden">
               <h3 className="text-lg font-bold flex items-center gap-2">
                 <FolderGit2 className="w-5 h-5 text-indigo-500" /> {t('workspaceDetails.projects')}
               </h3>
@@ -708,7 +712,7 @@ const WorkspaceDetails = () => {
               </Link>
             </div>
             {wsProjects.length === 0 ? (
-              <div className="text-center py-10 text-gray-400">
+              <div className="ah-empty bg-white rounded-xl border border-gray-200 text-center py-10 text-gray-400">
                 <FolderGit2 className="w-10 h-10 mx-auto mb-2 opacity-30" />
                 <p className="text-sm">{t('workspaceDetails.noProjectsInThisWorkspace')}</p>
                 <Link

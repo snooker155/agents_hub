@@ -305,6 +305,8 @@ turns that section into the next release.
   of the page chat stands over it (`PAGE_TABS` and `TabStrip` in
   `components/PageTabs.jsx`, `.ah-page-tabs` in `src/index.css`). A card's
   own tabs (a memory pool's, a widget's) stay where they are.
+- A workspace's Projects tab shows its projects on the page itself, as the
+  Projects page does; they stood on a card of their own, cards in a card.
 - On a narrow screen a workspace's Settings tab offers its sections through
   a button across the whole width that names the open one and opens them
   as a sheet across the screen, by group, with the open section marked; it
