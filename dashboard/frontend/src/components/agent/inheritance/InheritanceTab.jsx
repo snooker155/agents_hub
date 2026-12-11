@@ -107,7 +107,7 @@ export default function InheritanceTab({ agentId, agent, onChanged, onEditOwnIns
 
   if (loading && !data) {
     return (
-      <div className="bg-white p-6 shadow-md rounded-lg flex items-center gap-2 text-sm text-gray-500">
+      <div className="ah-wait bg-white p-6 shadow-md rounded-lg flex items-center gap-2 text-sm text-gray-500">
         <Loader className="w-4 h-4 animate-spin" /> {t('common.loading')}
       </div>
     );

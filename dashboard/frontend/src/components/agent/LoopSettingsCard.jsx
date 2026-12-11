@@ -171,7 +171,7 @@ export default function LoopSettingsCard({ agentId, agent: _agent, onSaved }) {
       <p className="text-sm text-gray-600 mb-4">{t('agentLoop.intro')}</p>
 
       {loading ? (
-        <Loader className="w-4 h-4 animate-spin text-gray-400" />
+        <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />
       ) : (
         <div className="space-y-6">
           {/* Fallback models */}

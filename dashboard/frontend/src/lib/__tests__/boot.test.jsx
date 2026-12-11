@@ -130,4 +130,13 @@ describe('PageLoader while the app starts', () => {
     draw({ size: 'lg' });
     expect(screen.getByRole('status')).toBeTruthy();
   });
+
+  it('waits a moment before it shows, whatever its size (.ah-wait, loader.css)', () => {
+    resetBootForTests();
+    ['lg', 'md', 'sm'].forEach((size) => {
+      const view = draw({ size });
+      expect(screen.getByRole('status').className).toContain('ah-wait');
+      view.unmount();
+    });
+  });
 });

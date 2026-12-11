@@ -212,7 +212,7 @@ function MemoryConsolidationPanel({ poolId, onClose, onApplied }) {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-6 text-gray-400 text-sm">
+        <div className="ah-wait flex items-center justify-center py-6 text-gray-400 text-sm">
           <Loader className="w-4 h-4 animate-spin mr-2" /> {t('common.loading')}
         </div>
       ) : rows.length === 0 ? (

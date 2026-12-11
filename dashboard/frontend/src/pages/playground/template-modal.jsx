@@ -56,7 +56,7 @@ export function TemplateMenu({ onPick }) {
       {open && (
         <div role="menu" className="absolute right-0 mt-1 w-72 bg-white border border-gray-200 rounded-lg shadow-lg z-30 py-1">
           {templates == null && (
-            <div className="px-3 py-2 text-xs text-gray-400 flex items-center gap-1.5">
+            <div className="ah-wait px-3 py-2 text-xs text-gray-400 flex items-center gap-1.5">
               <Loader className="w-3.5 h-3.5 animate-spin" /> {t('playground.templates.loading')}
             </div>
           )}

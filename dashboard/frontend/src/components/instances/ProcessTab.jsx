@@ -161,7 +161,7 @@ export default function ProcessTab({ instance, onInstanceUpdated }) {
           </button>
         </div>
         {loadingCarriers ? (
-          <div className="p-6 text-center text-sm text-gray-400">{t('instanceDetail.loading')}</div>
+          <div className="ah-wait p-6 text-center text-sm text-gray-400">{t('instanceDetail.loading')}</div>
         ) : !carriers.length ? (
           <div className="p-6 text-center text-sm text-gray-400">{t('instanceDetail.process.noCarriers')}</div>
         ) : (

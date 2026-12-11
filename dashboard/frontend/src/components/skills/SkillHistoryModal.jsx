@@ -147,7 +147,7 @@ export default function SkillHistoryModal({ skill, onClose, onChanged }) {
 
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[220px_1fr]">
           <ul className="border-r border-gray-100 overflow-y-auto max-h-[60vh]" aria-label={t('skillsCatalog.history.versions')}>
-            {loading && <li className="px-4 py-3 text-xs text-gray-400">{t('skillsCatalog.history.loading')}</li>}
+            {loading && <li className="ah-wait px-4 py-3 text-xs text-gray-400">{t('skillsCatalog.history.loading')}</li>}
             {!loading && versions.length === 0 && (
               <li className="px-4 py-3 text-xs text-gray-400">{t('skillsCatalog.history.empty')}</li>
             )}

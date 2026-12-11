@@ -125,7 +125,7 @@ export default function ModelDetail() {
       />
 
       {loading && (
-        <div className="flex items-center gap-2 text-sm text-gray-500" role="status">
+        <div className="ah-wait flex items-center gap-2 text-sm text-gray-500" role="status">
           <Loader2 className="h-4 w-4 animate-spin" /> {t('modelStructure.loading')}
         </div>
       )}

@@ -200,7 +200,7 @@ export default function LiveQualityCard({ agentId }) {
           <Gauge className="w-5 h-5 mr-2 text-indigo-500" />
           {t('agentDetails.liveQuality.title')}
         </h3>
-        {loading && <Loader className="w-4 h-4 animate-spin text-gray-400" />}
+        {loading && <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />}
       </div>
       <p className="text-sm text-gray-600 mb-4">{t('agentDetails.liveQuality.description')}</p>
       {error && <div className="text-sm text-red-600 mb-3">{error}</div>}

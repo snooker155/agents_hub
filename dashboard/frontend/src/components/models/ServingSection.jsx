@@ -77,7 +77,7 @@ export default function ServingSection() {
 
       <div className="p-3">
         {loading && !info ? (
-          <p className="text-sm text-gray-500 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('localModels.loading')}</p>
+          <p className="ah-wait text-sm text-gray-500 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('localModels.loading')}</p>
         ) : error && !info ? (
           <p className="flex items-center gap-1.5 text-sm text-red-700"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</p>
         ) : (

@@ -999,7 +999,7 @@ const WorkspaceDetails = () => {
                   </div>
                   <div className={`${(selectedFileIsPdf && pdfViewMode === 'render') || (isHtmlFile({ name: selectedFilePath }) && mdViewMode === 'rendered') ? '' : `p-4 ${SOURCE_EDGE}`} flex-1 min-h-0 overflow-auto`}>
                     {fileContentLoading ? (
-                      <p className="text-sm text-gray-500 p-4">{t('workspaceDetails.loadingFileContent')}</p>
+                      <p className="ah-wait text-sm text-gray-500 p-4">{t('workspaceDetails.loadingFileContent')}</p>
                     ) : fileContentError ? (
                       <p className="text-sm text-red-600 p-4">{fileContentError}</p>
                     ) : selectedFilePath && selectedFileIsPdf && pdfViewMode === 'render' ? (

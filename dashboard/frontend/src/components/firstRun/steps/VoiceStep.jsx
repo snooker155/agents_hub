@@ -121,7 +121,7 @@ function ChooseVoice({ options, optionsError, ctx, refreshCtx, onSaved, next, la
       )}
     >
       {!options && !optionsError ? (
-        <p className="text-center text-sm text-gray-400">{t('firstRun.loading')}</p>
+        <p className="ah-wait text-center text-sm text-gray-400">{t('firstRun.loading')}</p>
       ) : (
         <div className="space-y-3">
           {cloud.map(([provider, spec]) => (

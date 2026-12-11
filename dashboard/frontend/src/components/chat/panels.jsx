@@ -335,7 +335,7 @@ function ArtifactContent({ workspace, path, fileRef = path }) {
   if (!workspace) return <div className="p-3 text-xs text-red-600">{t('chat.artifactNoWorkspace')}</div>;
   if (state.loading) {
     return (
-      <div className="flex items-center gap-2 p-3 text-xs text-gray-500">
+      <div className="ah-wait flex items-center gap-2 p-3 text-xs text-gray-500">
         <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('chat.artifactLoading')}
       </div>
     );

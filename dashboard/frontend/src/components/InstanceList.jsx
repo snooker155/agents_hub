@@ -398,7 +398,7 @@ export default function InstanceList({
 
       <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
         {loading && !items.length ? (
-          <div className="p-8 text-center text-sm text-gray-400">{t('instances.loading')}</div>
+          <div className="ah-wait p-8 text-center text-sm text-gray-400">{t('instances.loading')}</div>
         ) : !items.length ? (
           <div className="ah-empty p-8 text-center">
             <Activity className="w-8 h-8 text-gray-300 mx-auto mb-2" />

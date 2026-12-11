@@ -78,7 +78,7 @@ export default function ViewRenderer({ view, onSelect, onSendToAgent, onState, o
   // not flex items and are unaffected.
   return (
     <div className={`view-renderer relative ${fill ? 'flex flex-col min-h-0 [&>*]:flex-1' : ''} ${className}`}>
-      <Suspense fallback={<div className="text-sm text-gray-400 py-6 text-center">{t('viewViewRenderer.loadingView')}</div>}>
+      <Suspense fallback={<div className="ah-wait text-sm text-gray-400 py-6 text-center">{t('viewViewRenderer.loadingView')}</div>}>
         <Renderer view={view} theme={theme} onSelect={onSelect} onSendToAgent={onSendToAgent} onState={onState} onOp={onOp} />
       </Suspense>
       <AnnotationsLayer view={view} onExplain={onSendToAgent ? explain : undefined} />

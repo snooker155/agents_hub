@@ -71,7 +71,7 @@ export default function WidgetPreview({ widget }) {
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       {loading && !doc ? (
-        <div className="flex items-center justify-center gap-2 h-64 text-sm text-gray-400">
+        <div className="ah-wait flex items-center justify-center gap-2 h-64 text-sm text-gray-400">
           <Loader className="w-4 h-4 animate-spin" /> {t('widgets.preview.loading')}
         </div>
       ) : doc ? (

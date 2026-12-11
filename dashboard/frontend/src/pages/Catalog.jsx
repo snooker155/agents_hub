@@ -208,7 +208,7 @@ function Drawer({ card, onClose, onInstalled }) {
           <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t('catalog.detail.definition')}</h3>
           {item
             ? <pre className="max-h-96 overflow-auto rounded-lg border border-gray-200 bg-gray-50 p-3 text-[11px] text-gray-700 whitespace-pre-wrap break-words" data-testid="catalog-definition">{item.text}</pre>
-            : <p className="text-xs text-gray-400">{t('catalog.loading')}</p>}
+            : <p className="ah-wait text-xs text-gray-400">{t('catalog.loading')}</p>}
         </section>
       </div>
     </div>
@@ -361,7 +361,7 @@ export default function Catalog() {
             <input className={field} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('catalog.search')} aria-label={t('catalog.search')} data-testid="catalog-search" />
           )}
           {error && <p className="flex items-center gap-1.5 text-sm text-red-600"><AlertCircle className="w-4 h-4 shrink-0" />{error}</p>}
-          {current !== 'updates' && items === null && !error && <p className="text-sm text-gray-400">{t('catalog.loading')}</p>}
+          {current !== 'updates' && items === null && !error && <p className="ah-wait text-sm text-gray-400">{t('catalog.loading')}</p>}
           {current !== 'updates' && items && (items.length === 0
             ? <p className="text-sm text-gray-500">{q ? t('catalog.noMatch') : t('catalog.empty')}</p>
             : (

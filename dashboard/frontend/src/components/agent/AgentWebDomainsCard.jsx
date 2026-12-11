@@ -101,7 +101,7 @@ export default function AgentWebDomainsCard({ agentId, readOnly = false }) {
       </div>
       <p className="text-sm text-gray-600 mb-4">{t('webDomains.intro')}</p>
       {loading ? (
-        <Loader className="w-4 h-4 animate-spin text-gray-400" />
+        <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>

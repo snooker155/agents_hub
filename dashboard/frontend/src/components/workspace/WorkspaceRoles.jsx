@@ -49,7 +49,7 @@ export default function WorkspaceRoles({ workspace }) {
 
   if (!rows) {
     return (
-      <p className="text-sm text-gray-500 flex items-center gap-2">
+      <p className="ah-wait text-sm text-gray-500 flex items-center gap-2">
         <Loader className="w-4 h-4 animate-spin" /> {t('common.loading')}
       </p>
     );

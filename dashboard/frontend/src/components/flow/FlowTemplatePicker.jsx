@@ -80,7 +80,7 @@ export default function FlowTemplatePicker({ selectedId, onPick, onChoose }) {
           <p className="line-clamp-3 text-xs leading-relaxed text-slate-500">{t('agentFlows.startWithABlankCanvas')}</p>
         </Card>
         {templates === null ? (
-          <p className="self-center text-sm text-slate-400">{t('flowTemplates.loading')}</p>
+          <p className="ah-wait self-center text-sm text-slate-400">{t('flowTemplates.loading')}</p>
         ) : templates.map((tpl) => {
           const { name, description } = flowTemplateText(t, tpl);
           return (

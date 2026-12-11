@@ -342,7 +342,7 @@ export default function RuntimeSection({ refreshKey, reloadKey, onJobStarted, on
 
       <div className="p-3">
         {loading && !state ? (
-          <p className="text-sm text-gray-500 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('localModels.loading')}</p>
+          <p className="ah-wait text-sm text-gray-500 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('localModels.loading')}</p>
         ) : !configured ? (
           <div className="text-sm text-gray-600 space-y-1.5">
             <p>{t('localModels.runtime.notConfigured')}</p>

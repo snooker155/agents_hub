@@ -104,7 +104,7 @@ function Episodes({ poolId, t }) {
       .catch(() => { if (alive) setState({ loading: false, episodes: [] }); });
     return () => { alive = false; };
   }, [poolId]);
-  if (state.loading) return <p className="text-sm text-gray-400 py-6 flex items-center justify-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('common.loading')}</p>;
+  if (state.loading) return <p className="ah-wait text-sm text-gray-400 py-6 flex items-center justify-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('common.loading')}</p>;
   if (!state.episodes.length) return <Empty t={t} />;
   return (
     <div className="space-y-2">
@@ -126,7 +126,7 @@ function Episodes({ poolId, t }) {
 }
 
 function Graph({ stats, t }) {
-  if (!stats) return <p className="text-sm text-gray-400 py-6 flex items-center justify-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('common.loading')}</p>;
+  if (!stats) return <p className="ah-wait text-sm text-gray-400 py-6 flex items-center justify-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('common.loading')}</p>;
   if (!stats.node_count) return <Empty t={t} />;
   const chips = (obj) => Object.entries(obj || {}).sort((a, b) => b[1] - a[1]);
   return (

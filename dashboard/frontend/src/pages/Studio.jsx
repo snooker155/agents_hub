@@ -107,7 +107,7 @@ function LinkedPane({ viewId, onSelect }) {
     if (ev.type === 'view_op' && ev.op) setDoc((d) => (d ? applyOp(d, ev.op) : d));
     else if (ev.type === 'view_reset') setDoc((d) => (d ? { ...d, spec: ev.doc?.spec, controls: ev.doc?.controls } : d));
   }, []));
-  if (!doc) return <div className="text-xs text-gray-400 p-3">{t('studio.loadingLinkedView')}</div>;
+  if (!doc) return <div className="ah-wait text-xs text-gray-400 p-3">{t('studio.loadingLinkedView')}</div>;
   return (
     <div className="flex-1 min-w-0 flex flex-col border-l first:border-l-0 border-gray-200 dark:border-gray-700">
       <div className="px-2 py-1 text-[11px] text-gray-500 border-b border-gray-200 dark:border-gray-700 truncate">

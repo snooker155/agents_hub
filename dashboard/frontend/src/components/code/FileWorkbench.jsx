@@ -57,7 +57,7 @@ export default function FileWorkbench({ workspace, path: shownPath, fileRef = nu
   if (loaded.error) return <div className="p-3 text-xs text-red-600" data-testid="file-workbench-error">{loaded.error}</div>;
   if (!envelope) {
     return (
-      <div className="flex items-center gap-2 p-3 text-xs text-gray-500">
+      <div className="ah-wait flex items-center gap-2 p-3 text-xs text-gray-500">
         <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('chat.artifactLoading')}
       </div>
     );

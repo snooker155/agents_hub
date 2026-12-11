@@ -131,7 +131,7 @@ export default function ChatSidePanel() {
   const processBody = !activeRunId ? (
     <div className="p-4 text-sm text-gray-500">{t('chat.sendAMessageThenOpen')}</div>
   ) : processLoading ? (
-    <div className="flex items-center gap-2 text-sm text-gray-500 p-4">
+    <div className="ah-wait flex items-center gap-2 text-sm text-gray-500 p-4">
       <RefreshCw className="w-4 h-4 animate-spin text-indigo-500" />
       {t('chat.loadingProcessDetails')}
     </div>

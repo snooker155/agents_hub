@@ -124,7 +124,7 @@ function MemoryHistoryPanel({ poolId, kind, itemKey, itemLabel, onClose, onChang
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {loading ? (
-            <p className="text-sm text-gray-400 text-center py-8">{t('common.loading')}</p>
+            <p className="ah-wait text-sm text-gray-400 text-center py-8">{t('common.loading')}</p>
           ) : rows.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-8 italic">{t('memoryVersions.noHistoryYet')}</p>
           ) : rows.map((row) => {

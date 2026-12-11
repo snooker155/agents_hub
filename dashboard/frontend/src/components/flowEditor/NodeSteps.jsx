@@ -93,7 +93,7 @@ export default function NodeSteps({ log }) {
       {open && (
         <div className="mt-1 space-y-1.5" data-testid="node-steps-body">
           {timeline == null ? (
-            <div className="text-[11px] text-slate-400">{t('common.loading')}</div>
+            <div className="ah-wait text-[11px] text-slate-400">{t('common.loading')}</div>
           ) : steps.length === 0 && !live?.thinking_live ? (
             <div className="text-[11px] text-slate-400">{t('flowEditor.steps.none')}</div>
           ) : (

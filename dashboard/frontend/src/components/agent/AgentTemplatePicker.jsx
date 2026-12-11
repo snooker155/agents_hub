@@ -62,7 +62,7 @@ export default function AgentTemplatePicker({ workspace, selectedId, onPick }) {
   };
 
   if (templates === null) {
-    return <p className="text-sm text-gray-400">{t('agentTemplates.loading')}</p>;
+    return <p className="ah-wait text-sm text-gray-400">{t('agentTemplates.loading')}</p>;
   }
 
   return (

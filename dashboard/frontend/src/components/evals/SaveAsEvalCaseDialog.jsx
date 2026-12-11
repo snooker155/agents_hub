@@ -109,7 +109,7 @@ export default function SaveAsEvalCaseDialog({ runId, workspace, onClose, onSave
         </div>
         <div className="p-5 space-y-4">
           {loading ? (
-            <div className="flex items-center gap-2 text-sm text-gray-500 py-6 justify-center">
+            <div className="ah-wait flex items-center gap-2 text-sm text-gray-500 py-6 justify-center">
               <Loader className="w-4 h-4 animate-spin" /> {t('evals.loading')}
             </div>
           ) : loadError ? (

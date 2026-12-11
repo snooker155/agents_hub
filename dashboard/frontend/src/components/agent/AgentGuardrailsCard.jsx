@@ -91,7 +91,7 @@ export default function AgentGuardrailsCard({ agentId, agent, onSaved }) {
       <p className="text-sm text-gray-600 mb-4">{t('guardrails.agentCard.description')}</p>
 
       {loading ? (
-        <Loader className="w-4 h-4 animate-spin text-gray-400" />
+        <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />
       ) : (
         <div className="space-y-4">
           {already.length > 0 && (

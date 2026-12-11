@@ -13,6 +13,10 @@ import { useBootHold, useBooting } from '../lib/boot';
  * src/loader.css (.ah-loader). Colours come from the theme tokens, so the
  * loader follows the brand palette.
  *
+ * It is hidden for its first 0.1s (.ah-wait, src/loader.css), so content
+ * that arrives at once is not preceded by a blink of the loader; its room is
+ * taken from the start.
+ *
  * While the app is starting, the start screen (index.html, src/lib/boot.js)
  * is that one indicator already, over the whole page. A page-sized or
  * card-sized loader mounted meanwhile keeps the start screen up instead of
@@ -46,7 +50,7 @@ export default function PageLoader({ label, size = 'md', className = '', showLab
   }
   return (
     <div role="status" aria-live="polite" aria-busy="true"
-      className={`flex flex-col items-center justify-center w-full self-stretch ${s.box} ${className}`}>
+      className={`ah-wait flex flex-col items-center justify-center w-full self-stretch ${s.box} ${className}`}>
       <div className="ah-loader" style={{ width: s.ring, height: s.ring, '--ah-dot': `${s.dot}px` }}>
         <span className="ah-loader__ring" />
         <span className="ah-loader__orbit"><b /><i /></span>

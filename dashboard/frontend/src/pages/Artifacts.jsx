@@ -607,7 +607,7 @@ function FilePanel({ fileId, onClose, onDeleted, onPreview }) {
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 mb-1">{t('files.preview')}</div>
         {loading ? (
-          <p className="text-xs text-gray-400 flex items-center gap-1.5"><Loader className="w-3.5 h-3.5 animate-spin" /> {t('files.loadingPreview')}</p>
+          <p className="ah-wait text-xs text-gray-400 flex items-center gap-1.5"><Loader className="w-3.5 h-3.5 animate-spin" /> {t('files.loadingPreview')}</p>
         ) : error ? (
           <p className="text-xs text-red-600">{error}</p>
         ) : imageUrl ? (

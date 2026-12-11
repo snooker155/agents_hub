@@ -656,7 +656,7 @@ function StackCard() {
     <Card icon={Server} title={t('health.stack.title')}
           actions={<Link to="/cluster" className="text-xs font-semibold text-indigo-600 hover:underline">{t('health.stack.openMap')}</Link>}>
       {rows === null ? (
-        <p className="text-sm text-gray-500">{t('health.stack.loading')}</p>
+        <p className="ah-wait text-sm text-gray-500">{t('health.stack.loading')}</p>
       ) : rows.length === 0 ? (
         <p className="text-sm text-gray-500">{t('health.stack.none')}</p>
       ) : rows.map((c) => {

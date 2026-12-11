@@ -287,7 +287,7 @@ export default function MemoryTab() {
             loadingPool ? (
               <div className="flex items-center justify-center h-32 bg-white rounded-xl border border-gray-200">
                 <Loader className="w-5 h-5 animate-spin text-indigo-400 mr-2" />
-                <span className="text-sm text-gray-500">{t('agentDetails.loadingPool')}</span>
+                <span className="ah-wait text-sm text-gray-500">{t('agentDetails.loadingPool')}</span>
               </div>
             ) : connectedPool ? (
               <div>

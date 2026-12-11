@@ -28,7 +28,7 @@ export default function SimView({ view, theme, onOp }) {
   const { t } = useI18n();
   if (view?.spec?.compute?.runtime) {
     return (
-      <Suspense fallback={<div className="text-sm text-gray-400 py-6 text-center">{t('viewSimView.loading')}</div>}>
+      <Suspense fallback={<div className="ah-wait text-sm text-gray-400 py-6 text-center">{t('viewSimView.loading')}</div>}>
         <ComputeView view={view} theme={theme} />
       </Suspense>
     );

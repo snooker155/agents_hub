@@ -157,7 +157,7 @@ function OverviewScreen({ data, error, onFinish }) {
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-gray-900">{w('title')}</h1>
           <p className="mt-3 text-base text-gray-500 max-w-md leading-relaxed">{w('subtitle')}</p>
         </div>
-        {!data && !error && <p className="mt-8 text-sm text-center text-gray-400">{t('firstRun.loading')}</p>}
+        {!data && !error && <p className="ah-wait mt-8 text-sm text-center text-gray-400">{t('firstRun.loading')}</p>}
         <ErrorLine>{error}</ErrorLine>
         {data && (
           <div className="mt-8 space-y-4">

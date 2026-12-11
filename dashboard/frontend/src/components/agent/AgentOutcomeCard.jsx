@@ -107,7 +107,7 @@ export default function AgentOutcomeCard({ agentId, readOnly = false }) {
   if (loading) {
     return (
       <div className="bg-white p-6 shadow-md rounded-lg" data-testid="agent-outcome">
-        <Loader className="w-4 h-4 animate-spin text-gray-400" />
+        <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />
       </div>
     );
   }

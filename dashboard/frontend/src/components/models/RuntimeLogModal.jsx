@@ -128,7 +128,7 @@ export default function RuntimeLogModal({ initialModel = '', onClose }) {
         </p>
         <div ref={boxRef} onScroll={onScroll} className="flex-1 overflow-auto px-4 py-3" data-testid="runtime-log-text">
           {loading ? (
-            <p className="flex items-center gap-2 text-xs text-gray-400"><Loader className="w-3.5 h-3.5 animate-spin" /> {t('localModels.loading')}</p>
+            <p className="ah-wait flex items-center gap-2 text-xs text-gray-400"><Loader className="w-3.5 h-3.5 animate-spin" /> {t('localModels.loading')}</p>
           ) : !text ? (
             !shown.error && <p className="text-xs text-gray-500">{t('localModels.logs.empty')}</p>
           ) : (

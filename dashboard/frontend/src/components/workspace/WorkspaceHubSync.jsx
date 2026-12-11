@@ -74,7 +74,7 @@ export default function WorkspaceHubSync({ workspace }) {
       <SectionCard title={t('hubSync.workspace.title')}>
         {error
           ? <p className="text-sm text-red-600">{error}</p>
-          : <p className="text-sm text-gray-500 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('common.loading')}</p>}
+          : <p className="ah-wait text-sm text-gray-500 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('common.loading')}</p>}
       </SectionCard>
     );
   }

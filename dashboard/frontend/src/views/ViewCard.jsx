@@ -225,7 +225,7 @@ export default function ViewCard({ viewRef, embedded = true, actions = null, com
           ? `flex-1 min-h-0 ${fillBody ? 'flex flex-col overflow-hidden' : 'overflow-auto'}`
           : (fillBody ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : '')}`}
       >
-        {loading && <div className="text-sm text-gray-400 py-4 text-center">{t('viewViewCard.loadingView')}</div>}
+        {loading && <div className="ah-wait text-sm text-gray-400 py-4 text-center">{t('viewViewCard.loadingView')}</div>}
         {error && (
           <div className="flex items-center gap-2 text-sm text-gray-500 py-3">
             <AlertCircle className="w-4 h-4 text-amber-500" /> {error}

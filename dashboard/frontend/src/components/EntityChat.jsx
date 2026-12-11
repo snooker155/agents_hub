@@ -434,7 +434,7 @@ export default function EntityChat({
         className={`flex-1 overflow-y-auto pr-1 ${heightClass}`}
       >
         {loading ? (
-          <div className="text-xs text-gray-400">{t('common.loading')}</div>
+          <div className="ah-wait text-xs text-gray-400">{t('common.loading')}</div>
         ) : messages.length === 0 ? (
           <div className="space-y-3">
             <p className="text-sm text-gray-500 leading-relaxed">

@@ -169,7 +169,7 @@ export default function ImportRepoModal({ mode = 'import', project = null, works
 
               <div className="border border-gray-200 rounded-lg max-h-52 overflow-y-auto divide-y divide-gray-100">
                 {loadingRepos ? (
-                  <div className="flex items-center justify-center py-6 text-gray-400">
+                  <div className="ah-wait flex items-center justify-center py-6 text-gray-400">
                     <Loader className="w-4 h-4 animate-spin mr-2" /> {t('importRepoModal.loadingRepositories')}
                   </div>
                 ) : repos.length === 0 ? (

@@ -212,7 +212,7 @@ export default function ProactiveCard({ agentId, onSaved }) {
       <p className="text-sm text-gray-600 mb-4">{t('proactive.intro')}</p>
 
       {loading || !form ? (
-        <Loader className="w-4 h-4 animate-spin text-gray-400" />
+        <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />
       ) : (
         <div className="space-y-6">
           {/* State of the pulse */}

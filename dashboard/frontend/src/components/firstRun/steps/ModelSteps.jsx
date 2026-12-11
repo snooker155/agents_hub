@@ -231,7 +231,7 @@ export function ModelStep({ ctx, refreshCtx, next }) {
 
 function DownloadProgress({ ready, t }) {
   const data = ready.data;
-  if (!data) return <p className="text-center text-sm text-gray-400">{t('firstRun.loading')}</p>;
+  if (!data) return <p className="ah-wait text-center text-sm text-gray-400">{t('firstRun.loading')}</p>;
   const job = data.job;
   const started = job && (ACTIVE.has(job.status) || job.status === 'done');
   const pct = Math.round(job?.percent || 0);

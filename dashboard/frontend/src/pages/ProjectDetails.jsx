@@ -1085,7 +1085,7 @@ export default function ProjectDetails() {
                 }}
               />
             ) : filesLoading ? (
-              <p className="text-sm text-gray-400 px-6 pb-6">{t('projectDetails.loadingFiles')}</p>
+              <p className="ah-wait text-sm text-gray-400 px-6 pb-6">{t('projectDetails.loadingFiles')}</p>
             ) : filesError ? (
               <p className="text-sm text-red-500 px-6 pb-6">{filesError}</p>
             ) : files.length ? (
@@ -1156,7 +1156,7 @@ export default function ProjectDetails() {
                   </div>
                   <div className={`${framed ? '' : `p-4 ${SOURCE_EDGE}`} flex-1 min-h-0 overflow-auto`}>
                     {fileContentLoading ? (
-                      <p className="text-sm text-gray-500 p-4">{t('projectDetails.loading')}</p>
+                      <p className="ah-wait text-sm text-gray-500 p-4">{t('projectDetails.loading')}</p>
                     ) : fileContentError ? (
                       <p className="text-sm text-red-600 p-4">{fileContentError}</p>
                     ) : selectedFilePath && selectedFile ? (

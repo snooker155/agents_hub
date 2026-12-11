@@ -268,6 +268,18 @@ turns that section into the next release.
   counters that read 0 meanwhile (instances by state, the tabs of the Agent
   Registry and the Marketplace, the totals on Costs and on model usage) show
   nothing or a dash until the first answer.
+- A loader is not shown for its first 0.1 second. What answers faster than
+  that is drawn with no loader before it at all, where a loader used to
+  blink for a frame or two; a longer wait shows it as before. The loader
+  takes its room from the start and is hidden until the moment has passed
+  (`.ah-wait` in `src/loader.css`), so nothing moves when it appears. Every
+  `PageLoader` does this by itself; the "Loading…" lines and the bare
+  spinners that stand in for a card's or a panel's content carry the class
+  too. A spinner on a button, which answers a press, shows at once as
+  before, and so does the start screen.
+  The card a page draws its loader in waits with it: with only the loader
+  hidden, that card stood empty for the moment and read as an empty list
+  before the list (the Agents page did this).
 - A page's tabs mark the open one by its background, not by a line under
   it. One look for every row of tabs (`tabClass` in
   `src/components/tabClass.js`), where each page spelled its own; the two

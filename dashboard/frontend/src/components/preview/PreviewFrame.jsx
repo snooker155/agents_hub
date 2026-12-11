@@ -189,7 +189,7 @@ export default function PreviewFrame({ target, height = 480 }) {
           sandbox="allow-scripts allow-forms allow-popups allow-modals"
         />
       ) : (
-        <div className="text-xs text-gray-400 p-3">{t('preview.loading')}</div>
+        <div className="ah-wait text-xs text-gray-400 p-3">{t('preview.loading')}</div>
       )}
     </div>
   );

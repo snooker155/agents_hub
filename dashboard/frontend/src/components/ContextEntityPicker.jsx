@@ -170,7 +170,7 @@ export default function ContextEntityPicker({
 
             <div className="flex-1 overflow-y-auto">
               {loading && (
-                <div className="flex items-center gap-2 px-4 py-6 text-sm text-gray-400">
+                <div className="ah-wait flex items-center gap-2 px-4 py-6 text-sm text-gray-400">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   {t('chat.picker.loading')}
                 </div>
@@ -237,7 +237,7 @@ export default function ContextEntityPicker({
                 </button>
               </div>
               <div className="flex-1 overflow-auto px-3 py-2">
-                {preview.loading && <p className="text-xs text-gray-400">{t('chat.picker.loading')}</p>}
+                {preview.loading && <p className="ah-wait text-xs text-gray-400">{t('chat.picker.loading')}</p>}
                 {preview.error && <p className="text-xs text-red-600">{t('chat.picker.previewFailed')}</p>}
                 {!preview.loading && !preview.error && (
                   <pre className="text-[11px] text-gray-600 whitespace-pre-wrap break-words">{preview.body}</pre>

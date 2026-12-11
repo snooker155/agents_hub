@@ -114,7 +114,7 @@ export default function SkillSourcesModal({ workspace, onClose, onChanged }) {
           </p>
 
           {loading ? (
-            <div className="text-sm text-gray-400 py-6 text-center">{t('skillsCatalog.history.loading')}</div>
+            <div className="ah-wait text-sm text-gray-400 py-6 text-center">{t('skillsCatalog.history.loading')}</div>
           ) : (
             <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg">
               {sources.map((s) => {

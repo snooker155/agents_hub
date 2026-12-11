@@ -104,7 +104,7 @@ export default function ModelPolicyCard({ workspace }) {
   if (policy === undefined) {
     return (
       <SectionCard title={t('modelPolicy.title')}>
-        <p className="text-sm text-gray-500 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('modelPolicy.loading')}</p>
+        <p className="ah-wait text-sm text-gray-500 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('modelPolicy.loading')}</p>
       </SectionCard>
     );
   }

@@ -765,7 +765,7 @@ export default function TaskBoard({
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-gray-400">
+        <div className="ah-wait flex items-center justify-center py-16 text-gray-400">
           <Loader className="w-6 h-6 animate-spin mr-2" />
           {t('taskBoard.loadingTasks')}
         </div>

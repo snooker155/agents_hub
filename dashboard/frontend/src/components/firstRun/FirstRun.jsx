@@ -114,7 +114,7 @@ export default function FirstRun({ initial, onFinish }) {
 
   let body;
   if (!ctx && step !== 'hello' && step !== 'language' && step !== 'appearance') {
-    body = <p className="m-auto text-sm text-gray-400">{t('firstRun.loading')}</p>;
+    body = <p className="ah-wait m-auto text-sm text-gray-400">{t('firstRun.loading')}</p>;
   } else if (step === 'hello') body = <HelloStep next={() => next()} />;
   else if (step === 'language') body = <LanguageStep next={next} />;
   else if (step === 'appearance') body = <AppearanceStep next={next} />;

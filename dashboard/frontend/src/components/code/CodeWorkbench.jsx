@@ -419,7 +419,7 @@ export default function CodeWorkbench({
             {versionsOpen && (
               <div className={`${popover} right-0 w-72 max-h-80 overflow-y-auto p-2 space-y-1`}>
                 {versionsLoading ? (
-                  <div className="flex items-center gap-2 text-xs text-gray-500 p-2">
+                  <div className="ah-wait flex items-center gap-2 text-xs text-gray-500 p-2">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('chat.code.loadingVersions')}
                   </div>
                 ) : versions.length === 0 ? (
@@ -445,7 +445,7 @@ export default function CodeWorkbench({
                       </label>
                     ))}
                     {diffLoading && (
-                      <div className="flex items-center gap-2 text-xs text-gray-500 p-2">
+                      <div className="ah-wait flex items-center gap-2 text-xs text-gray-500 p-2">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('chat.code.loadingDiff')}
                       </div>
                     )}
@@ -460,7 +460,7 @@ export default function CodeWorkbench({
               {runsOpen && (
                 <div className={`${popover} right-0 w-80 max-h-80 overflow-y-auto p-2 space-y-1`} data-testid="run-history">
                   {runsLoading ? (
-                    <div className="flex items-center gap-2 text-xs text-gray-500 p-2">
+                    <div className="ah-wait flex items-center gap-2 text-xs text-gray-500 p-2">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('chat.code.loadingRuns')}
                     </div>
                   ) : runs.length === 0 ? (

@@ -160,7 +160,7 @@ export default function AgentSecretsCard({ agentId, readOnly = false, system = f
       )}
 
       {loading ? (
-        <Loader className="w-4 h-4 animate-spin text-gray-400" />
+        <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />
       ) : (
         <>
           <div className="flex flex-wrap gap-2 mb-3">

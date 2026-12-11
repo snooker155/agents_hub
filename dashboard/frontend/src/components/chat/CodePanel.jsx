@@ -122,7 +122,7 @@ export function CodeSection({ code, selectedId, onSelect, className = '', cards 
         {t('chat.code.sectionCount', { count: code.count })}
       </div>
       {code.listLoading && !code.count ? (
-        <div className="flex items-center gap-2 text-xs text-gray-500 px-3 py-1.5">
+        <div className="ah-wait flex items-center gap-2 text-xs text-gray-500 px-3 py-1.5">
           <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('chat.code.loadingList')}
         </div>
       ) : code.listError ? (
@@ -213,7 +213,7 @@ export function CodeFeed({ code, markedId = null, onOpen, className = '' }) {
         {t('chat.code.sectionCount', { count: code.count })}
       </div>
       {code.listLoading && !code.count ? (
-        <div className="flex items-center gap-2 text-xs text-gray-500 py-1.5">
+        <div className="ah-wait flex items-center gap-2 text-xs text-gray-500 py-1.5">
           <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('chat.code.loadingList')}
         </div>
       ) : code.listError ? (

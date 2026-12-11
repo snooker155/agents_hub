@@ -121,7 +121,7 @@ export default function BrowserServiceSection() {
   }), t('settings.browser.saved'));
 
   if (error) return <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-3">{error}</div>;
-  if (!status) return <div className="text-sm text-gray-400 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('settings.browser.loading')}</div>;
+  if (!status) return <div className="ah-wait text-sm text-gray-400 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('settings.browser.loading')}</div>;
 
   const dockerOk = !!status.docker?.available;
   const runningHere = status.local?.running || status.container?.running;

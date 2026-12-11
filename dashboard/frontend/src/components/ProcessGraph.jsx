@@ -103,7 +103,7 @@ function DelegatedRunDetail({ tc, live, runId, streaming }) {
     );
   }
   if (runId && !error && runs === null) {
-    return <p className="text-xs text-gray-400 italic">{t('processGraph.loadingDelegatedRun')}</p>;
+    return <p className="ah-wait text-xs text-gray-400 italic">{t('processGraph.loadingDelegatedRun')}</p>;
   }
   return (
     <div className="space-y-3">

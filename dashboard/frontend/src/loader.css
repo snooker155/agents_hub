@@ -160,6 +160,31 @@
   .ah-loader__core { animation-duration: var(--ah-unfold), 4s; }
 }
 
+/* A loader is not shown for its first moment: what answers within 0.1s is
+   then drawn with no loader before it at all, and only a longer wait shows
+   one. The element takes its room from the start (nothing moves when it
+   appears) and is hidden, label and all, until the moment has passed.
+   PageLoader carries the class itself; a spinner or a "Loading…" line that
+   stands in for content the same way takes it by hand. Not for a spinner on
+   a button, which answers a press and should be seen at once. */
+.ah-wait {
+  animation: ah-wait 1ms linear 0.1s both;
+}
+@keyframes ah-wait {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+/* The frame around a waiting loader waits with it. A page draws its loader
+   inside the card the list will stand in (a white card, often with a dashed
+   border); with only the loader hidden, that card stood empty for the
+   moment and read as an empty list before the list. An element whose one
+   child is a waiting loader has nothing else to show, so hiding it too
+   hides nothing: the card, or the card and the padding inside it. */
+:has(> .ah-wait:only-child),
+:has(> :only-child > .ah-wait:only-child) {
+  animation: ah-wait 1ms linear 0.1s both;
+}
+
 /* ── the start screen (index.html, src/lib/boot.js) ─────────────────────────
  * One loader over the whole page from the first paint until the page that
  * was asked for is drawn with its data: the sign-in check, the first-run

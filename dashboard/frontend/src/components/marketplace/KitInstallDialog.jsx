@@ -68,7 +68,7 @@ export default function KitInstallDialog({ kit, workspace, onClose, onInstalled 
         </div>
         <div className="p-6 space-y-4">
           {loading ? (
-            <div className="flex items-center justify-center py-8 text-gray-400">
+            <div className="ah-wait flex items-center justify-center py-8 text-gray-400">
               <Loader2 className="w-5 h-5 animate-spin" />
             </div>
           ) : result ? (

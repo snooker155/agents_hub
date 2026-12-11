@@ -105,7 +105,7 @@ function TurnEntry({ turn, round, defaultOpen, liveTrail }) {
       {open && (
         <div className="space-y-2 px-3 pb-3">
           {turn.error && <p className="break-words text-[11px] text-red-700">{turn.error}</p>}
-          {trail ? <TurnSteps trail={trail} /> : <p className="text-[11px] text-gray-400">{t('common.loading')}</p>}
+          {trail ? <TurnSteps trail={trail} /> : <p className="ah-wait text-[11px] text-gray-400">{t('common.loading')}</p>}
           <Link to={`/messages/${turn.run_id}`} className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:text-indigo-800">
             <ExternalLink className="h-3 w-3" /> {t('teamDetails.fullRun')}
           </Link>

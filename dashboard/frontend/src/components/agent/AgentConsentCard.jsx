@@ -141,7 +141,7 @@ export default function AgentConsentCard({ agentId, readOnly = false }) {
       </div>
       <p className="text-sm text-gray-600 mb-4">{t('consent.intro')}</p>
       {loading ? (
-        <Loader className="w-4 h-4 animate-spin text-gray-400" />
+        <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />
       ) : (
         <div className="space-y-4">
           {(catalog?.providers || []).map((p) => {
@@ -183,7 +183,7 @@ export default function AgentConsentCard({ agentId, readOnly = false }) {
       <div className="mt-5">
         <h4 className="text-sm font-semibold text-gray-800 mb-2">{t('consent.grantsTitle')}</h4>
         {grants.length === 0 && grantsReadFor !== loadKey ? (
-          <Loader className="w-4 h-4 animate-spin text-gray-400" />
+          <Loader className="ah-wait w-4 h-4 animate-spin text-gray-400" />
         ) : grants.length === 0 ? (
           <p className="text-xs text-gray-500">{t('consent.noGrants')}</p>
         ) : (

@@ -326,7 +326,7 @@ function MessageNode({ msg, idx, total, expanded, loading, insightsData, onToggl
       {expanded && (
         <div className="ml-5 mt-2 space-y-2">
           {loading ? (
-            <div className="flex items-center gap-2 py-4 text-xs text-gray-400">
+            <div className="ah-wait flex items-center gap-2 py-4 text-xs text-gray-400">
               <Loader className="w-4 h-4 animate-spin" /> {t('sessionDetails.loadingProcessData')}
             </div>
           ) : (() => {

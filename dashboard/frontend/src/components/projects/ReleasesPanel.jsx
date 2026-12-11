@@ -330,7 +330,7 @@ export default function ReleasesPanel() {
   };
 
   if (!data && error) return <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-3">{error}</div>;
-  if (!data) return <div className="text-sm text-gray-400 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('releases.loading')}</div>;
+  if (!data) return <div className="ah-wait text-sm text-gray-400 flex items-center gap-2"><Loader className="w-4 h-4 animate-spin" /> {t('releases.loading')}</div>;
 
   if (data.role === 'preview') {
     return (
