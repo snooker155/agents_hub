@@ -32,7 +32,7 @@ export default {
     },
   },
   confirmDeleteWorkspace: 'Delete workspace "{{name}}"? This cannot be undone.',
-  agentsHeading: 'Agents in this workspace',
+  agentsHeading: 'Agents',
   showSystemAgents: 'Show system agents',
   showSystemAgentsHint: 'System agents are in every workspace and cannot be removed',
   onlySystemAgentsAuthorized: 'Only system agents are authorized here. Add agents from the list on the right.',

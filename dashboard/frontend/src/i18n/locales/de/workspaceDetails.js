@@ -32,7 +32,7 @@ export default {
     },
   },
   confirmDeleteWorkspace: 'Workspace „{{name}}“ löschen? Das kann nicht rückgängig gemacht werden.',
-  agentsHeading: 'Agenten in diesem Workspace',
+  agentsHeading: 'Agenten',
   showSystemAgents: 'Systemagenten anzeigen',
   showSystemAgentsHint: 'Systemagenten sind in jedem Workspace und lassen sich nicht entfernen',
   onlySystemAgentsAuthorized: 'Hier sind nur Systemagenten berechtigt. Fügen Sie Agenten aus der Liste rechts hinzu.',

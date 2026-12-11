@@ -26,7 +26,7 @@ import { invalidateWorkspaceSummary } from '../api/workspaceSummary';
 import { PRESET_ORDER, PRESETS, SHADES, checkPalette, matchPreset, rampFromColor } from '../lib/palette';
 import { inputCls, SectionCard } from '../components/settingsUi';
 
-import { PageContainer, PageHeader } from '../components/PageLayout';
+import { PageContainer, PageHeader, HeaderIconButton } from '../components/PageLayout';
 import { TabRow } from '../components/PageTabs';
 import { tabClass } from '../components/tabClass';
 import PageLoader from '../components/PageLoader';
@@ -646,14 +646,33 @@ const WorkspaceDetails = () => {
     );
   });
 
+  // On a phone a tab's own heading line (its name and its main button) is not
+  // drawn over its content: the name is the top bar's title, beside the
+  // workspace's, and the button stands there with it. The task board keeps
+  // its toolbar where it is, under the bar.
+  const phoneActions = activeTab === 'files' ? (
+    <HeaderIconButton icon={Upload} tone="primary" disabled={uploading}
+      label={uploading ? t('workspaceDetails.uploading') : t('workspaceDetails.uploadFile')}
+      onClick={() => fileInputRef.current?.click()} />
+  ) : activeTab === 'instructions' ? (
+    <HeaderIconButton icon={instructionsSaved ? Check : Save} tone="primary"
+      disabled={instructionsSaving || instructionsDraft === instructions}
+      label={instructionsSaved ? t('workspaceDetails.saved') : t('workspaceDetails.save')}
+      onClick={handleSaveInstructions} />
+  ) : activeTab === 'projects' ? (
+    <HeaderIconButton icon={FolderGit2} label={t('workspaceDetails.manageAllProjects')} onClick={() => navigate('/projects')} />
+  ) : undefined;
+
   if (loading) return <PageLoader size="lg" label={t('workspaceDetails.loadingWorkspace')} />;
   if (!ws) return <div className="text-center py-10">{t('workspaceDetails.workspaceNotFound')}</div>;
 
   return (
-    <PageContainer fill={activeTab === 'files' || activeTab === 'tasks' || activeTab === 'settings'}>
+    // On a phone the open tab's content starts right under the app's top bar,
+    // which holds the tab's name and its main button.
+    <PageContainer fill={activeTab === 'files' || activeTab === 'tasks' || activeTab === 'settings'} className="phone:!pt-0">
       <PageHeader
         icon={Folder}
-        title={ws.name}
+        title={phone ? `${tabs.find((tab) => tab.id === activeTab)?.label || ''} - ${ws.name}` : ws.name}
         description={ws.path}
         backTo="/workspaces"
         backLabel={t('workspaceDetails.workspaces')}
@@ -661,7 +680,7 @@ const WorkspaceDetails = () => {
         // nothing below it: under the tabs it pushed the board a line or two
         // down from where every other tab's content starts. On a phone the
         // title is in the app's top bar, and the toolbar stays under the tabs.
-        actions={!phone && activeTab === 'tasks' ? <div ref={setTaskToolbar} className="flex items-center" /> : undefined}
+        actions={phone ? phoneActions : activeTab === 'tasks' ? <div ref={setTaskToolbar} className="flex items-center" /> : undefined}
       />
 
       <TabRow
@@ -900,8 +919,8 @@ const WorkspaceDetails = () => {
 
         {activeTab === 'files' && (
           // Padding on top only: the tree and the file run to the card's edges.
-          <div className="bg-white pt-6 shadow-md rounded-lg overflow-hidden flex flex-col flex-1 min-h-0">
-            <div className="flex items-center justify-between mb-4 px-6 shrink-0">
+          <div className="bg-white pt-6 phone:pt-0 shadow-md rounded-lg overflow-hidden flex flex-col flex-1 min-h-0">
+            <div className="flex items-center justify-between mb-4 px-6 shrink-0 phone:hidden">
               <h3 className="text-lg font-bold flex items-center">
                 <FileText className="w-5 h-5 mr-2" />
                 {t('workspaceDetails.files')}
@@ -1052,7 +1071,7 @@ const WorkspaceDetails = () => {
 
         {activeTab === 'agents' && (
           <div className="bg-white p-6 shadow-md rounded-lg">
-            <h3 className="text-lg font-bold mb-6 flex items-center border-b pb-4">
+            <h3 className="text-lg font-bold mb-6 flex items-center border-b pb-4 phone:hidden">
               <ShoppingBag className="w-6 h-6 mr-2 text-indigo-600" />
               {t('workspaceDetails.agentsHeading')}
             </h3>
@@ -1262,7 +1281,7 @@ const WorkspaceDetails = () => {
           <div className="bg-white p-6 shadow-md rounded-lg">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-lg font-bold flex items-center gap-2">
+                <h3 className="text-lg font-bold flex items-center gap-2 phone:hidden">
                   <BookOpen className="w-5 h-5 text-indigo-500" />
                   {t('workspaceDetails.workspaceInstructions')}
                 </h3>
@@ -1274,7 +1293,7 @@ const WorkspaceDetails = () => {
                 type="button"
                 onClick={handleSaveInstructions}
                 disabled={instructionsSaving || instructionsDraft === instructions}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+                className={`phone:hidden inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
                   instructionsSaved
                     ? 'bg-green-600 text-white'
                     : instructionsDraft === instructions

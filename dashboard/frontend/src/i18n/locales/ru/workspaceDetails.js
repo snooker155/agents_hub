@@ -32,7 +32,7 @@ export default {
     },
   },
   confirmDeleteWorkspace: 'Удалить пространство «{{name}}»? Это действие нельзя отменить.',
-  agentsHeading: 'Агенты этого пространства',
+  agentsHeading: 'Агенты',
   showSystemAgents: 'Показывать системных агентов',
   showSystemAgentsHint: 'Системные агенты есть в каждом пространстве, убрать их нельзя',
   onlySystemAgentsAuthorized: 'Здесь разрешены только системные агенты. Добавьте агентов из списка справа.',

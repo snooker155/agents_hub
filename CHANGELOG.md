@@ -319,6 +319,13 @@ turns that section into the next release.
   of the page chat stands over it (`PAGE_TABS` and `TabStrip` in
   `components/PageTabs.jsx`, `.ah-page-tabs` in `src/index.css`). A card's
   own tabs (a memory pool's, a widget's) stay where they are.
+- On a phone a workspace's page (and "All") names the open tab in the top
+  bar, beside the workspace ("Files - system"), with the tab's main button
+  there too: upload on Files, save on Instructions, the way to all projects
+  on Projects. The heading line a tab drew over its content is not drawn,
+  and the content starts right under the bar. The task board keeps its
+  toolbar where it was, with as much room over it as under it. The Agents
+  tab's heading reads "Agents"; it read "Agents in this workspace".
 - A workspace's Projects tab shows its projects on the page itself, as the
   Projects page does; they stood on a card of their own, cards in a card.
 - On a narrow screen a workspace's Settings tab offers its sections through
