@@ -85,13 +85,16 @@ export default function CreateTaskModal({ defaultStatus, selectedWorkspace, defa
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-lg max-w-md w-full p-6 shadow-xl">
+    // On a phone the form is the whole screen, not a card over the page: its
+    // fields run the screen's width and its buttons stand at the foot.
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 phone:p-0 phone:items-stretch phone:bg-white phone:bg-opacity-100 phone:pt-safe phone:pb-safe z-50">
+      <div className="bg-white rounded-lg max-w-md w-full p-6 shadow-xl phone:max-w-none phone:rounded-none phone:shadow-none phone:overflow-y-auto phone:flex phone:flex-col phone:px-4 phone:py-5"
+        data-testid="create-task-form">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-xl font-bold text-gray-800">{t('createTaskModal.createNewTask')}</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
         </div>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="phone:flex-1 phone:flex phone:flex-col">
           <div className="mb-4">
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('createTaskModal.title')}</label>
             <input
@@ -178,7 +181,7 @@ export default function CreateTaskModal({ defaultStatus, selectedWorkspace, defa
               {t('createTaskModal.automaticallyDecomposeThisTask')}
             </label>
           </div>
-          <div className="flex justify-end gap-3">
+          <div className="flex justify-end gap-3 phone:mt-auto phone:pt-4">
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">{t('createTaskModal.cancel')}</button>
             <button
               type="submit" disabled={loading}

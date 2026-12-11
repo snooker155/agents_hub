@@ -233,6 +233,8 @@ turns that section into the next release.
 
 ### Changed
 
+- On a phone the form that makes a task is the whole screen, with its
+  buttons at the foot; it was a card over the page.
 - A workspace's page opens without waiting for its list of files, and the
   Files tab shows the loader until the list is in. The list is read off the
   server's event loop (`GET /api/workspaces/{name}/files`): for a workspace
