@@ -7,7 +7,9 @@ import { I18nProvider } from '../../i18n';
 
 // The task board's toolbar on a phone, under a workspace's tabs
 // (`searchInWindow`): one line, with the search as a button that opens a
-// small window and the project select taking the room that frees.
+// small window and the project select taking the room that frees; and in the
+// app's top bar on the Tasks page (`inPhoneBar`), where every control is a
+// button with an icon.
 
 const ok = (data) => Promise.resolve({ data });
 vi.mock('../../api', () => ({
@@ -47,6 +49,8 @@ describe('the task toolbar on a phone under a workspace\'s tabs', () => {
     // The field itself is not in the line.
     expect(bar.querySelector('[data-task-search]').className).toContain('hidden');
     expect(within(bar).getByTestId('task-project-open').className).toContain('flex-1');
+    // The line starts at the left, where the tasks under it start.
+    expect(bar.className).toContain('justify-start');
   });
 
   it('offers the projects in a sheet across the screen and filters by the one picked', async () => {
@@ -92,6 +96,45 @@ describe('the task toolbar on a phone under a workspace\'s tabs', () => {
     expect(screen.queryByText('Beta cleanup')).toBeNull();
     // The button shows that a search is on.
     expect(screen.getByTestId('task-search-open').className).toContain('bg-indigo-50');
+  });
+
+  it('is buttons alone in the app\'s top bar: the search, the projects, one view switch', async () => {
+    show({ inPhoneBar: true });
+    await screen.findByText('Alpha report');
+    const bar = screen.getByTestId('toolbar').firstElementChild;
+    expect(bar.className).toContain('flex-nowrap');
+    expect(bar.className).not.toContain('w-full');
+    expect(bar.querySelector('[data-task-search]').className).toContain('hidden');
+    // Nothing in the bar carries text: every control is an icon with a name.
+    const buttons = within(bar).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label') || b.title)).toEqual(
+      ['Search tasks', 'Show subtasks', 'List', 'New Task']);
+    buttons.forEach((b) => expect(b.querySelector('svg')).not.toBeNull());
+    // The project filter is not in the bar: it is a block over the tasks.
+    expect(within(bar).queryByTestId('task-project-open')).toBeNull();
+
+    // One button for the view: it names the view a tap switches to.
+    fireEvent.click(within(bar).getByTestId('task-view-switch'));
+    expect(await screen.findByTestId('task-list-phone')).toBeInTheDocument();
+    expect(within(bar).getByTestId('task-view-switch')).toHaveAttribute('title', 'Kanban');
+  });
+
+  it('has the project filter as a block over the tasks, which names the choice and drops it', async () => {
+    show({ inPhoneBar: true });
+    await screen.findByText('Alpha report');
+    const block = screen.getByTestId('task-project-block');
+    expect(block).toHaveTextContent('All projects');
+    expect(within(block).queryByTitle('Clear')).toBeNull();
+
+    fireEvent.click(within(block).getByTestId('task-project-open'));
+    fireEvent.click(within(screen.getByTestId('task-project-sheet')).getByRole('option', { name: 'Site' }));
+    expect(block).toHaveTextContent('Site');
+    expect(block.className).toContain('bg-indigo-50');
+    await waitFor(() => expect(screen.queryByText('Alpha report')).toBeNull());
+
+    fireEvent.click(within(block).getByTitle('Clear'));
+    expect(block).toHaveTextContent('All projects');
+    expect(await screen.findByText('Alpha report')).toBeInTheDocument();
   });
 
   it('keeps the field in the line where the board is not under a workspace\'s tabs', async () => {

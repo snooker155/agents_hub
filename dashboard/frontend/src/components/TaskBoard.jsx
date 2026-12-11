@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveRefetch } from './stream';
-import { usePhone } from '../lib/phone';
+import { PHONE_ROW_PAD, usePhone } from '../lib/phone';
 import CompactSelect from './CompactSelect';
 import {
   Plus, CheckCircle, Clock, AlertCircle, StopCircle, Loader,
@@ -466,6 +466,16 @@ function KanbanColumn({ column, tasks, allTasks, onDrop, onDelete, onAssign, onA
 //                        window with the field, the project select taking the
 //                        room that frees, and the whole toolbar on one line
 //                        (a workspace's Tasks tab, under its tabs).
+//   inPhoneBar         – on a phone the toolbar stands in the app's top bar,
+//                        beside the page's title (the Tasks page): every
+//                        control is a button with an icon. The search opens
+//                        its window, one button switches between the list and
+//                        the board, and the project filter is a block as wide
+//                        as the board over the tasks, which opens its sheet.
+//   phoneEdge          – on a phone the board's box runs from one edge of the
+//                        screen to the other (the page undid its side gutter
+//                        for it): the list's rows fill it, and the board's
+//                        columns keep the gutter.
 //   dense              – the toolbar where room is short (beside a page's title,
 //                        in a pane with a list next to it): its buttons keep
 //                        their icons alone and the search is narrower, until
@@ -482,6 +492,8 @@ export default function TaskBoard({
   toolbarTarget = undefined,
   dense = false,
   searchInWindow = false,
+  inPhoneBar = false,
+  phoneEdge = false,
   extraControls = null,
 }) {
   const { t } = useI18n();
@@ -671,7 +683,9 @@ export default function TaskBoard({
   // aside until it lets go.
   // On a phone, under a workspace's tabs: the search is a button and its
   // field a window over the page.
-  const searchAsButton = phone && searchInWindow;
+  // In the top bar there is room for buttons alone.
+  const inBar = phone && inPhoneBar;
+  const searchAsButton = phone && (searchInWindow || inPhoneBar);
   const [searchOpen, setSearchOpen] = useState(false);
   // And the choice of project a sheet across the screen, in place of the
   // system's own little list.
@@ -686,8 +700,17 @@ export default function TaskBoard({
   // 1800 CSS px up.
   const nameOnPhoneHidden = dense ? 'hidden min-[1800px]:inline' : 'phone:hidden';
   const nameFromSm = dense ? 'hidden min-[1800px]:inline' : 'hidden sm:inline';
+  const pickedProject = projectFilter ? projectOptions.find((o) => o.value === projectFilter) : null;
+  // A button of the top bar: a square with an icon, tinted while it is on.
+  const BAR_SQUARE = 'shrink-0 p-2 rounded-md border transition-colors';
+  const barButton = (on) => `${BAR_SQUARE} ${
+    on ? 'text-indigo-700 bg-indigo-50 border-indigo-200' : 'text-gray-600 bg-white border-gray-300 hover:bg-gray-50'}`;
   const controls = (
-    <div className={`flex ${searchAsButton ? 'flex-nowrap' : 'flex-wrap'} items-center justify-end gap-2 sm:gap-3 ${phone ? 'w-full' : ''} ${
+    <div className={`flex ${searchAsButton ? 'flex-nowrap' : 'flex-wrap'} items-center ${
+      // On a line of its own under a phone's top bar the buttons start at the
+      // left, where the content under them starts.
+      searchAsButton && !inBar ? 'justify-start' : 'justify-end'} ${
+      inBar ? 'gap-1' : `gap-2 sm:gap-3 ${phone ? 'w-full' : ''}`} ${
       searchExpanded ? '[&>*:not([data-task-search])]:hidden' : ''}`}>
       {searchAsButton && (
         <button
@@ -697,8 +720,7 @@ export default function TaskBoard({
           aria-label={t('taskBoard.searchPlaceholder')}
           aria-haspopup="dialog"
           data-testid="task-search-open"
-          className={`relative shrink-0 p-2 rounded-md border transition-colors ${
-            query ? 'text-indigo-700 bg-indigo-50 border-indigo-200' : 'text-gray-600 bg-white border-gray-300 hover:bg-gray-50'}`}
+          className={barButton(!!query)}
         >
           <Search className="w-4 h-4" />
         </button>
@@ -758,7 +780,7 @@ export default function TaskBoard({
           options={projectOptions}
         />
       )}
-      {!projectId && searchAsButton && (
+      {!projectId && searchAsButton && !inBar && (
         // In the one-line phone toolbar: a button as wide as the buttons
         // beside it leave, which opens the choice as a sheet.
         <button
@@ -774,6 +796,8 @@ export default function TaskBoard({
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
         </button>
       )}
+      {/* The sheet with the projects; in the top bar's toolbar it is opened by
+          the block over the tasks. */}
       {!projectId && searchAsButton && projectsOpen && createPortal(
         <div className="fixed inset-0 z-[70] bg-black/40 flex items-end" onClick={() => setProjectsOpen(false)} data-testid="task-project-sheet">
           <div role="dialog" aria-label={t('taskBoard.projectFilter')} onClick={(e) => e.stopPropagation()}
@@ -825,7 +849,7 @@ export default function TaskBoard({
             setShowSubtasks(val);
             try { localStorage.setItem(_subtasksKey, String(val)); } catch { /* storage unavailable */ }
           }}
-          className={`flex items-center gap-1.5 px-3 phone:px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap border transition-colors ${
+          className={inBar ? barButton(showSubtasks) : `flex items-center gap-1.5 px-3 phone:px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap border transition-colors ${
             showSubtasks
               ? 'text-indigo-700 bg-indigo-50 border-indigo-200'
               : 'text-gray-600 bg-white border-gray-300 hover:bg-gray-50'
@@ -835,7 +859,20 @@ export default function TaskBoard({
           <span className={nameOnPhoneHidden}>{t('taskBoard.showSubtasks')}</span>
         </button>
       )}
-      {/* View toggle */}
+      {/* View toggle; in the top bar one button, which shows the view a tap
+          switches to. */}
+      {inBar ? (
+        <button
+          type="button"
+          onClick={() => setViewMode(viewMode === 'list' ? 'kanban' : 'list')}
+          title={viewMode === 'list' ? t('taskBoard.kanban') : t('taskBoard.list')}
+          aria-label={viewMode === 'list' ? t('taskBoard.kanban') : t('taskBoard.list')}
+          data-testid="task-view-switch"
+          className={barButton(false)}
+        >
+          {viewMode === 'list' ? <Columns className="w-4 h-4" /> : <List className="w-4 h-4" />}
+        </button>
+      ) : (
       <div className="flex items-center bg-gray-100 rounded-lg p-1">
         <button
           onClick={() => setViewMode('list')}
@@ -858,11 +895,15 @@ export default function TaskBoard({
           <span className={nameFromSm}>{t('taskBoard.kanban')}</span>
         </button>
       </div>
+      )}
 
       <button
         onClick={() => { setCreateDefaultStatus('todo'); setShowCreateModal(true); }}
         title={t('taskBoard.newTask')}
-        className={`bg-indigo-600 text-white px-2.5 ${dense ? 'min-[1800px]:px-4' : 'sm:px-4'} py-2 rounded-md flex items-center gap-2 text-sm hover:bg-indigo-700 transition-colors`}
+        aria-label={t('taskBoard.newTask')}
+        className={inBar
+          ? `${BAR_SQUARE} border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700`
+          : `bg-indigo-600 text-white px-2.5 ${dense ? 'min-[1800px]:px-4' : 'sm:px-4'} py-2 rounded-md flex items-center gap-2 text-sm hover:bg-indigo-700 transition-colors`}
       >
         <Plus className="w-4 h-4" />
         <span className={nameFromSm}>{t('taskBoard.newTask')}</span>
@@ -886,6 +927,34 @@ export default function TaskBoard({
         toolbarTarget && createPortal(controls, toolbarTarget)
       )}
 
+      {/* The project filter where the toolbar is in a phone's top bar: a
+          block as wide as the board, which names the choice and opens the
+          sheet; with a project picked, the way to drop it. Over the list it
+          has no line or gap of its own: the list's first line is under it. */}
+      {inBar && !projectId && (
+        <div
+          data-testid="task-project-block"
+          className={`flex shrink-0 items-stretch text-sm ${viewMode === 'kanban' ? 'mb-3 border-b' : ''} ${
+            pickedProject ? 'bg-indigo-50 text-indigo-700 border-indigo-100' : 'bg-white text-gray-700 border-gray-200'}`}
+        >
+          <button type="button" onClick={() => setProjectsOpen(true)} aria-haspopup="dialog"
+            aria-label={`${t('taskBoard.projectFilter')}: ${(pickedProject || projectOptions[0]).label}`}
+            data-testid="task-project-open"
+            className={`flex min-w-0 flex-1 items-center gap-2 py-2.5 text-left ${phoneEdge ? PHONE_ROW_PAD : 'px-3'}`}>
+            <Folder className={`w-4 h-4 shrink-0 ${pickedProject ? 'text-indigo-500' : 'text-gray-400'}`} />
+            <span className="min-w-0 flex-1 truncate">{(pickedProject || projectOptions[0]).label}</span>
+            {!pickedProject && <ChevronDown className="w-4 h-4 shrink-0 text-gray-400" aria-hidden="true" />}
+          </button>
+          {pickedProject && (
+            <button type="button" onClick={() => setProjectFilter('')}
+              title={t('common.clear')} aria-label={t('common.clear')}
+              className="shrink-0 px-4 text-indigo-500 active:bg-indigo-100">
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <div className="ah-wait flex items-center justify-center py-16 text-gray-400">
           <Loader className="w-6 h-6 animate-spin mr-2" />
@@ -893,7 +962,7 @@ export default function TaskBoard({
         </div>
       ) : viewMode === 'kanban' ? (
         /* ── KANBAN VIEW ── */
-        <div className="flex gap-3 overflow-x-auto items-stretch flex-1 min-h-0">
+        <div className={`flex gap-3 overflow-x-auto items-stretch flex-1 min-h-0 ${phoneEdge ? PHONE_ROW_PAD : ''}`}>
           {KANBAN_COLUMNS.filter((col) => !col.hideEmpty || getColumnTasks(col).length > 0).map((col, idx) => (
             <KanbanColumn
               key={col.id}

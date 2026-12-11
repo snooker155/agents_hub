@@ -233,6 +233,18 @@ turns that section into the next release.
 
 ### Changed
 
+- On a phone the Tasks page's toolbar stands in the app's top bar, beside
+  the page's name; it took a line of the page under it. Every control there
+  is a button with an icon: the search opens its field in a small window,
+  as on a workspace's Tasks tab, and one button switches between the list
+  and the board. The project filter is a block as wide as the screen over
+  the tasks: it names the choice, opens the list of projects as a sheet,
+  and with a project picked has the way to drop it. On a wide screen the
+  toolbar is on the line of the page's name too (it wrapped under it below
+  about 1600 px): its buttons keep their icons alone until the screen is
+  1800 px wide, as on a workspace. On a phone the list's rows there are as
+  wide as the screen. A project's Tasks tab has the search as a button on a
+  phone as well.
 - Opening the dashboard shows one loading and then the page, instead of a
   row of states one after another. A start used to draw, in turn: the
   loader of the sign-in check, the loader of the first-run check in another

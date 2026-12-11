@@ -857,6 +857,8 @@ export default function ProjectDetails() {
                 showWorkspaceColumn={false}
                 liveUpdates={liveUpdates}
                 toolbarTarget={taskToolbar}
+                // On a phone the search is a button, as on a workspace's Tasks tab.
+                searchInWindow
                 // After the board's search box, before its List/Kanban and New task.
                 extraControls={<>
                   {/* On a phone the corner chat button is the one way in. */}
