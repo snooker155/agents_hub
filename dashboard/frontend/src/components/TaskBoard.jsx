@@ -8,7 +8,7 @@ import {
   Plus, CheckCircle, Clock, AlertCircle, StopCircle, Loader,
   ExternalLink, Trash2, List, Columns, UserPlus, ChevronRight,
   GitBranch, User, X, ThumbsUp, ThumbsDown, Github, Gitlab, Workflow, Folder, HelpCircle, ShieldQuestion,
-  Users, RotateCw, Search, ListTree
+  Users, RotateCw, Search, ListTree, Check, ChevronDown, Layers, CircleSlash
 } from 'lucide-react';
 import { getTasks, deleteTask, approveAssignment, rejectAssignment, updateTask, getProjects } from '../api';
 import CreateTaskModal from './CreateTaskModal';
@@ -462,6 +462,10 @@ function KanbanColumn({ column, tasks, allTasks, onDrop, onDelete, onAssign, onA
 //   liveUpdates        – subscribe to live "tasks.changed" refetch events
 //   title              – optional heading shown on the left of the toolbar
 //   toolbarTarget      – DOM node to portal the toolbar into (e.g. a tab row).
+//   searchInWindow     – on a phone, the search as a button that opens a small
+//                        window with the field, the project select taking the
+//                        room that frees, and the whole toolbar on one line
+//                        (a workspace's Tasks tab, under its tabs).
 //   dense              – the toolbar where room is short (beside a page's title,
 //                        in a pane with a list next to it): its buttons keep
 //                        their icons alone and the search is narrower, until
@@ -477,6 +481,7 @@ export default function TaskBoard({
   title = null,
   toolbarTarget = undefined,
   dense = false,
+  searchInWindow = false,
   extraControls = null,
 }) {
   const { t } = useI18n();
@@ -664,15 +669,72 @@ export default function TaskBoard({
   // alone (the name is their tooltip) and the search takes the room left;
   // while it has the focus it takes the whole line and the buttons step
   // aside until it lets go.
-  const searchExpanded = phone && searchFocused;
+  // On a phone, under a workspace's tabs: the search is a button and its
+  // field a window over the page.
+  const searchAsButton = phone && searchInWindow;
+  const [searchOpen, setSearchOpen] = useState(false);
+  // And the choice of project a sheet across the screen, in place of the
+  // system's own little list.
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const searchExpanded = phone && searchFocused && !searchAsButton;
+  const projectOptions = [
+    { value: '', label: t('taskBoard.allProjects') },
+    { value: NO_PROJECT, label: t('taskBoard.withoutProject') },
+    ...projects.map((p) => ({ value: p.id, label: p.name })),
+  ];
   // A button's name beside its icon: not on a phone; in a dense toolbar from
   // 1800 CSS px up.
   const nameOnPhoneHidden = dense ? 'hidden min-[1800px]:inline' : 'phone:hidden';
   const nameFromSm = dense ? 'hidden min-[1800px]:inline' : 'hidden sm:inline';
   const controls = (
-    <div className={`flex flex-wrap items-center justify-end gap-2 sm:gap-3 ${phone ? 'w-full' : ''} ${
+    <div className={`flex ${searchAsButton ? 'flex-nowrap' : 'flex-wrap'} items-center justify-end gap-2 sm:gap-3 ${phone ? 'w-full' : ''} ${
       searchExpanded ? '[&>*:not([data-task-search])]:hidden' : ''}`}>
-      <div className={`relative ${phone ? 'flex-1 basis-32' : ''}`} data-task-search>
+      {searchAsButton && (
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          title={t('taskBoard.searchPlaceholder')}
+          aria-label={t('taskBoard.searchPlaceholder')}
+          aria-haspopup="dialog"
+          data-testid="task-search-open"
+          className={`relative shrink-0 p-2 rounded-md border transition-colors ${
+            query ? 'text-indigo-700 bg-indigo-50 border-indigo-200' : 'text-gray-600 bg-white border-gray-300 hover:bg-gray-50'}`}
+        >
+          <Search className="w-4 h-4" />
+        </button>
+      )}
+      {searchAsButton && searchOpen && createPortal(
+        // The field over the page, at the top where the thumb's keyboard
+        // leaves it in sight; the list under it filters as the person types.
+        <div className="fixed inset-0 z-[70] bg-black/40 pt-safe" onClick={() => setSearchOpen(false)} data-testid="task-search-window">
+          <div role="dialog" aria-label={t('taskBoard.searchPlaceholder')} onClick={(e) => e.stopPropagation()}
+            className="m-3 rounded-xl bg-white shadow-xl p-3 flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setSearchOpen(false); }}
+                placeholder={t('taskBoard.searchPlaceholder')}
+                aria-label={t('taskBoard.searchPlaceholder')}
+                className="w-full border border-gray-300 rounded-md pl-8 pr-2 py-2 text-sm"
+              />
+            </div>
+            {query && (
+              <button type="button" onClick={() => setQuery('')}
+                className="shrink-0 px-2 py-2 text-sm text-gray-500 hover:text-gray-800">{t('common.clear')}</button>
+            )}
+            <button type="button" onClick={() => setSearchOpen(false)} title={t('common.close')} aria-label={t('common.close')}
+              className="shrink-0 p-2 rounded-md text-gray-500 hover:bg-gray-100">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
+      <div className={`relative ${searchAsButton ? 'hidden' : phone ? 'flex-1 basis-32' : ''}`} data-task-search>
         <Search className="w-4 h-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="search"
@@ -687,18 +749,69 @@ export default function TaskBoard({
         />
       </div>
       {extraControls}
-      {!projectId && (
+      {!projectId && !searchAsButton && (
         <CompactSelect
           value={projectFilter}
           onChange={setProjectFilter}
           label={t('taskBoard.projectFilter')}
           className="max-w-[12rem] phone:max-w-[8rem]"
-          options={[
-            { value: '', label: t('taskBoard.allProjects') },
-            { value: NO_PROJECT, label: t('taskBoard.withoutProject') },
-            ...projects.map((p) => ({ value: p.id, label: p.name })),
-          ]}
+          options={projectOptions}
         />
+      )}
+      {!projectId && searchAsButton && (
+        // In the one-line phone toolbar: a button as wide as the buttons
+        // beside it leave, which opens the choice as a sheet.
+        <button
+          type="button"
+          onClick={() => setProjectsOpen(true)}
+          aria-haspopup="dialog"
+          aria-label={t('taskBoard.projectFilter')}
+          data-testid="task-project-open"
+          className={`flex-1 min-w-0 inline-flex items-center justify-between gap-1.5 rounded-lg border pl-3 pr-2 py-2 text-xs transition-colors ${
+            projectFilter ? 'text-indigo-700 bg-indigo-50 border-indigo-200' : 'text-gray-700 bg-white border-gray-300'}`}
+        >
+          <span className="truncate">{(projectOptions.find((o) => o.value === projectFilter) || projectOptions[0]).label}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+        </button>
+      )}
+      {!projectId && searchAsButton && projectsOpen && createPortal(
+        <div className="fixed inset-0 z-[70] bg-black/40 flex items-end" onClick={() => setProjectsOpen(false)} data-testid="task-project-sheet">
+          <div role="dialog" aria-label={t('taskBoard.projectFilter')} onClick={(e) => e.stopPropagation()}
+            className="w-full max-h-[75vh] flex flex-col rounded-t-2xl bg-white shadow-xl pb-safe">
+            <div className="shrink-0 flex items-center justify-between pl-4 pr-2 pt-3 pb-2">
+              <h3 className="text-base font-semibold text-gray-900">{t('taskBoard.projectFilter')}</h3>
+              <button type="button" onClick={() => setProjectsOpen(false)} title={t('common.close')} aria-label={t('common.close')}
+                className="p-2 rounded-md text-gray-500 hover:bg-gray-100">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto pb-2" role="listbox">
+              {projectOptions.map((option) => {
+                const picked = option.value === projectFilter;
+                const Icon = option.value === '' ? Layers : option.value === NO_PROJECT ? CircleSlash : Folder;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="option"
+                    aria-selected={picked}
+                    onClick={() => { setProjectFilter(option.value); setProjectsOpen(false); }}
+                    className={`w-full flex items-center gap-3 px-4 py-3 text-left text-sm ${
+                      picked ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-gray-800 active:bg-gray-50'}`}
+                  >
+                    <span className={`inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-lg ${
+                      picked ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-100 text-gray-500'}`}>
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                    {picked && <Check className="w-4 h-4 shrink-0 text-indigo-600" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
       {/* Subtasks on the board: a toggle button, pressed while they show; on
           a phone its icon alone. */}

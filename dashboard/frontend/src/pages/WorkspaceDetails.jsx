@@ -696,6 +696,7 @@ const WorkspaceDetails = () => {
               liveUpdates={liveUpdates}
               toolbarTarget={taskToolbar}
               dense={!phone}
+              searchInWindow
             />
           </div>
         )}

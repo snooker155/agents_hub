@@ -302,6 +302,13 @@ turns that section into the next release.
   guardrails, watchers, MCP servers, services, instances, the marketplace,
   skills, artifacts, tools, the registry, the playground, and the lists of
   chats and workspaces.
+- On a phone the task board's toolbar on a workspace's Tasks tab (and on
+  "All") is one line: the search is a button that opens a small window
+  with the field, where the list filters as the person types (the button
+  stays marked while a search is on), and the choice of project is a
+  button with the room that frees, which opens the projects as a sheet
+  across the screen with the picked one marked, in place of the system's
+  own list (`searchInWindow` on `TaskBoard`).
 - On a phone a page's tabs are one solid block across the foot of the
   screen, from edge to edge, cut into buttons by vertical lines, each with its icon over its
   name, within the thumb's reach; they were a row under the top bar. As
