@@ -37,7 +37,7 @@ import { buildFileTree, confirmStatusChange, parentDirPaths } from '../component
 import { errorDetail, useToast } from '../components/toast';
 import { useWorkspace } from '../components/workspace';
 import { useI18n } from '../i18n';
-import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { PAGE_TABS, TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { tabClass } from '../components/tabClass';
 import { PHONE_BLEED, PHONE_ROW_BLEED, PHONE_ROW_PAD, usePhone } from '../lib/phone';
 
@@ -759,7 +759,7 @@ const TaskDetails = () => {
 
       {/* Tabs */}
       <div className={`shrink-0 mt-2 ${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
-        <TabStrip className={`gap-2 ${PHONE_ROW_PAD}`}>
+        <TabStrip className={`${PAGE_TABS} gap-1 ${PHONE_ROW_PAD}`}>
           {TABS.map(({ id: tid, label, Icon }) => (
             <button
               key={tid}

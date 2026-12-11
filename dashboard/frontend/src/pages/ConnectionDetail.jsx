@@ -26,7 +26,7 @@ import { CopyButton, SetupSnippet } from '../components/ConnectionSetup';
 import { ImportedMark } from '../components/RunOriginBadges';
 import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
-import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { PAGE_TABS, TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
@@ -361,7 +361,7 @@ export default function ConnectionDetail() {
       </div>
 
       <div className={`${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
-        <TabStrip className={`gap-1 ${PHONE_ROW_PAD}`}>
+        <TabStrip className={`${PAGE_TABS} gap-1 ${PHONE_ROW_PAD}`}>
           {TABS.map((name) => (
             <button
               key={name}

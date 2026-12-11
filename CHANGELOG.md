@@ -238,6 +238,16 @@ turns that section into the next release.
   `src/components/tabClass.js`), where each page spelled its own; the two
   halves of a column's header (a flow run's Process and History) lost their
   underline too.
+- On a phone a page's tabs are one solid block across the foot of the
+  screen, from edge to edge, cut into buttons by vertical lines, each with its icon over its
+  name, within the thumb's reach; they were a row under the top bar. As
+  many as fit in a line are buttons (five); with more tabs the last is
+  "More", which opens the rest as a sheet of blocks, and the open tab is
+  always among the buttons. The block lies over the page, which scrolls
+  on under it and ends with room for its last line to clear it; the button
+  of the page chat stands over it (`PAGE_TABS` and `TabStrip` in
+  `components/PageTabs.jsx`, `.ah-page-tabs` in `src/index.css`). A card's
+  own tabs (a memory pool's, a widget's) stay where they are.
 - On a phone a swipe from the screen's left edge to the right opens a
   drawer: the page's own first, where it has one (the Chat page's list of
   chats, the Workspaces page's list), and the app's menu on the next swipe;

@@ -20,7 +20,7 @@ import {
   CATALOG_KINDS, browseCatalog, catalogError, getCatalogDiff, getCatalogItem, getCatalogSettings,
   getCatalogUpdates, installCatalogItem, planCatalogInstall, updateCatalogItem,
 } from '../api/catalog';
-import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { PAGE_TABS, TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
@@ -346,7 +346,7 @@ export default function Catalog() {
       {active && (
         <div className="space-y-4">
           <div className={`${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
-            <TabStrip className={`gap-1 ${PHONE_ROW_PAD}`} role="tablist">
+            <TabStrip className={`${PAGE_TABS} gap-1 ${PHONE_ROW_PAD}`} role="tablist">
               {[...kinds, 'updates'].map((k) => (
                 <button key={k} type="button" role="tab" aria-selected={current === k} onClick={() => switchTab(k)} data-testid={`catalog-tab-${k}`}
                   className={tabClass(current === k)}>

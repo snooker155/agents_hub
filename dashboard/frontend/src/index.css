@@ -646,3 +646,102 @@ html.dark .react-flow__minimap-mask {
   .ah-loader__orbit { animation-duration: 4s; }
   .ah-loader__core { animation-duration: var(--ah-unfold), 4s; }
 }
+
+/* ── a page's tabs on a phone ────────────────────────────────────────────────
+ * A page's own row of tabs (PAGE_TABS in components/PageTabs.jsx) is, on a
+ * phone, one solid block across the foot of the screen, from edge to edge,
+ * cut into buttons by vertical lines: each tab a button with its icon over its name, as many as
+ * fit (the rest are behind "More"), within the thumb's reach where the top
+ * of a tall screen is not. The block lies over the page, which scrolls on
+ * under it; the page ends with room for its last line to come out from
+ * under it, and the button of the page chat stands over it.
+ */
+.ah-page-tabs-sheet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.5rem 1rem 1rem;
+}
+.ah-page-tabs-sheet > * {
+  display: block !important;
+  min-width: 0;
+  padding: 0.75rem 0.25rem !important;
+  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid var(--border-default, #e2e8f0);
+  border-radius: 0.75rem !important;
+}
+.ah-page-tabs-sheet > * > svg {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0 auto 0.25rem !important;
+}
+@media (max-width: 639px), (max-height: 500px) and (pointer: coarse) {
+  .ah-page-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid !important;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0 !important;
+    /* Across the whole screen, down to its edge; the buttons stop above the
+       home indicator. */
+    padding: 0 0 env(safe-area-inset-bottom) !important;
+    /* One solid block, so the page under it does not show through; its
+       buttons are cut from it by the lines between them. */
+    overflow: hidden !important;
+    background: var(--surface-card, #ffffff);
+    border-top: 1px solid var(--border-default, #e2e8f0);
+    box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
+  }
+  .ah-page-tabs > * {
+    display: block !important;
+    min-width: 0;
+    padding: 0.4375rem 0.125rem !important;
+    text-align: center;
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: 0 !important;
+  }
+  .ah-page-tabs > * + * {
+    border-left: 1px solid var(--border-default, #e2e8f0);
+  }
+  .ah-page-tabs > * > svg {
+    display: block;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0 auto 0.125rem !important;
+  }
+  /* The row the tabs stood in is empty now: it keeps no gap of its own
+     above the page's content. A row that still holds something beside the
+     tabs (a tab's toolbar) keeps its gap under that. */
+  div:has(> .ah-page-tabs:only-child),
+  div:has(> div:only-child > .ah-page-tabs:only-child) {
+    margin-bottom: 0 !important;
+    padding-top: 0 !important;
+  }
+  /* Room at the end of the page for its last line to clear the blocks: on
+     the page's own box where the page scrolls as a whole, and where a page
+     fills the screen and scrolls in its parts, at the end of each part. */
+  .ah-page:not(.h-full):has(.ah-page-tabs) {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  .ah-page.h-full:has(.ah-page-tabs) :is(.overflow-y-auto, .overflow-auto) {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  body:has(.ah-page-tabs) [data-page-chat-button] {
+    bottom: calc(1rem + 3.25rem + env(safe-area-inset-bottom));
+  }
+}

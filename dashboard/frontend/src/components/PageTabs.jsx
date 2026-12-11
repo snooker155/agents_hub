@@ -1,5 +1,9 @@
-import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
-import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
+import { Children, cloneElement, forwardRef, isValidElement, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MoreHorizontal, X } from 'lucide-react';
+import { PHONE_ROW_BLEED, PHONE_ROW_PAD, usePhone } from '../lib/phone';
+import { useI18n } from '../i18n';
+import { tabClass } from './tabClass';
 
 // Tabs the pages share:
 //
@@ -8,6 +12,8 @@ import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 //   tinted background.
 // - TabRow: a page's tab row with its controls on the right; the
 //   controls drop under the tabs once the two no longer fit on one line.
+// - PAGE_TABS: the class of a page's tab row, a bar at the foot of the screen
+//   on a phone.
 // - TAB_ROW_GAP: the space under a page's tab row, for a page that lays its
 //   row out itself.
 // - PaneTab: one segment of a switch set in a gray pill
@@ -15,6 +21,76 @@ import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 //   the readings of one card.
 // - ColumnTab: half of a sidebar card's header (`grid grid-cols-2
 //   border-b`), the switch that is also the column's title.
+
+// A page's own row of tabs (not a card's): on a phone its tabs are one solid
+// block along the foot of the screen, cut into buttons by vertical lines,
+// each with its icon over its name, within the thumb's reach; it floats over
+// the page, which scrolls on under it (.ah-page-tabs in src/index.css). As
+// many buttons as fit in a line (BAR_SLOTS); with more tabs than that the
+// last is "More", which opens the rest as a sheet of blocks, and the open
+// tab is always among the buttons. TabRow carries the class; a page that lays its row out itself puts
+// it on its TabStrip.
+export const PAGE_TABS = 'ah-page-tabs';
+const BAR_SLOTS = 5;
+
+// The tab a page marked as open (aria-current or aria-selected).
+const isOpenTab = (el) => isValidElement(el)
+  && (el.props['aria-current'] === 'page' || el.props['aria-selected'] === true || el.props['aria-selected'] === 'true');
+
+function PhoneTabBar({ tabs, tag: Tag, className, setRef, rest }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const fits = tabs.length <= BAR_SLOTS;
+  let shown = tabs;
+  let more = [];
+  if (!fits) {
+    const keep = BAR_SLOTS - 1;
+    shown = tabs.slice(0, keep);
+    more = tabs.slice(keep);
+    // The open tab is always among the blocks: from the sheet it takes the
+    // last block's place, and that block's tab goes to the head of the sheet.
+    const at = more.findIndex(isOpenTab);
+    if (at >= 0) {
+      const [openTab] = more.splice(at, 1);
+      more.unshift(shown[keep - 1]);
+      shown = [...shown.slice(0, keep - 1), openTab];
+    }
+  }
+  return (
+    <>
+      <Tag ref={setRef} className={className} {...rest}>
+        {shown}
+        {!fits && (
+          <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}
+            data-testid="page-tabs-more" className={tabClass(false)}>
+            <MoreHorizontal className="w-4 h-4" />
+            {t('common.moreTabs')}
+          </button>
+        )}
+      </Tag>
+      {open && createPortal(
+        <div className="fixed inset-0 z-[70] bg-black/40 flex items-end" onClick={() => setOpen(false)} data-testid="page-tabs-sheet">
+          <div role="dialog" aria-label={t('common.moreTabs')} onClick={(e) => e.stopPropagation()}
+            className="w-full max-h-[75vh] overflow-y-auto rounded-t-2xl bg-white shadow-xl pb-safe">
+            <div className="flex items-center justify-between pl-4 pr-2 pt-3 pb-1">
+              <h3 className="text-base font-semibold text-gray-900">{t('common.moreTabs')}</h3>
+              <button type="button" onClick={() => setOpen(false)} title={t('common.close')} aria-label={t('common.close')}
+                className="p-2 rounded-md text-gray-500 hover:bg-gray-100">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="ah-page-tabs-sheet">
+              {more.map((tab) => (isValidElement(tab)
+                ? cloneElement(tab, { onClick: (e) => { tab.props.onClick?.(e); setOpen(false); } })
+                : tab))}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
 
 // A row of tabs has no line under it and no tab is underlined: the open tab
 // stands on a tinted background (tabClass.js). What the tab shows starts this
@@ -89,6 +165,9 @@ export const TabStrip = forwardRef(function TabStrip(
   const ref = useRef(null);
   const activeRef = useRef(null);
   const [fade, setFade] = useState({ left: false, right: false });
+  // A page's tabs on a phone: blocks along the foot of the screen.
+  const phone = usePhone();
+  const asBar = phone && String(className).split(/\s+/).includes(PAGE_TABS);
 
   const setRef = (el) => {
     ref.current = el;
@@ -151,7 +230,14 @@ export const TabStrip = forwardRef(function TabStrip(
       el.removeEventListener('scroll', measure);
       observers.forEach((o) => o.disconnect());
     };
-  }, []);
+  }, [asBar]);
+
+  if (asBar) {
+    return (
+      <PhoneTabBar tabs={Children.toArray(children)} tag={Tag} className={`${PAGE_TABS} ${rest.className || ''}`}
+        setRef={setRef} rest={rest} />
+    );
+  }
 
   return (
     <Tag
@@ -215,7 +301,7 @@ export function TabRow({ tabs, actions, navClassName = 'gap-1', className = '' }
   return (
     <div ref={rowRef} className={`${TAB_ROW_GAP} ${stacked ? '' : `flex items-end justify-between gap-3 ${PHONE_ROW_BLEED}`} ${className}`}>
       <div className={stacked ? PHONE_ROW_BLEED : 'min-w-0'}>
-        <TabStrip ref={navRef} className={`${navClassName} ${PHONE_ROW_PAD}`}>{tabs}</TabStrip>
+        <TabStrip ref={navRef} className={`${PAGE_TABS} ${navClassName} ${PHONE_ROW_PAD}`}>{tabs}</TabStrip>
       </div>
       {hasActions && (
         <div

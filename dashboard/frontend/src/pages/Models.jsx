@@ -28,7 +28,8 @@ import PageLoader from '../components/PageLoader';
 import ServerStatus from '../components/models/ServerStatus';
 import useLocalServers from '../components/models/useLocalServers';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
-import { TAB_ROW_GAP } from '../components/PageTabs';
+import { PAGE_TABS, TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 const BUILTIN_PROVIDERS = ['openai', 'anthropic', 'google', 'ollama', 'lmstudio'];
 
 const PROVIDER_CONFIG = {
@@ -894,7 +895,8 @@ export default function Models() {
         title={t('models.models')}
         description={t('models.theCatalogOfProvidersAnd')}
       />
-      <div className={`flex items-center gap-1 ${TAB_ROW_GAP} overflow-x-auto ${PHONE_ROW_BLEED} ${PHONE_ROW_PAD}`}>
+      <div className={`${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
+      <TabStrip className={`${PAGE_TABS} gap-1 ${PHONE_ROW_PAD}`} wrap={false}>
         {TABS.map((tabDef) => {
           const Icon = tabDef.icon;
           const active = tab === tabDef.id;
@@ -902,14 +904,14 @@ export default function Models() {
             <button
               key={tabDef.id}
               onClick={() => setTab(tabDef.id)}
-              className={`flex shrink-0 items-center gap-2 px-3 sm:px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
-                active ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
+              aria-current={active ? 'page' : undefined}
+              className={tabClass(active)}
             >
               <Icon className="w-4 h-4" /> {tabDef.label}
             </button>
           );
         })}
+      </TabStrip>
       </div>
       {tab === 'catalog' && <CatalogTab />}
       {tab === 'local' && (

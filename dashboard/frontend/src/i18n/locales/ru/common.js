@@ -54,6 +54,7 @@ export default {
   details: 'Подробности',
   aboutPage: 'Об этой странице',
   more: 'Больше',
+  moreTabs: 'Ещё',
   less: 'Меньше',
   showMore: 'Показать больше',
   showLess: 'Показать меньше',

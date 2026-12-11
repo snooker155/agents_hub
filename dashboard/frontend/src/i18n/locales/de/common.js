@@ -54,6 +54,7 @@ export default {
   details: 'Details',
   aboutPage: 'Über diese Seite',
   more: 'Mehr',
+  moreTabs: 'Mehr',
   less: 'Weniger',
   showMore: 'Mehr anzeigen',
   showLess: 'Weniger anzeigen',

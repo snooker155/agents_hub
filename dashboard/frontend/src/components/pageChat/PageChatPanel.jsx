@@ -108,6 +108,7 @@ export default function PageChatPanel() {
         onClick={() => setOpen(true)}
         title={t('pageChat.openHint')}
         aria-label={t('pageChat.open')}
+        data-page-chat-button
         className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 mb-safe z-[46] w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-indigo-600 text-white
                    shadow-lg shadow-indigo-600/30 flex items-center justify-center
                    hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-400

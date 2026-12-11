@@ -17,7 +17,7 @@ import { useWorkspace } from '../components/workspace';
 import { ReplicasCell, StatusPill, WorkspaceCell } from './Services';
 import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
-import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { PAGE_TABS, TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
@@ -341,7 +341,7 @@ export default function ServiceDetail() {
       </div>
 
       <div className={`${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
-        <TabStrip className={`gap-1 ${PHONE_ROW_PAD}`}>
+        <TabStrip className={`${PAGE_TABS} gap-1 ${PHONE_ROW_PAD}`}>
           {TABS.map(({ id, icon: Icon }) => (
             <button key={id} type="button" onClick={() => setActiveTab(id)}
                     aria-current={activeTab === id ? 'page' : undefined}

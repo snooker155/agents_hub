@@ -51,7 +51,9 @@ export const PageContainer = ({
 }) => (
   <div
     className={[
-      'mx-auto w-full',
+      // `ah-page`: the page's own box, for what is laid out against it (a
+      // phone's tab blocks, src/index.css).
+      'ah-page mx-auto w-full',
       WIDTHS[width] ?? WIDTHS.default,
       PADDING[width] ?? PADDING.default,
       fill && 'h-full min-h-0 flex flex-col',

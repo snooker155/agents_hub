@@ -25,7 +25,7 @@ import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
 import { fmtRunUsd } from '../components/dashboard/format';
 import { conversationLink } from '../lib/conversationLink';
-import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { PAGE_TABS, TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
 import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 // One label and one value style for every field of the metadata card, so an
@@ -743,7 +743,7 @@ export default function MessageDetails() {
       {/* Tabs + content */}
       <div className="flex-1 min-h-0 flex flex-col">
       <div className={`shrink-0 ${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
-        <TabStrip className={`gap-2 ${PHONE_ROW_PAD}`}>
+        <TabStrip className={`${PAGE_TABS} gap-1 ${PHONE_ROW_PAD}`}>
           {[
             { id: 'insights', icon: MessageSquare, label: t('messageDetails.tabs.insights') },
             // Only a run whose calls went through the tool policy has this tab.
