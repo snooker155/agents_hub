@@ -147,7 +147,7 @@ export const InfoHint = ({ text, label, align = 'left', className = '' }) => {
 
 // The header's first line, drawn into the phone's top bar: the way back, the
 // page's icon, the title and its ⓘ, and the page's actions on the right.
-const BarTitle = ({ slot, icon: Icon, backTo, back, title, description, barBadges, actions, t }) => createPortal(
+const BarTitle = ({ slot, icon: Icon, backTo, back, title, description, actions, t }) => createPortal(
   <>
     {backTo && (
       <Link
@@ -163,7 +163,6 @@ const BarTitle = ({ slot, icon: Icon, backTo, back, title, description, barBadge
     <h1 className="min-w-0 truncate text-base font-bold text-gray-900">{title}</h1>
     {/* -ml-1: the ⓘ's own padding is its gap from the title. */}
     <InfoHint text={description} label={t('common.aboutPage')} className="-ml-1" />
-    {barBadges && <div className="flex shrink-0 items-center gap-1">{barBadges}</div>}
     {/* A button with an icon keeps the icon alone up here (its text set to
         nothing), a text-only one its text; short of room they give way first
         (shrink-[100]) and scroll, the title after them. */}
@@ -182,9 +181,6 @@ export const PageHeader = ({
   description,
   actions,
   badges,
-  // The few badges that say what state the thing is in (a project's type and
-  // status): beside the title in a phone's top bar, before `badges` elsewhere.
-  barBadges,
   backTo,
   backLabel,
   className = '',
@@ -197,7 +193,7 @@ export const PageHeader = ({
   // has none.
   const slot = useContext(PhoneTitleSlot);
   if (slot) {
-    const barTitle = <BarTitle slot={slot} icon={Icon} backTo={backTo} back={back} title={title} description={description} barBadges={barBadges} actions={actions} t={t} />;
+    const barTitle = <BarTitle slot={slot} icon={Icon} backTo={backTo} back={back} title={title} description={description} actions={actions} t={t} />;
     if (!badges && !children) return barTitle;
     return (
       <header className={`${/(^|\s)mb-/.test(className) ? '' : 'mb-2'} shrink-0 ${className}`}>
@@ -253,7 +249,6 @@ export const PageHeader = ({
               label={t('common.aboutPage')}
               className="-ml-1 translate-y-[1.5px]"
             />
-            {barBadges}
             {badges}
           </div>
         </div>

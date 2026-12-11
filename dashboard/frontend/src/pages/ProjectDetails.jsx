@@ -44,7 +44,7 @@ import { usePageChatHost } from '../components/pageChat/pageChat';
 import { useI18n } from '../i18n';
 import { useToast, errorDetail } from '../components/toast';
 import PageLoader from '../components/PageLoader';
-import { PHONE_BLEED, SOURCE_EDGE, usePhone } from '../lib/phone';
+import { PHONE_BLEED, PHONE_ROW_PAD, SOURCE_EDGE, usePhone } from '../lib/phone';
 import { FULL_SCREEN_CLS, useFullScreen } from '../lib/fullScreen';
 import FullScreenButton from '../components/FullScreenButton';
 import ConfirmModal from '../components/ConfirmModal';
@@ -649,62 +649,41 @@ export default function ProjectDetails() {
   if (!project) return null;
 
   return (
-    <PageContainer fill={activeTab === 'Tasks' || activeTab === 'Files'}>
+    // On a phone a tab's content starts right under the app's top bar, as a
+    // workspace's does; the Tasks tab keeps the gap over its toolbar.
+    <PageContainer fill={activeTab === 'Tasks' || activeTab === 'Files'} className={activeTab === 'Tasks' ? '' : 'phone:!pt-0'}>
       <PageHeader
         icon={FolderGit2}
         title={project.name}
         description={project.description}
         backTo="/projects"
         backLabel={t('projectDetails.projects')}
-        barBadges={(
-              <>
-                <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-medium">{project.type}</span>
-                <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${
-                  project.status === 'active' ? 'bg-green-100 text-green-700' :
-                  project.status === 'completed' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'
-                }`}>{project.status}</span>
-              </>
-            )}
-        badges={(
-              <>
-                {onDefaultWorkspace && (
-                  <span className="shrink-0 text-xs text-gray-400">{t('projectDetails.workspace')} <strong>{project.workspace}</strong></span>
-                )}
-                {project.repo?.type && project.repo.type !== 'none' && (
-                  <span className="flex shrink-0 items-center gap-1 text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                    <GitBranch className="w-3 h-3" /> {project.repo.type}
-                    {project.repo.url && <a href={project.repo.url} target="_blank" rel="noreferrer" className="ml-1 underline">{t('projectDetails.repo')}</a>}
-                  </span>
-                )}
-                {project.tags?.map(tag => (
-                  <span key={tag} className="shrink-0 text-xs text-gray-500 bg-gray-50 border border-gray-200 px-1.5 py-0.5 rounded">
-                    {tag}
-                  </span>
-                ))}
-              </>
-            )}
-        actions={(
+        // Changing the project belongs to the Overview, where what it
+        // changes is shown; the other tabs' heading is the name alone.
+        actions={activeTab === 'Overview' ? (
           <button onClick={openEdit}
             title={t('projectDetails.edit')} aria-label={t('projectDetails.edit')}
             className="flex items-center gap-1.5 px-3 phone:px-2.5 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">
             <Edit3 className="w-4 h-4" /> <span className="phone:hidden">{t('projectDetails.edit')}</span>
           </button>
-        )}
+        ) : undefined}
       />
 
       {/* Changing the project: a modal over the page, its tabs left as they
-          were. Escape or the backdrop closes it without saving. */}
+          were. Escape or the backdrop closes it without saving. On a phone
+          the form takes the whole screen, the app's top bar included. */}
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 phone:p-0"
           onMouseDown={(e) => { if (e.target === e.currentTarget) setEditing(false); }}>
           <div role="dialog" aria-modal="true" aria-labelledby="project-edit-title"
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-6 py-4">
+            data-testid="project-edit"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl phone:h-full phone:max-h-none phone:max-w-none phone:rounded-none pt-safe pb-safe">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-6 py-4 phone:px-4 phone:py-3">
               <h2 id="project-edit-title" className="text-lg font-bold text-gray-900">{t('projectDetails.editProject')}</h2>
               <button type="button" onClick={() => setEditing(false)} aria-label={t('projectDetails.cancel')}
                 className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
             </div>
-          <div className="space-y-4 overflow-y-auto p-6">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6 phone:p-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="col-span-2">
                 <label className="block text-xs font-medium text-gray-500 mb-1">{t('projectDetails.name')}</label>
@@ -765,8 +744,10 @@ export default function ProjectDetails() {
               </div>
             </div>
           </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-6 py-4">
-              <div className="flex gap-2">
+            {/* One line on any screen: on a phone the button that deletes
+                keeps its icon alone. */}
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-gray-100 px-6 py-4 phone:px-4 phone:py-3">
+              <div className="flex min-w-0 gap-2 [&>button]:whitespace-nowrap">
                 <button onClick={handleSave} disabled={saving}
                   className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 disabled:opacity-50 font-medium">
                   <Save className="w-3.5 h-3.5" /> {saving ? t('common.saving') : t('common.save')}
@@ -778,8 +759,9 @@ export default function ProjectDetails() {
               </div>
               {/* Deleting a project lives here, in its settings, not on the card list. */}
               <button onClick={handleDelete} disabled={deleting}
-                className="flex items-center gap-1.5 px-3 py-2 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50">
-                <Trash2 className="w-3.5 h-3.5" /> {t('projectDetails.deleteProject')}
+                title={t('projectDetails.deleteProject')} aria-label={t('projectDetails.deleteProject')}
+                className="flex shrink-0 items-center gap-1.5 px-3 phone:px-2.5 py-2 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 whitespace-nowrap">
+                <Trash2 className="w-3.5 h-3.5 phone:w-4 phone:h-4" /> <span className="phone:hidden">{t('projectDetails.deleteProject')}</span>
               </button>
             </div>
           </div>
@@ -810,6 +792,32 @@ export default function ProjectDetails() {
       {/* The open tab's content; on a phone it runs edge to edge. */}
       <div className={`${activeTab === 'Tasks' || activeTab === 'Files' ? 'flex-1 min-h-0 flex flex-col' : ''} ${PHONE_BLEED}`}>
         {/* Tab Content */}
+        {/* What the project is and where it stands (its type, its status, its
+            repository, its tags): the first thing on the Overview, and on no
+            other tab, where the page's heading is its name alone. */}
+        {activeTab === 'Overview' && (
+          <div className={`mb-4 phone:mb-0 phone:py-2.5 flex flex-wrap items-center gap-2 ${PHONE_ROW_PAD}`} data-testid="project-badges">
+            <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-medium">{project.type}</span>
+            <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${
+              project.status === 'active' ? 'bg-green-100 text-green-700' :
+              project.status === 'completed' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'
+            }`}>{project.status}</span>
+            {onDefaultWorkspace && (
+              <span className="shrink-0 text-xs text-gray-400">{t('projectDetails.workspace')} <strong>{project.workspace}</strong></span>
+            )}
+            {project.repo?.type && project.repo.type !== 'none' && (
+              <span className="flex shrink-0 items-center gap-1 text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                <GitBranch className="w-3 h-3" /> {project.repo.type}
+                {project.repo.url && <a href={project.repo.url} target="_blank" rel="noreferrer" className="ml-1 underline">{t('projectDetails.repo')}</a>}
+              </span>
+            )}
+            {project.tags?.map(tag => (
+              <span key={tag} className="shrink-0 text-xs text-gray-500 bg-gray-50 border border-gray-200 px-1.5 py-0.5 rounded">
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
         {activeTab === 'Overview' && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-white rounded-xl border border-gray-200 p-5">
@@ -1002,7 +1010,9 @@ export default function ProjectDetails() {
             asks for the phone on its side. */}
         {activeTab === 'Architecture' && (
           <div className="phone:[&>div]:rounded-none phone:[&>div]:border-x-0">
-            <p className="hidden phone:portrait:flex items-center gap-2 px-4 py-2 mb-2 text-sm text-indigo-700 bg-indigo-50 border-y border-indigo-100">
+            {/* No gap and no lines of its own: the top bar's line is over
+                it and the graph's under it. */}
+            <p className="hidden phone:portrait:flex items-center gap-2 px-4 py-2 text-sm text-indigo-700 bg-indigo-50">
               <Smartphone className="w-4 h-4 shrink-0 rotate-90" /> {t('projectDetails.rotateForArchitecture')}
             </p>
             <ProjectGraph projectId={project.id} />
@@ -1013,8 +1023,8 @@ export default function ProjectDetails() {
           /* The whole height of the page: the tree and the file each scroll
              on their own inside it, and run to the card's edges (padding on
              top only). */
-          <div className="bg-white shadow-sm border border-gray-200 rounded-xl overflow-hidden pt-6 flex-1 min-h-0 flex flex-col">
-            <div className="mb-4 px-6 flex items-center gap-2 shrink-0">
+          <div className="bg-white shadow-sm border border-gray-200 rounded-xl overflow-hidden pt-6 phone:pt-3 flex-1 min-h-0 flex flex-col">
+            <div className="mb-4 px-6 phone:mb-3 phone:px-4 flex items-center gap-2 shrink-0">
               <h3 className="min-w-0 flex-1 text-base font-semibold text-gray-800 flex items-center gap-2">
                 <FileText className="w-5 h-5 text-indigo-500" /> {t('projectDetails.projectFiles')}
               </h3>

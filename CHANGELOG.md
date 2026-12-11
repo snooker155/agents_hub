@@ -254,6 +254,13 @@ turns that section into the next release.
   every level, on the Tasks page and on a workspace's and a project's Tasks
   tabs. As on the board, a search shows the subtasks it finds with the
   button off.
+- A project's type, status, workspace, repository and tags are shown at the
+  top of its Overview tab and nowhere else; they stood beside the project's
+  name on every tab (on a phone partly in the top bar). The Edit button is
+  on the Overview tab alone. On a phone the form that changes a project
+  takes the whole screen, with its buttons on one line (the one that
+  deletes keeps its icon alone), a tab's content starts right under the top
+  bar, as a workspace's does, and the Tasks tab's buttons start at the left.
 - Opening the dashboard shows one loading and then the page, instead of a
   row of states one after another. A start used to draw, in turn: the
   loader of the sign-in check, the loader of the first-run check in another
