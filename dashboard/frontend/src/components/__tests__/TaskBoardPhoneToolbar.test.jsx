@@ -41,8 +41,8 @@ function Host(props) {
 const show = (props) => render(<MemoryRouter><I18nProvider><Host {...props} /></I18nProvider></MemoryRouter>);
 
 describe('the task toolbar on a phone under a workspace\'s tabs', () => {
-  // The board keeps the subtasks switch for good.
-  beforeEach(() => { localStorage.clear(); });
+  // The board keeps its filter for the session and the subtasks switch for good.
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
 
   it('is one line: a search button, the project select with the room left, the buttons', async () => {
     show({ searchInWindow: true });
@@ -139,6 +139,30 @@ describe('the task toolbar on a phone under a workspace\'s tabs', () => {
     fireEvent.click(within(block).getByTitle('Clear'));
     expect(block).toHaveTextContent('All projects');
     expect(await screen.findByText('Alpha report')).toBeInTheDocument();
+  });
+
+  it('keeps the project picked and the search when the person leaves the page and comes back', async () => {
+    const first = show({ inPhoneBar: true });
+    await screen.findByText('Alpha report');
+    fireEvent.click(screen.getByTestId('task-search-open'));
+    fireEvent.change(within(screen.getByTestId('task-search-window')).getByRole('searchbox'), { target: { value: 'beta' } });
+    fireEvent.click(screen.getByTestId('task-project-open'));
+    fireEvent.click(within(screen.getByTestId('task-project-sheet')).getByRole('option', { name: 'No project' }));
+    await waitFor(() => expect(screen.queryByText('Alpha report')).toBeNull());
+    first.unmount();
+
+    show({ inPhoneBar: true });
+    expect(await screen.findByText('Beta cleanup')).toBeInTheDocument();
+    expect(screen.queryByText('Alpha report')).toBeNull();
+    expect(screen.getByTestId('task-project-block')).toHaveTextContent('No project');
+    expect(screen.getByTestId('task-search-open').className).toContain('bg-indigo-50');
+  });
+
+  it('drops a kept filter that names a project the workspace no longer has', async () => {
+    sessionStorage.setItem('task_board_filter_ws_', JSON.stringify({ query: '', project: 'gone' }));
+    show({ inPhoneBar: true });
+    expect(await screen.findByText('Alpha report')).toBeInTheDocument();
+    expect(screen.getByTestId('task-project-block')).toHaveTextContent('All projects');
   });
 
   it('shows the subtasks in the list too, as rows under their task', async () => {

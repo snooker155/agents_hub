@@ -512,12 +512,36 @@ export default function TaskBoard({
   const [viewMode, setViewMode] = useState('kanban'); // 'list' | 'kanban'
   // Search over key, title and description; the project filter ('' all,
   // NO_PROJECT tasks without one, else a project id) only on a board that is
-  // not already one project's.
-  const [query, setQuery] = useState('');
+  // not already one project's. Both are kept for the browser tab's session,
+  // per workspace and project, so the board is as it was left when the
+  // person comes back from a task or another page.
+  const filterKey = `task_board_filter_${selectedWorkspace || 'default'}_${projectId || ''}`;
+  const readFilter = () => {
+    try { return JSON.parse(sessionStorage.getItem(filterKey)) || {}; } catch { return {}; }
+  };
+  const [query, setQuery] = useState(() => String(readFilter().query || ''));
   // The search's focus: on a phone it widens to the whole toolbar line.
   const [searchFocused, setSearchFocused] = useState(false);
   const phone = usePhone();
-  const [projectFilter, setProjectFilter] = useState('');
+  const [pickedFilter, setProjectFilter] = useState(() => String(readFilter().project || ''));
+  // Another workspace or project has a filter of its own (adjusted during
+  // render, so the old one never paints).
+  const [filterFor, setFilterFor] = useState(filterKey);
+  if (filterFor !== filterKey) {
+    setFilterFor(filterKey);
+    setQuery(String(readFilter().query || ''));
+    setProjectFilter(String(readFilter().project || ''));
+  }
+  useEffect(() => {
+    try {
+      if (query || pickedFilter) sessionStorage.setItem(filterKey, JSON.stringify({ query, project: pickedFilter }));
+      else sessionStorage.removeItem(filterKey);
+    } catch { /* storage unavailable */ }
+  }, [filterKey, query, pickedFilter]);
+  // A kept filter that names a project the workspace no longer has filters
+  // nothing.
+  const projectFilter = pickedFilter && pickedFilter !== NO_PROJECT && !loading
+    && !projects.some((p) => p.id === pickedFilter) ? '' : pickedFilter;
 
   // Persist showSubtasks per workspace in localStorage
   const _subtasksKey = `task_manager_show_subtasks_${selectedWorkspace || 'default'}`;

@@ -245,6 +245,10 @@ turns that section into the next release.
   1800 px wide, as on a workspace. On a phone the list's rows there are as
   wide as the screen. A project's Tasks tab has the search as a button on a
   phone as well.
+- A task board keeps its search and its project filter while the browser
+  tab is open, per workspace and project: coming back from a task or from
+  another page no longer shows every task again. A kept filter that names a
+  project the workspace no longer has is dropped.
 - "Show subtasks" works in the task list too; it was offered on the board
   alone. With it on, a task's subtasks are rows under it, a step in for
   every level, on the Tasks page and on a workspace's and a project's Tasks
