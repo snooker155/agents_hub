@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ThemeContext, WORKSPACE_EVENT, repaintPalette, resolvePalette } from './theme';
+import { holdBoot } from '../lib/boot';
 
 function applyTheme(theme) {
   document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -53,7 +54,10 @@ export function ThemeProvider({ children }) {
     repaintPalette(theme);
     syncThemeColor();
     // The palette may repaint the surfaces, so the color is read again after it.
-    Promise.resolve(resolvePalette(theme)).catch(() => {}).finally(syncThemeColor);
+    // While the app is starting, the start screen waits for it (src/lib/boot.js),
+    // so the page is first seen in its own colours.
+    const release = holdBoot();
+    Promise.resolve(resolvePalette(theme)).catch(() => {}).finally(() => { syncThemeColor(); release(); });
   }, [theme]);
 
   // With no choice made, an OS switch between light and dark switches the page.

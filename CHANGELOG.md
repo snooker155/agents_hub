@@ -233,6 +233,28 @@ turns that section into the next release.
 
 ### Changed
 
+- Opening the dashboard shows one loading and then the page, instead of a
+  row of states one after another. A start used to draw, in turn: the
+  loader of the sign-in check, the loader of the first-run check in another
+  place, the menu around a third loader while the page's code arrived, and
+  then the page filling in piece by piece; the Chat page opened by a chat's
+  address went on through an empty chat with a nameless agent, the same
+  with the workspace's default agent, the same with the chat's own agent,
+  and only then the chat. `index.html` now draws a start screen with the
+  loader before any script runs (in the theme the person uses, so a dark
+  page no longer opens on a white one), and it stays until the page that
+  was asked for is drawn with its data: the sign-in and first-run checks,
+  the menu's workspaces and model, the optional features, the palette, the
+  page's code and its first requests all happen under it, and it fades out
+  once nothing holds it (`src/lib/boot.js`; a loader of a page or a card
+  mounted meanwhile holds it instead of drawing a second one, and it goes
+  after ten seconds whatever is held). Inside the open app the Chat page no
+  longer draws what it is still reading as empty: the heading and the agent
+  picker keep their place blank until it is known who the chat is with, a
+  transcript being read shows the loader, and
+  "No conversations yet" and "no agents in this workspace" wait for the
+  lists. The loader's styles moved from `src/index.css` to `src/loader.css`,
+  which `index.html` links.
 - A list that is still being read shows the loader, and says it is empty
   only when the answer holds nothing. Several pages drew "no … yet" (or a
   row of zeros) for the moment before their data arrived: the list of chats

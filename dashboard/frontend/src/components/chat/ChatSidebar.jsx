@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import PageLoader from '../PageLoader';
 import { AlertCircle, AudioLines, Copy, FolderGit2, Loader, Menu, MessageCircle, MessageSquarePlus, MoreHorizontal, PlusCircle, Search, Square, UsersRound, Workflow } from 'lucide-react';
 import { openAppMenu } from '../phoneNav';
 import { useNarrowScreen } from '../../lib/phone';
@@ -155,6 +156,7 @@ export default function ChatSidebar() {
     selectableAgents, selectedWorkspace, setConversations, setSelectedAgent,
     setSelectedFlow, setSelectedProject, setSelectedTeam, setTargetMode, syncError, t,
     runningChats, stopConversation, teams, turns, visibleConversations, visibleConnectorBindings,
+    chatsLoaded,
   } = useChatPage();
   // Whether the list is a drawer (a narrow screen), as its classes draw it.
   const drawer = useNarrowScreen();
@@ -509,12 +511,17 @@ export default function ChatSidebar() {
           </div>
         )}
         <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-3">
-          {visibleConversations.length === 0 && (
-            <p className="text-xs text-gray-400 text-center py-10 px-3 leading-relaxed">
-              No conversations yet.
-              <br />
-              Click <strong>{t('chat.newChat')}</strong> to start.
-            </p>
+          {/* While the list is still being read (`chatsLoaded`): the loader,
+              not "no conversations". */}
+          {visibleConversations.length === 0 && chatsLoaded === false && <PageLoader size="sm" showLabel={false} />}
+          {visibleConversations.length === 0 && chatsLoaded !== false && (
+            <div className="ah-empty">
+              <p className="text-xs text-gray-400 text-center py-10 px-3 leading-relaxed">
+                No conversations yet.
+                <br />
+                Click <strong>{t('chat.newChat')}</strong> to start.
+              </p>
+            </div>
           )}
 
           {/* The newest chats, whatever project they are in. */}

@@ -92,6 +92,31 @@ describe('an empty conversation', () => {
   });
 });
 
+// What is still being read is not drawn as empty (`convReading` and
+// `targetPending` in pages/Chat.jsx): opening a chat by its address showed an
+// empty chat with a nameless agent, then with the default one, then with the
+// chat's own, and only then the chat.
+describe('a conversation still being read', () => {
+  it('shows the loader in the transcript, and neither the heading nor the examples', async () => {
+    show({ landing: false, convReading: true, currentConvId: 'c1' });
+    expect(screen.getByTestId('chat-reading')).toBeInTheDocument();
+    expect(screen.queryByText('Front desk')).toBeNull();
+    await Promise.resolve();
+    expect(screen.queryByText('Find the failed tasks')).toBeNull();
+  });
+
+  it('keeps the heading\'s place blank until it is known who the chat is with', () => {
+    show({ landing: true, targetPending: true });
+    expect(screen.getByTestId('chat-landing-heading').className).toContain('invisible');
+    expect(screen.queryByTestId('chat-reading')).toBeNull();
+  });
+
+  it('is the heading again once it is known', () => {
+    show({ landing: true, targetPending: false });
+    expect(screen.getByTestId('chat-landing-heading').className).not.toContain('invisible');
+  });
+});
+
 describe('a conversation with the Assistant', () => {
   const conv = {
     id: 'a1', origin: 'assistant', messages: [{ id: 'u1', role: 'user', content: 'hello' }],

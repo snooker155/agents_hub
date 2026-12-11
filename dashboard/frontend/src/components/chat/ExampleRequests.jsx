@@ -1,6 +1,7 @@
 import { MessageSquareText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
+import { useBootHold } from '../../lib/boot';
 
 /**
  * Clickable example requests for an empty chat: an agent's (AgentExamples)
@@ -26,6 +27,10 @@ export default function ExampleRequests({ load, loadKey, fallback = null, onPick
     return () => { alive = false; };
     // `load` is a fresh closure on every render; `loadKey` names what it loads.
   }, [loadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An empty chat opened as the app starts is first seen with its examples
+  // (src/lib/boot.js), not without them and then with.
+  useBootHold(Boolean(loadKey) && loaded.key !== loadKey);
 
   if (!loadKey || loaded.key !== loadKey) return null;
   const examples = loaded.examples.length ? loaded.examples : (fallback || []);

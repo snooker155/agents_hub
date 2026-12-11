@@ -11,6 +11,7 @@ import FirstRunGate from './components/firstRun/FirstRunGate';
 import { isAdmin, isMultiUser, needsLogin, useAuth } from './components/auth';
 import HiddenMenuGuard from './components/HiddenMenuGuard';
 import { getInstances } from './api';
+import { armBoot } from './lib/boot';
 
 // ---------------------------------------------------------------------------
 // Pages are loaded on demand.
@@ -314,6 +315,9 @@ function AuthGate({ children }) {
 }
 
 function App() {
+  // From here on the start screen (index.html) goes as soon as nothing holds
+  // it: see src/lib/boot.js.
+  useEffect(() => { armBoot(); }, []);
   // The base is '/' in the app and '/agents_hub/demo/' in the recorded demo
   // built for the site (vite.config.js, VITE_DEMO), so the router follows
   // Vite's BASE_URL rather than assuming the root.

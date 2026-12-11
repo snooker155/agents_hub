@@ -159,6 +159,18 @@ describe('useConversationStore', () => {
     vi.useRealTimers();
   });
 
+  it('names the conversation whose transcript could not be read', async () => {
+    // The page shows a conversation being read as a loader; one whose read
+    // failed must not stay that way.
+    listChats.mockResolvedValue({ data: { items: [summary(CONV)], total: 1 } });
+    getChat.mockRejectedValue({ message: 'network down' });
+    const { result } = renderHook(() => useConversationStore('c1'));
+
+    expect(result.current.unreadableId).toBeNull();
+    await waitFor(() => expect(result.current.unreadableId).toBe('c1'));
+    expect(result.current.conversations[0]._hydrated).toBe(false);
+  });
+
   it('leaves a Telegram thread to the rebuild that owns it', async () => {
     // Its transcript comes from the runs behind the binding, not from here.
     listChats.mockResolvedValue({

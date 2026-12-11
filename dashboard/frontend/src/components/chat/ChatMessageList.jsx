@@ -7,6 +7,7 @@ import { connectorMeta } from './connectorChats';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useChatPage } from './context';
+import PageLoader from '../PageLoader';
 import { useChatScroll } from './useChatScroll';
 import { withHandoffLine } from './handoff';
 import { BackgroundRunCard, BackgroundRunsLive, StoredBackgroundRun } from './BackgroundRuns';
@@ -39,8 +40,8 @@ function groupTurns(messages) {
  */
 export default function ChatMessageList() {
   const {
-    agentName, agents, assistantStage, backgroundRuns, currentConv, currentConvId, currentConnectorBinding, jumpToArtifact,
-    landing, liveMessages, liveTurn, loading, messages, onTranscriptScroll, openAssistant, renderedMessages,
+    agentName, agents, assistantStage, backgroundRuns, convReading, currentConv, currentConvId, currentConnectorBinding, jumpToArtifact,
+    landing, targetPending, liveMessages, liveTurn, loading, messages, onTranscriptScroll, openAssistant, renderedMessages,
     runTimelineByRunId, sendMessage, t, connectorReplyAllowed, viewMode,
   } = useChatPage();
   const lastUserId = [...renderedMessages].reverse().find((m) => m.role === 'user')?.id ?? null;
@@ -228,7 +229,9 @@ export default function ChatMessageList() {
             {assistantStage}
           </div>
         ) : landing ? (
-          <div className="flex-1 shrink-0 flex flex-col items-center justify-end text-center px-6 pt-8 pb-6"
+          // Its place is kept and left blank until it is known who the chat
+          // is with (pages/Chat.jsx, `targetPending`).
+          <div className={`flex-1 shrink-0 flex flex-col items-center justify-end text-center px-6 pt-8 pb-6 ${targetPending ? 'invisible' : ''}`}
             data-testid="chat-landing-heading">
             <EmptyHeading />
           </div>
@@ -243,11 +246,18 @@ export default function ChatMessageList() {
         <div ref={scrollerRef} onScroll={(e) => { onScroll(e); onTranscriptScroll?.(e.currentTarget); }} className="flex-1 overflow-y-auto"
             style={{ paddingBottom: 'calc(var(--chat-composer-height, 0px) + var(--chat-mark-room, 0px))' }}>
           <div ref={contentRef} className="chat-transcript max-w-full mx-auto px-3 pt-4 sm:px-6 sm:pt-8">
-            {/* An empty conversation where the box stays at the foot (a phone,
-                or a conversation still being read): who it is with and
-                example requests, in one column. */}
-            {messages.length === 0 && !loading && !landing && (
-              <div className="flex flex-col items-center justify-center h-full min-h-[40vh] text-center">
+            {/* A conversation still being read (pages/Chat.jsx, `convReading`)
+                is not an empty one: the loader, which like every loader
+                waits a moment before it shows. */}
+            {messages.length === 0 && !loading && !landing && convReading && (
+              <div className="flex flex-col items-center justify-center h-full min-h-[40vh]" data-testid="chat-reading">
+                <PageLoader size="sm" showLabel={false} />
+              </div>
+            )}
+            {/* An empty conversation where the box stays at the foot (a
+                phone): who it is with and example requests, in one column. */}
+            {messages.length === 0 && !loading && !landing && !convReading && (
+              <div className={`flex flex-col items-center justify-center h-full min-h-[40vh] text-center ${targetPending ? 'invisible' : ''}`}>
                 <EmptyHeading />
                 <EmptyExamples />
               </div>

@@ -16,9 +16,40 @@
     <meta name="apple-mobile-web-app-title" content="Agents Hub" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Agents Hub</title>
+    <!-- The loader's styles, for the start screen below and for the loader
+         inside the app; linked here so they are read before any script. -->
+    <link rel="stylesheet" href="/src/loader.css" />
+    <script>
+      // Light or dark before the first paint, as ThemeContext.jsx decides it
+      // a moment later: the person's choice, else the system's. Without this
+      // a dark page opened on a light start screen.
+      try {
+        var t = localStorage.getItem('theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        if (t === 'dark') {
+          document.documentElement.classList.add('dark');
+          // The phone's status bar with it (--surface-card of the dark theme).
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#121a2b');
+        }
+      } catch (e) { /* no storage: the light screen */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <!-- The start screen: the loader (components/PageLoader.jsx draws the
+         same one) over the page until the app has what it needs to draw the
+         page that was asked for. src/lib/boot.js removes it. -->
+    <div id="boot-splash" role="status" aria-busy="true">
+      <div class="ah-loader" style="width: 96px; height: 96px; --ah-dot: 13px">
+        <span class="ah-loader__ring"></span>
+        <span class="ah-loader__orbit"><b></b><i></i></span>
+        <span class="ah-loader__orbit ah-loader__orbit--2"><b></b><i></i></span>
+        <span class="ah-loader__orbit ah-loader__orbit--3"><b></b><i></i></span>
+        <span class="ah-loader__core"></span>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

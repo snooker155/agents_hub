@@ -1,4 +1,5 @@
 import { useI18n } from '../i18n';
+import { useBootHold, useBooting } from '../lib/boot';
 
 /*
  * The one loading indicator: the project mark (public/logo.svg) that unfolds
@@ -9,8 +10,15 @@ import { useI18n } from '../i18n';
  * entrance. `size` picks the footprint: "lg" for a whole page (the route
  * fallback and a page whose data is not there yet), "md" for a card or a
  * tab, "sm" for a small panel. The geometry, timing and keyframes are in
- * src/index.css (.ah-loader). Colours come from the theme tokens, so the
+ * src/loader.css (.ah-loader). Colours come from the theme tokens, so the
  * loader follows the brand palette.
+ *
+ * While the app is starting, the start screen (index.html, src/lib/boot.js)
+ * is that one indicator already, over the whole page. A page-sized or
+ * card-sized loader mounted meanwhile keeps the start screen up instead of
+ * drawing a second one under it: it takes its room and stays empty, and
+ * the page shows once its content is in. A small one ("sm": a panel, or
+ * work that may run long) is drawn as ever and holds nothing.
  */
 // "lg" takes the height of the viewport's content area (flex-1 inside a flex
 // column, else a viewport-based minimum), so the animation sits in the middle
@@ -31,6 +39,11 @@ export default function PageLoader({ label, size = 'md', className = '', showLab
   const { t } = useI18n();
   const s = SIZES[size] || SIZES.md;
   const text = label === undefined ? t('errorBoundary.loading') : label;
+  const standIn = useBooting() && size !== 'sm';
+  useBootHold(standIn);
+  if (standIn) {
+    return <div aria-busy="true" className={`w-full self-stretch ${s.box} ${className}`} />;
+  }
   return (
     <div role="status" aria-live="polite" aria-busy="true"
       className={`flex flex-col items-center justify-center w-full self-stretch ${s.box} ${className}`}>

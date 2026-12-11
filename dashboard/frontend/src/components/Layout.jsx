@@ -33,6 +33,7 @@ import AccountMenu from './AccountMenu';
 import { PHONE_QUERY } from '../lib/phone';
 import { PhoneTitleSlot } from './phoneTitleSlot';
 import { nextDrawer, useAppMenuOpener, useCurrentPhoneLead, useEdgeSwipe } from './phoneNav';
+import { useBootHold } from '../lib/boot';
 
 const SIDEBAR_COLLAPSED_KEY = 'agents_hub_sidebar_collapsed';
 // The project mark, also the browser tab icon (index.html); served from public/.
@@ -147,10 +148,14 @@ const Layout = ({ children }) => {
   // The list is fetched once (and again on a live change below), not on
   // every switch: picking a workspace does not change what exists.
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
+  // Answered or failed: either way the menu will not change under the start
+  // screen for this any more.
+  const [workspacesSettled, setWorkspacesSettled] = useState(false);
   useEffect(() => {
     getWorkspaces()
       .then((resp) => { setWorkspaces(resp.data); setWorkspacesLoaded(true); })
-      .catch((error) => console.error('Error fetching workspaces:', error));
+      .catch((error) => console.error('Error fetching workspaces:', error))
+      .finally(() => setWorkspacesSettled(true));
   }, []);
 
   // Fall back to the first workspace when none is picked yet or the picked
@@ -193,12 +198,22 @@ const Layout = ({ children }) => {
   useEffect(() => { loadAvailableModels(); }, [loadAvailableModels]);
 
   // Re-fetch workspace model whenever workspace changes
+  // The workspace whose model has been read (or could not be).
+  const [modelReadFor, setModelReadFor] = useState('');
   useEffect(() => {
     if (!selectedWorkspace) return;
     loadWorkspaceSummary(selectedWorkspace)
       .then((summary) => { if (summary?.model) setWorkspaceModel(summary.model); })
-      .catch(() => setWorkspaceModel(prev => ({ ...prev, override: { provider: '', model: '' }, workspace_default: { provider: '', model: '' } })));
+      .catch(() => setWorkspaceModel(prev => ({ ...prev, override: { provider: '', model: '' }, workspace_default: { provider: '', model: '' } })))
+      .finally(() => setModelReadFor(selectedWorkspace));
   }, [selectedWorkspace]);
+
+  // The start screen (src/lib/boot.js) stays up until the menu has what it
+  // shows from its first moment: the workspaces, one of them picked, and the
+  // model that workspace runs. Otherwise the picker and the model chip are
+  // drawn empty and filled in a moment later.
+  useBootHold(!workspacesSettled
+    || (workspaces.length > 0 && (!selectedWorkspace || modelReadFor !== selectedWorkspace)));
 
   // Any later answer or patch for this workspace (the Models page saving the
   // global or the workspace default) reaches the picker at once.

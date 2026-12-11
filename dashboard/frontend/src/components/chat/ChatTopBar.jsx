@@ -111,8 +111,11 @@ export default function ChatTopBar() {
     selectedFlow, selectedProject, selectedTeam, selectedWorkspace, setArtifactsOpen,
     setConversations, setProcessOpen, setSelectedAgent, setSelectedFlow, setSelectedProject,
     setSelectedTeam, setTargetMode, setViewMode, t, targetMode, teams, viewMode, setListOpen, visibleConversations,
-    setAttachMenuOpen, listOpen,
+    setAttachMenuOpen, targetPending, listOpen,
   } = useChatPage();
+  // Who answers is not settled yet (pages/Chat.jsx, `targetPending`): its
+  // place is kept and left blank, so no other name stands there meanwhile.
+  const unsettled = targetPending ? 'invisible' : '';
   const answers = targetName({ flows, selectableAgents, selectedAgent, selectedFlow, selectedTeam, targetMode, teams });
   // On a phone the app's leading button opens the list of chats (phoneNav.js).
   const chatsLabel = t('chat.chats');
@@ -153,7 +156,7 @@ export default function ChatTopBar() {
   const phoneSlot = useContext(PhoneTitleSlot);
   usePhoneLead(phoneSlot ? chatsLead : null);
   const targetPicker = (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${unsettled}`}>
       {targetMode === 'agent' ? (
         <AgentDropdown agents={selectableAgents} value={selectedAgent} conversations={visibleConversations} iconOnWide={anyColumn} details={!compact} onChange={(id) => {
           setSelectedAgent(id);
@@ -249,7 +252,7 @@ export default function ChatTopBar() {
             // plus menu), then its name.
             <button type="button" onClick={() => setAttachMenuOpen?.(true)} title={answers}
               data-testid="chat-phone-target" data-kind={targetMode}
-              className="flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-gray-700 hover:bg-gray-100">
+              className={`flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-gray-700 hover:bg-gray-100 ${unsettled}`}>
               <AnswersIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 truncate">{answers}</span>
             </button>
@@ -303,7 +306,7 @@ export default function ChatTopBar() {
         </div>
       )}
 
-      {selectedWorkspace && selectableAgents.length === 0 && (
+      {selectedWorkspace && selectableAgents.length === 0 && !targetPending && (
         <div className="max-sm:order-3 max-sm:my-1.5 flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 h-8 text-xs font-medium">
           <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
           {t('chat.noAuthorizedAgentsInThis')}

@@ -3,6 +3,7 @@ import { Link, useParams, useNavigate } from 'react-router-dom';
 import { conversationTarget } from '../components/chat/handoff';
 import { useWorkspace } from '../components/workspace';
 import { usePhone } from '../lib/phone';
+import { useBootHold } from '../lib/boot';
 import { EmptyExamples } from '../components/chat/ChatEmptyState';
 import { createAssistantBridge } from '../components/assistant/assistantBridge';
 import { useAssistantCallTaker } from '../components/assistant/assistantCall';
@@ -175,6 +176,13 @@ export default function Chat() {
 
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState('');
+  // Which of the lists above have had their first answer (or failure). Until
+  // then an empty list means "not known yet", not "there are none", and the
+  // page draws nothing that would say otherwise (`targetPending` below).
+  const [listsLoaded, setListsLoaded] = useState({});
+  const markLoaded = useCallback((name) => {
+    setListsLoaded((prev) => (prev[name] ? prev : { ...prev, [name]: true }));
+  }, []);
 
   const [currentConvId, setCurrentConvId] = useState(urlConvId || null);
   // The voice assistant (pages/Assistant.jsx). On a wide screen it is part of
@@ -322,6 +330,7 @@ export default function Chat() {
   // someone else's save would drop the turn this tab is in the middle of writing.
   const {
     conversations, setConversations, removeConversation, updateConversation, syncError, reloadChat,
+    ready: chatsLoaded, unreadableId,
   } = useConversationStore(currentConvId, { paused: isTurnRunning });
   // A new chat's title, named by its agent once the first answer is in.
   useChatTitles({ turns, conversations, setConversations });
@@ -441,6 +450,29 @@ export default function Chat() {
   // every effect that watches the transcript.
   const currentMessages = currentConv?.messages;
   const messages = currentMessages || EMPTY_MESSAGES;
+  // ---- what is not known yet ----
+  // The page is drawn before its data: the agents, the list of chats and the
+  // open chat's transcript each arrive on their own. Drawing every step in
+  // between showed, in a row, an empty chat with a nameless agent, the same
+  // with the workspace's default agent, the same with the chat's own agent,
+  // and only then the chat. So what is still being read is drawn as nothing
+  // (or as a loader, when it takes long), never as "empty":
+  // `convReading`: the conversation in the address is not here yet: the list
+  // has not arrived, or its transcript has not. Not a connector's thread,
+  // which the store leaves unhydrated on purpose, and not one whose read
+  // failed.
+  const convReading = Boolean(currentConvId) && (currentConv
+    ? (currentConv._hydrated === false && !CONNECTOR_ORIGINS.has(currentConv.origin)
+      && !currentConnectorBinding && unreadableId !== currentConvId)
+    : !chatsLoaded);
+  // `targetPending`: who the page talks to is not settled yet: the agents
+  // are not in, or the conversation that names its own agent is not.
+  const targetPending = !listsLoaded.agents || (Boolean(currentConvId) && !currentConv && !chatsLoaded);
+  // As the app starts, the start screen stays up until all of it is in
+  // (src/lib/boot.js), so the page is first seen complete.
+  useBootHold(!chatsLoaded || convReading || !listsLoaded.agents || !listsLoaded.flows || !listsLoaded.teams
+    || (Boolean(selectedWorkspace) && !listsLoaded.projects));
+
   // Whether the open conversation has begun, for `openAssistant`: it has
   // messages, or they are still being read (`_hydrated`).
   useLayoutEffect(() => {
@@ -568,6 +600,8 @@ export default function Chat() {
   // added to one control and forgotten in the next.
   const hasTarget = Boolean(targetId(targetMode, { selectedAgent, selectedFlow, selectedTeam }));
   const composerPlaceholder = (() => {
+    // Not "no agent" while the agents are still on their way.
+    if (targetPending) return '';
     if (targetMode === 'flow') {
       return selectedFlow
         ? t('chat.placeholders.flow', { name: flows.find((f) => f.id === selectedFlow)?.name || '' })
@@ -673,22 +707,25 @@ export default function Chat() {
   useEffect(() => {
     getAgents(selectedWorkspace || 'default')
       .then((r) => { setAgents(r.data || []); })
-      .catch(() => {});
-  }, [selectedWorkspace]);
+      .catch(() => {})
+      .finally(() => markLoaded('agents'));
+  }, [selectedWorkspace, markLoaded]);
 
   // ---- load flows (re-runs when workspace changes so we see workspace-bound flows) ----
   useEffect(() => {
     listFlows(selectedWorkspace || undefined)
       .then((r) => setFlows(r.data || []))
-      .catch(() => setFlows([]));
-  }, [selectedWorkspace]);
+      .catch(() => setFlows([]))
+      .finally(() => markLoaded('flows'));
+  }, [selectedWorkspace, markLoaded]);
 
   // ---- load teams (workspace-scoped, same as flows) ----
   useEffect(() => {
     getTeams(selectedWorkspace || undefined)
       .then((r) => setTeams(r.data?.teams || []))
-      .catch(() => setTeams([]));
-  }, [selectedWorkspace]);
+      .catch(() => setTeams([]))
+      .finally(() => markLoaded('teams'));
+  }, [selectedWorkspace, markLoaded]);
 
   useChatTelegram({
     currentConnectorBinding, messages, setConversations, setSessionId,
@@ -709,8 +746,9 @@ export default function Chat() {
     if (!selectedWorkspace) return;
     getProjects(selectedWorkspace)
       .then((r) => setProjects(r.data || []))
-      .catch(() => setProjects([]));
-  }, [selectedWorkspace]);
+      .catch(() => setProjects([]))
+      .finally(() => markLoaded('projects'));
+  }, [selectedWorkspace, markLoaded]);
 
   // ---- the open conversation decides what the page talks to ----
   // Its stored target (agent, flow or team) is followed whenever it changes:
@@ -742,6 +780,18 @@ export default function Chat() {
       setTargetMode('agent');
       if (followedAgent !== selectedAgent) setSelectedAgent(followedAgent);
     }
+  }
+
+  // ---- and the project the top bar shows ----
+  // The open conversation's project (or none), however it was opened: the
+  // list, a link, a reload, where its record arrives after the page does. A
+  // turn is scoped to the record's project, not to the picker. With no
+  // conversation open the picker is the person's, for the chat they start.
+  const convProjectKey = currentConv ? `${currentConv.id}|${currentConv.project_id || ''}` : '';
+  const [seenConvProject, setSeenConvProject] = useState('');
+  if (convProjectKey !== seenConvProject) {
+    setSeenConvProject(convProjectKey);
+    if (currentConv) setSelectedProject(currentConv.project_id || '');
   }
 
   // ---- a conversation with the Assistant opens with the Assistant picked ----
@@ -1203,7 +1253,7 @@ export default function Chat() {
   const docked = assistantOpen && assistantDocked;
   const landing = assistantOpen && !docked ? !phone && !assistantTalked
     : (!phone && messages.length === 0 && renderedMessages.length === 0 && !loading
-      && currentConv?._hydrated !== false);
+      && currentConv?._hydrated !== false && !convReading);
   // What the plus button put with the message, sent to the assistant: gone
   // from the box, as after a chat turn.
   const clearPending = () => { setPendingAttachments([]); setPendingReferences([]); };
@@ -1219,7 +1269,7 @@ export default function Chat() {
   const assistantDock = docked ? assistantView : null;
 
   const page = {
-    activeRunId, addReferences, assistantBridge, assistantLeaving: leaving, assistantOpen: assistantShown, assistantStage, assistantDock, backgroundRuns, clearPending, addWorkspaceFiles, closeAssistant, landing, openAssistant, agentModel, autoMode, agentName, agentProvider, agentTopology, agents,
+    activeRunId, addReferences, chatsLoaded, convReading, targetPending, assistantBridge, assistantLeaving: leaving, assistantOpen: assistantShown, assistantStage, assistantDock, backgroundRuns, clearPending, addWorkspaceFiles, closeAssistant, landing, openAssistant, agentModel, autoMode, agentName, agentProvider, agentTopology, agents,
     artifactCount, artifactPick, artifactViews, artifacts: shownArtifacts, artifactsFull, artifactsMode, setArtifactsMode, artifactsOpen, setArtifactsFull, setArtifactsOpen, attachMenuOpen, attachmentError,
     codeCount, codeFocus, codeListError, listOpen, setListOpen, codeListLoading, codeRows, commandMenuIndex, commandMenuOpen,
     markReplySaved, replyBlocks, savedReplyIds, setCodeFocus,

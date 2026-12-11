@@ -114,13 +114,16 @@ async function migrateLegacyChats() {
  *   one whose transcript is fetched.
  * @returns {{conversations: Array, setConversations: Function, ready: boolean,
  *            removeConversation: Function, updateConversation: Function,
- *            syncError: boolean, flush: Function}}
+ *            syncError: boolean, flush: Function, unreadableId: string|null}}
  */
 export function useConversationStore(currentConvId, { paused = false } = {}) {
   const { clientId } = useStream();
   const [conversations, setConversations] = useState([]);
   const [ready, setReady] = useState(false);
   const [syncError, setSyncError] = useState(false);
+  // The conversation whose transcript could not be read (not a 404): it stays
+  // unhydrated, and the page must not go on showing it as being read.
+  const [unreadableId, setUnreadableId] = useState(null);
 
   // Latest state, readable from the debounce timer without re-subscribing it.
   const convsRef = useRef(conversations);
@@ -196,7 +199,11 @@ export function useConversationStore(currentConvId, { paused = false } = {}) {
         // Any other failure means the transcript is unknown, not empty — the
         // record stays unhydrated so the empty `messages` can never be written
         // back over the stored one.
-        if (e?.response?.status !== 404) { hydrating.delete(currentConvId); return; }
+        if (e?.response?.status !== 404) {
+          hydrating.delete(currentConvId);
+          if (!cancelled) setUnreadableId(currentConvId);
+          return;
+        }
         loaded = {};
       }
       if (cancelled) return;
@@ -395,7 +402,7 @@ export function useConversationStore(currentConvId, { paused = false } = {}) {
 
   return {
     conversations, setConversations, ready, removeConversation, updateConversation, syncError, flush,
-    reloadChat,
+    reloadChat, unreadableId,
   };
 }
 
