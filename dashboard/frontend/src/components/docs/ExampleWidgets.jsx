@@ -254,7 +254,7 @@ export function AgentDefinitionExample() {
         <div className="md:col-span-2 border border-gray-200 rounded-xl overflow-hidden">
           <div className="flex border-b border-gray-100 bg-gray-50">
             {tabs.map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 text-xs font-medium capitalize ${tab === t ? 'text-indigo-600 border-b-2 border-indigo-500' : 'text-gray-500'}`}>
+              <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 text-xs font-medium capitalize ${tab === t ? 'bg-indigo-50 text-indigo-700' : 'text-gray-500'}`}>
                 {t}.md
               </button>
             ))}
@@ -389,7 +389,7 @@ export function ImportedAgentExample() {
                 key={key}
                 onClick={() => setStage(key)}
                 className={`px-3 py-1.5 text-[11px] font-medium ${
-                  stage === key ? 'text-indigo-600 border-b-2 border-indigo-500' : 'text-gray-500'
+                  stage === key ? 'bg-indigo-50 text-indigo-700' : 'text-gray-500'
                 }`}
               >
                 {label}

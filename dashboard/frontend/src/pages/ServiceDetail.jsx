@@ -18,6 +18,7 @@ import { ReplicasCell, StatusPill, WorkspaceCell } from './Services';
 import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
 import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 /*
@@ -344,8 +345,7 @@ export default function ServiceDetail() {
           {TABS.map(({ id, icon: Icon }) => (
             <button key={id} type="button" onClick={() => setActiveTab(id)}
                     aria-current={activeTab === id ? 'page' : undefined}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm border-b-2 ${
-                      activeTab === id ? 'border-indigo-600 text-indigo-700 font-medium' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+                    className={tabClass(activeTab === id)}>
               <Icon className="w-3.5 h-3.5" />{t(`services.tabs.${id}`)}
             </button>
           ))}

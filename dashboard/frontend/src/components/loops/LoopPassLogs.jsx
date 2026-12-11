@@ -58,7 +58,7 @@ export default function LoopPassLogs({ runId, iterations, logs, nodeLabels, clas
   return (
     <div className={`flex-col overflow-hidden bg-white ${className}`} data-testid="loop-pass-logs">
       {/* The column's title, in the flow page's column-tab look (PageTabs.jsx). */}
-      <div className="flex shrink-0 items-center justify-center gap-1.5 border-b-2 border-indigo-500 px-3 py-3 text-xs font-bold uppercase tracking-wide text-gray-800">
+      <div className="flex shrink-0 items-center justify-center gap-1.5 border-b border-gray-200 px-3 py-3 text-xs font-bold uppercase tracking-wide text-gray-800">
         <FileText className="h-4 w-4 shrink-0 text-indigo-500" />
         <span className="truncate">{t('loops.workLog')}</span>
       </div>

@@ -3,9 +3,10 @@ import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 // Tabs the pages share:
 //
-// - TabStrip: a row of underlined tabs, one sideways-scrolling line on a
-//   phone.
-// - TabRow: a page's underlined tab row with its controls on the right; the
+// - TabStrip: a row of tabs, one sideways-scrolling line on a phone.
+// - tabClass (tabClass.js): the look of one tab in it, the open one on a
+//   tinted background.
+// - TabRow: a page's tab row with its controls on the right; the
 //   controls drop under the tabs once the two no longer fit on one line.
 // - TAB_ROW_GAP: the space under a page's tab row, for a page that lays its
 //   row out itself.
@@ -15,8 +16,9 @@ import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 // - ColumnTab: half of a sidebar card's header (`grid grid-cols-2
 //   border-b`), the switch that is also the column's title.
 
-// A row of tabs has no line under it: the open tab's underline is the only
-// rule, and what the tab shows starts this far below the row.
+// A row of tabs has no line under it and no tab is underlined: the open tab
+// stands on a tinted background (tabClass.js). What the tab shows starts this
+// far below the row.
 export const TAB_ROW_GAP = 'mb-4';
 
 /** One of the two readings of a run. A switch rather than two panes, so the
@@ -51,10 +53,10 @@ export function ColumnTab({ active, onClick, icon: Icon, label }) {
   return (
     <button
       type="button" onClick={onClick}
-      className={`flex items-center justify-center gap-1.5 px-3 py-3 text-xs font-bold uppercase tracking-wide border-b-2 transition-colors ${
+      className={`flex items-center justify-center gap-1.5 px-3 py-3 text-xs font-bold uppercase tracking-wide transition-colors ${
         active
-          ? 'bg-white border-indigo-500 text-gray-800'
-          : 'bg-gray-50 border-transparent text-gray-400 hover:text-gray-600 hover:bg-gray-100'
+          ? 'bg-white text-gray-800'
+          : 'bg-gray-50 text-gray-400 hover:text-gray-600 hover:bg-gray-100'
       }`}
     >
       <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-indigo-500' : 'text-gray-400'}`} />
@@ -76,13 +78,13 @@ function fadeMask(left, right) {
   return { maskImage: mask, WebkitMaskImage: mask };
 }
 
-/** A row of underlined tabs. On a phone it is one line that scrolls sideways,
+/** A row of tabs (each takes its look from tabClass). On a phone it is one line that scrolls sideways,
     its edges fading where more tabs hide, and the open tab is brought into
     view: wrapped, a page's tabs took several rows of the screen before any of
     its content. From sm up the tabs wrap onto a second line when they run out
     of room, unless `wrap` is off, when the strip scrolls there too. */
 export const TabStrip = forwardRef(function TabStrip(
-  { children, className = 'gap-2', wrap = true, as: Tag = 'nav', ...rest }, outerRef,
+  { children, className = 'gap-1', wrap = true, as: Tag = 'nav', ...rest }, outerRef,
 ) {
   const ref = useRef(null);
   const activeRef = useRef(null);
@@ -179,7 +181,7 @@ function oneLineWidth(el) {
     right, and a gap under both (TAB_ROW_GAP), with no line. When the screen is too narrow for the two,
     the controls move to a line of their own under the tabs, kept to the right, rather than
     squeezing the tabs into several short rows beside them. */
-export function TabRow({ tabs, actions, navClassName = 'gap-2', className = '' }) {
+export function TabRow({ tabs, actions, navClassName = 'gap-1', className = '' }) {
   const rowRef = useRef(null);
   const navRef = useRef(null);
   const actionsRef = useRef(null);

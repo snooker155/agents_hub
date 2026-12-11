@@ -39,6 +39,7 @@ import { StatusBadge } from '../components/task/TaskFields';
 import { ALL_STATUSES, entryAgent, statusCfg } from '../components/task/taskUtils';
 import { PageContainer, PageHeader } from '../components/PageLayout';
 import { TabRow } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 import { usePageChatHost } from '../components/pageChat/pageChat';
 import { useI18n } from '../i18n';
 import { useToast, errorDetail } from '../components/toast';
@@ -797,11 +798,7 @@ export default function ProjectDetails() {
               key={tab}
               type="button"
               onClick={() => setActiveTab(tab)}
-              className={`inline-flex items-center px-4 py-2 first:pl-0 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === tab
-                  ? 'border-indigo-600 text-indigo-700'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+              className={tabClass(activeTab === tab)}
               aria-current={activeTab === tab ? 'page' : undefined}
             >
               {t(`projectDetails.tabs.${tab.toLowerCase()}`)}

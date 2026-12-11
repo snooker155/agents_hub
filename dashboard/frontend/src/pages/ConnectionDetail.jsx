@@ -27,6 +27,7 @@ import { ImportedMark } from '../components/RunOriginBadges';
 import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
 import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 /**
@@ -366,9 +367,7 @@ export default function ConnectionDetail() {
               key={name}
               onClick={() => setTab(name)}
               aria-current={tab === name ? 'page' : undefined}
-              className={`px-3 py-2 text-sm font-semibold border-b-2 ${
-                tab === name ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
+              className={tabClass(tab === name)}
             >
               {t(`connections.tabs.${name}`)}
             </button>

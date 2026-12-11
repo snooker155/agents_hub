@@ -22,6 +22,7 @@ import WidgetConversations from '../components/widgets/WidgetConversations';
 import { ACCENT_SWATCHES, FALLBACK_OPTIONS } from '../components/widgets/widgetUtils';
 import PageLoader from '../components/PageLoader';
 import { TabStrip } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 
 const TABS = ['embed', 'preview', 'conversations', 'settings'];
 
@@ -178,8 +179,7 @@ export default function Widgets() {
                     <button key={key} type="button" role="tab" aria-selected={tab === key}
                       id={`widget-tab-${key}`} aria-controls={`widget-panel-${key}`}
                       onClick={() => setTab(key)}
-                      className={`px-3 py-2 text-sm border-b-2 ${
-                        tab === key ? 'border-indigo-600 text-indigo-700 font-medium' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+                      className={tabClass(tab === key)}>
                       {t(`widgets.tabs.${key}`)}
                     </button>
                   ))}

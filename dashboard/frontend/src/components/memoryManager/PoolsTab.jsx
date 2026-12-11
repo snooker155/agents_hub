@@ -28,6 +28,7 @@ import { MemoryHistoryPanel } from './MemoryHistoryPanel';
 import { MemoryConsolidationPanel } from './MemoryConsolidationPanel';
 import ChatMarkdown from '../chat/ChatMarkdown';
 import { TabStrip } from '../PageTabs';
+import { tabClass } from '../tabClass';
 
 function PoolsTab({ memories, onRefresh, workspaceFilter, onPoolSelected }) {
   const { t } = useI18n();
@@ -555,8 +556,8 @@ function PoolsTab({ memories, onRefresh, workspaceFilter, onPoolSelected }) {
             </div>
 
             {/* Content type tabs */}
-            <div className="bg-gray-50 px-4">
-              <TabStrip className="">
+            <div className="bg-gray-50 px-3 py-2">
+              <TabStrip className="gap-1">
                 {CONTENT_TABS.map(tab => {
                   const Icon = tab.icon;
                   return (
@@ -567,9 +568,7 @@ function PoolsTab({ memories, onRefresh, workspaceFilter, onPoolSelected }) {
                         setViewingNote(null); setShowAddNote(false); setEditingNote(null);
                       }}
                       aria-current={contentTab === tab.id ? 'page' : undefined}
-                      className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-                        contentTab === tab.id ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'
-                      }`}
+                      className={tabClass(contentTab === tab.id)}
                     >
                       <Icon className="w-3.5 h-3.5" /> {tab.label}
                       <span className={`text-xs px-1.5 py-0.5 rounded-full ${contentTab === tab.id ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-200 text-gray-500'}`}>{tab.count}</span>

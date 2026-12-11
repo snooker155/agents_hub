@@ -19,6 +19,7 @@ import { PageContainer, PageHeader } from '../components/PageLayout';
 import { useWorkspace } from '../components/workspace';
 import { useI18n } from '../i18n';
 import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 /**
@@ -133,11 +134,7 @@ export default function Connectors() {
               type="button"
               onClick={() => setActive(id)}
               aria-current={active === id ? 'page' : undefined}
-              className={`flex items-center gap-2 px-3 py-2 text-sm font-semibold border-b-2 ${
-                active === id
-                  ? 'border-indigo-600 text-indigo-700'
-                  : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
+              className={tabClass(active === id)}
             >
               <Icon className="w-4 h-4" />
               {t(`connectors.tabs.${id}`)}

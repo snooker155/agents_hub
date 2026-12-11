@@ -233,6 +233,11 @@ turns that section into the next release.
 
 ### Changed
 
+- A page's tabs mark the open one by its background, not by a line under
+  it. One look for every row of tabs (`tabClass` in
+  `src/components/tabClass.js`), where each page spelled its own; the two
+  halves of a column's header (a flow run's Process and History) lost their
+  underline too.
 - On a phone a swipe from the screen's left edge to the right opens a
   drawer: the page's own first, where it has one (the Chat page's list of
   chats, the Workspaces page's list), and the app's menu on the next swipe;

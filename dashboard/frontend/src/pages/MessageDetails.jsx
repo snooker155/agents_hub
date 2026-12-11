@@ -26,6 +26,7 @@ import PageLoader from '../components/PageLoader';
 import { fmtRunUsd } from '../components/dashboard/format';
 import { conversationLink } from '../lib/conversationLink';
 import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 // One label and one value style for every field of the metadata card, so an
 // id, a date and a name read at the same size.
@@ -761,11 +762,7 @@ export default function MessageDetails() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center px-4 py-2 first:pl-0 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === tab.id
-                  ? 'border-indigo-600 text-indigo-700'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+              className={tabClass(activeTab === tab.id)}
               aria-current={activeTab === tab.id ? 'page' : undefined}
             >
               <tab.icon className="w-4 h-4 mr-2" />

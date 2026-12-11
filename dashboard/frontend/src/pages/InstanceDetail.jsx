@@ -25,6 +25,7 @@ import AccessTab from '../components/instances/AccessTab';
 import { useI18n } from '../i18n';
 import PageLoader from '../components/PageLoader';
 import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 import { PHONE_ROW_BLEED, PHONE_ROW_PAD } from '../lib/phone';
 
 /*
@@ -566,11 +567,7 @@ export default function InstanceDetail() {
               type="button"
               onClick={() => setActiveTab(tab.id)}
               aria-current={activeTab === tab.id ? 'page' : undefined}
-              className={`px-3 py-2 text-sm inline-flex items-center gap-1.5 border-b-2 ${
-                activeTab === tab.id
-                  ? 'border-indigo-600 text-indigo-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
+              className={tabClass(activeTab === tab.id)}
             >
               <tab.icon className="w-3.5 h-3.5" />{t(`instanceDetail.tabs.${tab.key}`)}
             </button>

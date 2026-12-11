@@ -38,6 +38,7 @@ import { errorDetail, useToast } from '../components/toast';
 import { useWorkspace } from '../components/workspace';
 import { useI18n } from '../i18n';
 import { TAB_ROW_GAP, TabStrip } from '../components/PageTabs';
+import { tabClass } from '../components/tabClass';
 import { PHONE_BLEED, PHONE_ROW_BLEED, PHONE_ROW_PAD, usePhone } from '../lib/phone';
 
 // A stable empty list, so memoised children do not see a new array per render.
@@ -784,11 +785,7 @@ const TaskDetails = () => {
                     });
                 }
               }}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 first:pl-0 text-sm font-semibold border-b-2 transition-colors ${
-                shownTab === tid
-                  ? 'border-indigo-600 text-indigo-700'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
+              className={tabClass(shownTab === tid)}
               aria-current={shownTab === tid ? 'page' : undefined}
             >
               <Icon className="w-4 h-4" />

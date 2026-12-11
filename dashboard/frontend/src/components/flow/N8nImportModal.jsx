@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { tabClass } from '../tabClass';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, FileJson, Loader2, Server, Upload, Workflow, X } from 'lucide-react';
 import { importN8nFlow, listN8nWorkflows } from '../../api';
@@ -176,9 +177,7 @@ export default function N8nImportModal({ workspace, onClose, onOpen }) {
                   key={id}
                   type="button"
                   onClick={() => setSource(id)}
-                  className={`flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-semibold ${
-                    source === id ? 'border-cyan-600 text-cyan-700' : 'border-transparent text-slate-500 hover:text-slate-700'
-                  }`}
+                  className={tabClass(source === id, 'cyan')}
                 >
                   <Icon className="h-4 w-4" />
                   {label}
