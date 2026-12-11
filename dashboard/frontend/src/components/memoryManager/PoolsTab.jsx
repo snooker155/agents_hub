@@ -3,6 +3,7 @@
  * blocks, structured slots, notes, journals, episodes and graph.
  */
 import { useState, useEffect, useCallback } from 'react';
+import PageLoader from '../PageLoader';
 import {
   Database, Plus, Trash2, X, Save, ChevronRight, Edit3,
   StickyNote, Layers, Activity, BookOpen, Share2, Brain, History,
@@ -30,7 +31,10 @@ import ChatMarkdown from '../chat/ChatMarkdown';
 import { TabStrip } from '../PageTabs';
 import { tabClass } from '../tabClass';
 
-function PoolsTab({ memories, onRefresh, workspaceFilter, onPoolSelected }) {
+function PoolsTab({ memories, onRefresh, workspaceFilter, onPoolSelected, loading = false }) {
+  // The pools are still being read for the first time: neither a count nor
+  // "no pools yet" until the answer is in.
+  const reading = loading && memories.length === 0;
   const { t } = useI18n();
   const toast = useToast();
   const [selected, setSelected] = useState(null);
@@ -414,14 +418,16 @@ function PoolsTab({ memories, onRefresh, workspaceFilter, onPoolSelected }) {
         <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50">
           <h3 className="font-semibold text-gray-700 flex items-center gap-2">
             <Database className="w-4 h-4 text-indigo-500" /> Memory Pools
-            <span className="bg-indigo-100 text-indigo-700 text-xs px-2 py-0.5 rounded-full">{memories.length}</span>
+            {!reading && <span className="bg-indigo-100 text-indigo-700 text-xs px-2 py-0.5 rounded-full">{memories.length}</span>}
           </h3>
           <button onClick={() => setShowCreate(true)} className="text-indigo-600 hover:text-indigo-800 p-1 rounded hover:bg-indigo-50" title={t('memoryManager.createPool')}>
             <Plus className="w-4 h-4" />
           </button>
         </div>
         <div className="divide-y divide-gray-100 overflow-y-auto flex-1">
-          {memories.length === 0 ? (
+          {reading ? (
+            <PageLoader size="sm" />
+          ) : memories.length === 0 ? (
             <p className="p-6 text-center text-gray-400 text-sm italic">{t('memoryManager.noMemoryPoolsYet')}</p>
           ) : memories.map((m) => (
             <div

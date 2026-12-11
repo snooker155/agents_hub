@@ -48,6 +48,7 @@
  * gives it back for as long as the assistant works or speaks.
  */
 import { Fragment, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import PageLoader from '../components/PageLoader';
 import { createPortal } from 'react-dom';
 import { PhoneTitleSlot } from '../components/phoneTitleSlot';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -1824,7 +1825,9 @@ export default function Assistant({
             <SetupGuidePanel guide={guide} act={guideAct} onAsk={askStep} />
           ) : rightTab === 'history' ? (
             <div className="flex-1 min-h-0 overflow-y-auto p-3" data-testid="assistant-history">
-              {pastSessions.length === 0 ? (
+              {pastSessions.length === 0 && !pastChats.loaded ? (
+                <PageLoader size="sm" showLabel={false} />
+              ) : pastSessions.length === 0 ? (
                 <p className="text-xs text-gray-400">{t('assistant.historyEmpty')}</p>
               ) : (
                 <ChatSessionList

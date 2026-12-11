@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import PageLoader from '../PageLoader';
 import { getFactoryLogs } from '../../api';
 import { useStream } from '../stream';
 import { useI18n } from '../../i18n';
@@ -6,6 +7,8 @@ import { useI18n } from '../../i18n';
 function LogPanel({ workspace }) {
   const { t } = useI18n();
   const [logs, setLogs] = useState([]);
+  // The workspace whose logs have been read (or could not be).
+  const [readFor, setReadFor] = useState(null);
   const { on } = useStream();
 
   useEffect(() => {
@@ -18,6 +21,7 @@ function LogPanel({ workspace }) {
       } catch {
         // console.error("Failed to fetch logs", e);
       }
+      setReadFor(workspace);
     };
 
     fetchLogs();
@@ -28,7 +32,9 @@ function LogPanel({ workspace }) {
     <div className="space-y-4">
       <h3 className="text-lg font-medium text-gray-900 border-b pb-2">{t('flowLogPanel.interactionLogs')}</h3>
       <div className="space-y-3">
-        {logs.length === 0 ? (
+        {logs.length === 0 && workspace && readFor !== workspace ? (
+          <PageLoader size="sm" />
+        ) : logs.length === 0 ? (
           <p className="text-sm text-gray-500 italic">{t('flowLogPanel.noLogsYetForThis')}</p>
         ) : (
           logs.map((log, i) => (

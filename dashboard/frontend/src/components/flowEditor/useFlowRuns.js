@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   estimateFlowCost, getFlow, getFlowInstances, getFlowLogs, getFlowRuns, resumeFlowRun,
   rerunFlowRun, runFlow, stopFlow,
@@ -130,7 +130,10 @@ export function useFlowRuns(deps) {
     }
   }, [flowId, setLogs]);
 
-  const loadRuns = useCallback(async (workspaceName) => {
+  // The flow whose history has been read (or could not be): before that the
+  // History column shows the loader, not "no previous runs".
+  const [runsReadFor, setRunsReadFor] = useState(null);
+  const readRuns = useCallback(async (workspaceName) => {
     try {
       const response = await getFlowRuns(flowId, workspaceName || undefined);
       setRuns(response.data || []);
@@ -148,6 +151,12 @@ export function useFlowRuns(deps) {
       console.error('Failed to load run records', error);
     }
   }, [flowId, setInstances, setRuns]);
+  // A promise chain for the flag: an effect calls this, and the lint reads a
+  // state set in an async body as set synchronously.
+  const loadRuns = useCallback(
+    (workspaceName) => readRuns(workspaceName).finally(() => setRunsReadFor(flowId)),
+    [readRuns, flowId],
+  );
 
   // Refresh logs + runs once at the end of a chat turn so the History list and
   // the persisted record catch up. Live progress no longer comes from here (see
@@ -522,7 +531,7 @@ export function useFlowRuns(deps) {
     activeConversationId, activeNodeId, baseLogs, displayRuns, handleChatActivity,
     handleEstimate, handleNewChat, handleRerunTaskRun, handleResumeRun, handleRunFlow,
     handleStopFlow, handleStreamEvent, isExecuting, loadLogs, loadRuns,
-    liveRunMessages, nodeStatuses, runMessages, scopedLogs, selectedRun, visibleLogs,
+    liveRunMessages, nodeStatuses, runMessages, runsLoaded: runsReadFor === flowId, scopedLogs, selectedRun, visibleLogs,
   };
 }
 

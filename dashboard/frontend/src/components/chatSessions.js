@@ -38,6 +38,10 @@ export function useChatSessions(chatRef, refreshKey = 0) {
   // The id of the thread a request is in flight for, so one row can show it.
   const [working, setWorking] = useState('');
   const [error, setError] = useState('');
+  // The chat whose threads have been read (or could not be): before that an
+  // empty list is "not known yet", not "no history".
+  const [readFor, setReadFor] = useState('');
+  const readKey = kind && entityId ? `${kind}|${entityId}` : '';
 
   // Every response that carries threads carries the flag with them, so the
   // control never has to guess from the list's length.
@@ -54,7 +58,8 @@ export function useChatSessions(chatRef, refreshKey = 0) {
       .then(({ data }) => take(data))
       // The history is an affordance, not the chat: a failure here leaves the
       // conversation working and simply offers no way back into the archive.
-      .catch(() => take(null));
+      .catch(() => take(null))
+      .finally(() => setReadFor(`${kind}|${entityId}`));
   }, [kind, entityId, take]);
 
   useEffect(() => { reload(); }, [reload, refreshKey]);
@@ -99,6 +104,7 @@ export function useChatSessions(chatRef, refreshKey = 0) {
     // the one being read included, because that is what the list shows.
     hasHistory: hasChat && hasHistory,
     count: hasChat ? sessions.length : 0,
+    loaded: !hasChat || readFor === readKey,
     working,
     error,
     activate,

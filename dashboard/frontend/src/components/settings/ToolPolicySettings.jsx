@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PageLoader from '../PageLoader';
 import { useSettingsDraft } from './settingsDraft';
 import { CheckCircle, Plus, Save, X } from 'lucide-react';
 import { getModelsCatalog, getTools, getWorkspacePolicy, updateWorkspacePolicy } from '../../api/toolPolicy';
@@ -25,6 +26,8 @@ const fieldCls = 'border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:ou
 export default function ToolPolicySettings({ workspace, draft = null }) {
   const { t } = useI18n();
   const [policy, setPolicy] = useState({});
+  // The workspace whose policy has been read (or could not be).
+  const [readFor, setReadFor] = useState(null);
   const [model, setModel] = useState('');
   const [saved, setSaved] = useState({ policy: {}, model: '' });
   const [models, setModels] = useState([]);
@@ -54,7 +57,8 @@ export default function ToolPolicySettings({ workspace, draft = null }) {
       })
       .catch((e) => {
         setError(e?.response?.data?.detail || tRef.current('toolPolicy.loadFailed'));
-      });
+      })
+      .finally(() => setReadFor(workspace));
   }, [workspace]);
 
   useEffect(() => { load(); }, [load]);
@@ -190,7 +194,9 @@ export default function ToolPolicySettings({ workspace, draft = null }) {
 
       <div>
         <div className="text-sm text-gray-700 mb-1">{t('toolPolicy.overrides')}</div>
-        {overrides.length === 0 ? (
+        {overrides.length === 0 && workspace && readFor !== workspace ? (
+          <PageLoader size="sm" showLabel={false} />
+        ) : overrides.length === 0 ? (
           <p className="text-xs text-gray-500 italic mb-2">{t('toolPolicy.noOverrides')}</p>
         ) : (
           <ul className="space-y-1.5 mb-2">

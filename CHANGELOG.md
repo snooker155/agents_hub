@@ -233,6 +233,19 @@ turns that section into the next release.
 
 ### Changed
 
+- A list that is still being read shows the loader, and says it is empty
+  only when the answer holds nothing. Several pages drew "no … yet" (or a
+  row of zeros) for the moment before their data arrived: the list of chats
+  on the Chat page, Memory ("No memory pools yet" and a count of 0), Teams,
+  Loops, Containers ("No agents registered", "0 / 0"), an instance's
+  Journal, Context and Logs tabs, a service's Events tab, Models → Usage,
+  the Browser page and its sessions, the Catalog, a flow run's History, the
+  Vault's records, the Assistant's past conversations, an agent's access
+  grants and live-quality rules, a project's release branches, the flow log
+  panel, the workspace's tool policy overrides and web domain lists. The
+  counters that read 0 meanwhile (instances by state, the tabs of the Agent
+  Registry and the Marketplace, the totals on Costs and on model usage) show
+  nothing or a dash until the first answer.
 - A page's tabs mark the open one by its background, not by a line under
   it. One look for every row of tabs (`tabClass` in
   `src/components/tabClass.js`), where each page spelled its own; the two

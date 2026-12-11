@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PageLoader from '../PageLoader';
 import {
   Rocket, Loader, Settings, Hammer, ExternalLink, Copy, Undo2, Square, Play, Terminal, Trash2,
   AlertTriangle, CheckCircle, History, Crown, RefreshCw, X,
@@ -252,9 +253,11 @@ export default function ReleasesPanel() {
       if (!quiet) setError(errorDetail(err) || t('releases.loadFailed'));
     }), [t]);
 
+  const [refsRead, setRefsRead] = useState(false);
   const loadRefs = useCallback(() => getReleaseRefs()
     .then((res) => setRefs(res.data?.items || []))
-    .catch(() => setRefs([])), []);
+    .catch(() => setRefs([]))
+    .finally(() => setRefsRead(true)), []);
 
   useEffect(() => { load(); loadRefs(); }, [load, loadRefs]);
 
@@ -420,7 +423,9 @@ export default function ReleasesPanel() {
           {/* Build a version */}
           <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-2">
             <div className="text-sm font-semibold text-gray-900">{t('releases.build.title')}</div>
-            {refs.length === 0 ? (
+            {refs.length === 0 && !refsRead ? (
+              <PageLoader size="sm" showLabel={false} />
+            ) : refs.length === 0 ? (
               <p className="text-sm text-gray-500">{t('releases.build.noRefs')}</p>
             ) : (
               <>

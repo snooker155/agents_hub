@@ -15,6 +15,12 @@ describe('FlowHistory', () => {
     expect(screen.getByText(/No previous runs yet/)).toBeInTheDocument();
   });
 
+  it('shows the loader, not the empty state, while the history is being read', () => {
+    show({ runs: [], instances: {}, onResume: vi.fn(), onSelect: vi.fn(), loading: true });
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByText(/No previous runs yet/)).toBeNull();
+  });
+
   it('renders a chat run and a task run with their statuses', () => {
     const runs = [
       { run_group: 'g1', kind: 'chat', title: 'Hello there', started_at: '2026-01-01T00:00:00Z', status: 'completed', events: [] },

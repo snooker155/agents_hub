@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { getWorkspaceWebPolicy, updateWorkspaceWebPolicy } from '../../api';
 import { RefreshCw, CheckCircle, AlertCircle, Wifi, Lock, Save } from 'lucide-react';
 import { SectionCard, inputCls } from '../settingsUi';
+import PageLoader from '../PageLoader';
 import { useI18n } from '../../i18n';
 import ToolPolicySettings from './ToolPolicySettings';
 import { useSettingsDraft } from './settingsDraft';
@@ -1069,6 +1070,10 @@ export function WorkspaceDomainPolicyCard({ workspace, draft = null }) {
   useSettingsDraft(draft, `wsDomains:${workspace}`, dirty && Boolean(data), save);
   const areaCls = `${inputCls} font-mono text-xs min-h-[6rem]`;
   const globalHint = (list) => (list.length ? t('settings.wsDomainsGlobalList', { hosts: list.join(', ') }) : t('settings.wsDomainsGlobalEmpty'));
+  // Not read yet: the lists are unknown, not empty.
+  if (!data && !error) {
+    return <SectionCard title={t('settings.wsDomains', { workspace })}><PageLoader size="sm" /></SectionCard>;
+  }
   return (
     <SectionCard title={t('settings.wsDomains', { workspace })}>
       <p className="text-xs text-gray-500">{t('settings.wsDomainsIntro')}</p>

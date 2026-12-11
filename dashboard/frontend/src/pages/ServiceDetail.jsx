@@ -176,6 +176,9 @@ export default function ServiceDetail() {
   const { liveUpdates } = useWorkspace();
   const [service, setService] = useState(null);
   const [events, setEvents] = useState([]);
+  // The service whose events have been read: until then the tab shows the
+  // loader, not "nothing recorded".
+  const [eventsReadFor, setEventsReadFor] = useState(null);
   const [activeTab, setActiveTab] = useState('replicas');
   const [terminalFor, setTerminalFor] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -212,7 +215,8 @@ export default function ServiceDetail() {
 
   useEffect(() => {
     if (activeTab !== 'events') return;
-    getServiceEvents(serviceId, { limit: 200 }).then((r) => setEvents(r.data.items || [])).catch(() => setEvents([]));
+    getServiceEvents(serviceId, { limit: 200 }).then((r) => setEvents(r.data.items || [])).catch(() => setEvents([]))
+      .finally(() => setEventsReadFor(serviceId));
   }, [activeTab, serviceId, service]);
 
   const act = async (name, fn) => {
@@ -375,7 +379,9 @@ export default function ServiceDetail() {
       )}
       {activeTab === 'events' && (
         <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-          {!events.length ? (
+          {!events.length && eventsReadFor !== serviceId ? (
+            <PageLoader size="sm" />
+          ) : !events.length ? (
             <div className="p-6 text-sm text-gray-400 text-center">{t('services.events.empty')}</div>
           ) : (
             <table className="w-full">

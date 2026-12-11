@@ -787,7 +787,8 @@ function UsageTab() {
         ].map((c) => (
           <div key={c.label} className="bg-white border border-gray-200 rounded-xl p-4">
             <p className="text-xs text-gray-400 uppercase tracking-wider">{c.label}</p>
-            <p className="text-2xl font-bold text-gray-800 mt-1">{c.value}</p>
+            {/* No zeros before the first answer. */}
+            <p className="text-2xl font-bold text-gray-800 mt-1">{!data && loading ? '–' : c.value}</p>
           </div>
         ))}
       </div>
@@ -808,7 +809,9 @@ function UsageTab() {
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
+            {!data && loading ? (
+              <tr><td colSpan={9}><PageLoader size="sm" /></td></tr>
+            ) : rows.length === 0 ? (
               <tr><td colSpan={9} className="ah-empty-cell px-4 py-8 text-center text-gray-400">{t('models.noUsageRecordedForThis')}</td></tr>
             ) : rows.map((r) => {
               const cfg = providerConfig(r.provider);

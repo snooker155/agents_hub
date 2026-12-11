@@ -37,6 +37,9 @@ export default function Vault() {
   const [keys, setKeys] = useState([]);
   const [error, setError] = useState('');
   const [records, setRecords] = useState([]);
+  // The space whose records have been read (or could not be): before that
+  // the list shows the loader, not "no records".
+  const [recordsReadFor, setRecordsReadFor] = useState(null);
   const [session, setSession] = useState(null); // { key, space }
   const [titles, setTitles] = useState({});
   const [progress, setProgress] = useState(null);
@@ -126,7 +129,8 @@ export default function Vault() {
       const unlockedHere = sessionRef.current && sessionRef.current.space === selected ? sessionRef.current : null;
       if (unlockedHere) decodeTitles(list, unlockedHere.key);
       else if (sp && !sp.encrypted) decodeTitles(list.filter((r) => !r.encrypted), null);
-    }).catch(() => { if (alive) setError(t('vault.loadFailed')); });
+    }).catch(() => { if (alive) setError(t('vault.loadFailed')); })
+      .finally(() => { if (alive) setRecordsReadFor(selected); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, spaces]);
@@ -261,7 +265,9 @@ export default function Vault() {
                   </div>
                 )}
                 {progress && <p className="text-xs text-gray-500 mb-2" role="status">{t('vault.progress', progress)}</p>}
-                {!records.length ? (
+                {!records.length && recordsReadFor !== selected ? (
+                  <PageLoader size="sm" />
+                ) : !records.length ? (
                   <p className="text-sm text-gray-500">{t('vault.noRecords')}</p>
                 ) : Object.keys(grouped).map((kind) => (
                   <section key={kind} className="mb-5">

@@ -49,9 +49,13 @@ export default function AgentConsentCard({ agentId, readOnly = false }) {
     if (data?.catalog) setCatalog(data.catalog);
   };
 
+  // Read (or failed) for this agent: before that, "nobody has granted
+  // access" is not known.
+  const [grantsReadFor, setGrantsReadFor] = useState(null);
   const loadGrants = useCallback(() => listConsentGrants(workspace, agentId)
     .then(({ data }) => setGrants(Array.isArray(data?.grants) ? data.grants : []))
-    .catch(() => setGrants([])), [workspace, agentId]);
+    .catch(() => setGrants([]))
+    .finally(() => setGrantsReadFor(loadKey)), [workspace, agentId, loadKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,7 +182,9 @@ export default function AgentConsentCard({ agentId, readOnly = false }) {
 
       <div className="mt-5">
         <h4 className="text-sm font-semibold text-gray-800 mb-2">{t('consent.grantsTitle')}</h4>
-        {grants.length === 0 ? (
+        {grants.length === 0 && grantsReadFor !== loadKey ? (
+          <Loader className="w-4 h-4 animate-spin text-gray-400" />
+        ) : grants.length === 0 ? (
           <p className="text-xs text-gray-500">{t('consent.noGrants')}</p>
         ) : (
           <ul className="divide-y divide-gray-100 border border-gray-200 rounded-lg">

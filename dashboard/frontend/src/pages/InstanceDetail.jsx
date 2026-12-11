@@ -247,12 +247,19 @@ export default function InstanceDetail() {
   const [tabReload, setTabReload] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
+  // What a tab's list was last read for: until its first answer the tab
+  // shows the loader, not "nothing here".
+  const [runsReadFor, setRunsReadFor] = useState(null);
+  const [contextReadFor, setContextReadFor] = useState(null);
+  const contextKey = `${instanceId}|${resident ? selectedConversation : ''}`;
   useEffect(() => {
     if (activeTab === 'runs') getInstanceRuns(instanceId, { limit: 100 })
-      .then((r) => setRuns(r.data)).catch(() => setRuns({ items: [], total: 0 }));
+      .then((r) => setRuns(r.data)).catch(() => setRuns({ items: [], total: 0 }))
+      .finally(() => setRunsReadFor(instanceId));
     if (activeTab === 'context') getInstanceContext(instanceId, resident ? { conversation_id: selectedConversation } : undefined)
-      .then((r) => setContext(r.data)).catch(() => setContext(null));
-  }, [activeTab, instanceId, resident, selectedConversation, tabReload]);
+      .then((r) => setContext(r.data)).catch(() => setContext(null))
+      .finally(() => setContextReadFor(contextKey));
+  }, [activeTab, instanceId, resident, selectedConversation, tabReload, contextKey]);
 
   // The first fetch on opening the tab shows as `logsLoadedFor` lagging; the
   // Refresh button raises `logsRefreshing` itself.
@@ -635,7 +642,7 @@ export default function InstanceDetail() {
               ))}
               {!(runs.items || []).length && (
                 <tr><td colSpan={5} className="ah-empty-cell px-3 py-8 text-center text-sm text-gray-400">
-                  {t('instanceDetail.runs.empty')}
+                  {runsReadFor === instanceId ? t('instanceDetail.runs.empty') : <PageLoader size="sm" />}
                 </td></tr>
               )}
             </tbody>
@@ -643,7 +650,11 @@ export default function InstanceDetail() {
         </div>
       )}
 
-      {activeTab === 'context' && (
+      {activeTab === 'context' && contextReadFor !== contextKey && (
+        <div className="bg-white border border-gray-200 rounded-xl"><PageLoader size="sm" /></div>
+      )}
+
+      {activeTab === 'context' && contextReadFor === contextKey && (
         <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
           <div className="text-xs text-gray-500">
             {t('instanceDetail.context.hint', {
@@ -673,7 +684,7 @@ export default function InstanceDetail() {
             </button>
           </div>
           <pre className="text-gray-100 text-xs p-4 overflow-auto max-h-[600px] whitespace-pre-wrap">
-            {logs || t('instanceDetail.logs.empty')}
+            {logs || (logsLoading ? t('common.loading') : t('instanceDetail.logs.empty'))}
           </pre>
         </div>
       )}

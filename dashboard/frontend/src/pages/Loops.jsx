@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import PageLoader from '../components/PageLoader';
 import { ArrowRight, Loader2, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { getLoops, createLoop, deleteLoop, listFlows } from '../api';
@@ -88,7 +89,9 @@ export default function Loops() {
         }
       />
 
-      {loaded && loops.length === 0 ? (
+      {!loaded ? (
+        <div className="bg-white rounded-xl border border-gray-200"><PageLoader /></div>
+      ) : loops.length === 0 ? (
         <div className="ah-empty bg-white rounded-xl border border-gray-200 p-10 text-center text-sm text-gray-500">
           {t('loops.noLoopsYet')}
         </div>

@@ -118,6 +118,7 @@ export default function MemoryManager() {
       <div className={chatVisible ? chat.gridClass : ''}>
         <div className={chatVisible ? chat.mainClass : ''}>
           {activeTab === 'pools'   && <PoolsTab memories={memories} onRefresh={fetchMemories}
+                                                loading={loading}
                                                 workspaceFilter={workspaceFilter}
                                                 onPoolSelected={setSelectedPoolId} />}
           {activeTab === 'agents'  && <AgentsTab memories={memories} workspaceFilter={workspaceFilter} />}

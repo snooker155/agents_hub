@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import PageLoader from '../components/PageLoader';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   UsersRound, Plus, Trash2, AlertTriangle, X, Crown, ArrowRight, Loader2,
@@ -128,6 +129,7 @@ export default function Teams() {
   const { selectedWorkspace } = useWorkspace();
   const navigate = useNavigate();
   const [teams, setTeams] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [agents, setAgents] = useState([]);
   const [lastRuns, setLastRuns] = useState({});
   const [showNew, setShowNew] = useState(false);
@@ -144,7 +146,8 @@ export default function Teams() {
         });
         setLastRuns(latest);
       })
-      .catch(() => setTeams([]));
+      .catch(() => setTeams([]))
+      .finally(() => setLoaded(true));
   }, [selectedWorkspace]);
 
   useEffect(() => { load(); }, [load]);
@@ -210,7 +213,9 @@ export default function Teams() {
         </div>
       )}
 
-      {teams.length === 0 ? (
+      {!loaded ? (
+        <div className="bg-white rounded-xl border border-gray-200"><PageLoader /></div>
+      ) : teams.length === 0 ? (
         <div className="ah-empty bg-white rounded-xl border border-gray-200 p-10 text-center">
           <UsersRound className="w-8 h-8 text-gray-300 mx-auto mb-3" />
           <p className="text-sm text-gray-500 max-w-md mx-auto">

@@ -266,7 +266,8 @@ export default function LiveQualityCard({ agentId }) {
 
       <div className="text-xs font-medium text-gray-600 mb-1">{t('agentDetails.liveQuality.rules')}</div>
       {rules.length === 0 ? (
-        <div className="text-sm text-gray-500">{t('agentDetails.liveQuality.noRules')}</div>
+        // Not while they are being read: the card's own spinner says so.
+        !loading && <div className="text-sm text-gray-500">{t('agentDetails.liveQuality.noRules')}</div>
       ) : (
         <ul className="divide-y divide-gray-100 text-sm">
           {rules.map((rule) => (

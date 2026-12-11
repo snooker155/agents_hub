@@ -456,7 +456,7 @@ export default function AgentRegistry() {
               tab === 'agents' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
             }`}
           >
-            <Bot className="w-3.5 h-3.5 mr-1.5" /> {t('agentRegistry.agentsTab')} ({data.agents.length})
+            <Bot className="w-3.5 h-3.5 mr-1.5" /> {t('agentRegistry.agentsTab')} {loading ? '' : `(${data.agents.length})`}
           </button>
           <button
             onClick={() => setTab('flows')}
@@ -464,7 +464,7 @@ export default function AgentRegistry() {
               tab === 'flows' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
             }`}
           >
-            <GitBranch className="w-3.5 h-3.5 mr-1.5" /> {t('agentRegistry.flowsTab')} ({data.flows.length})
+            <GitBranch className="w-3.5 h-3.5 mr-1.5" /> {t('agentRegistry.flowsTab')} {loading ? '' : `(${data.flows.length})`}
           </button>
           <button
             onClick={() => setTab('skills')}
@@ -472,7 +472,7 @@ export default function AgentRegistry() {
               tab === 'skills' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5 mr-1.5" /> {t('agentRegistry.skillsTab')} ({data.skills.length})
+            <BookOpen className="w-3.5 h-3.5 mr-1.5" /> {t('agentRegistry.skillsTab')} {loading ? '' : `(${data.skills.length})`}
           </button>
           <button
             onClick={() => setTab('mcp')}
@@ -480,7 +480,7 @@ export default function AgentRegistry() {
               tab === 'mcp' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
             }`}
           >
-            <Plug className="w-3.5 h-3.5 mr-1.5" /> {t('agentRegistry.mcpTab')} ({data.mcp_servers.length})
+            <Plug className="w-3.5 h-3.5 mr-1.5" /> {t('agentRegistry.mcpTab')} {loading ? '' : `(${data.mcp_servers.length})`}
           </button>
         </div>
 

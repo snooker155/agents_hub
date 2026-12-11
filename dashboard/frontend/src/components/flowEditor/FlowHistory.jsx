@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PageLoader from '../PageLoader';
 import { FlaskConical, HelpCircle, MessageSquare, RotateCcw, Send, Trash2, Workflow } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { RUN_STATUS_STYLES, fmtDateTime, rerunBubbleText, routeText } from './runFormat';
@@ -155,9 +156,10 @@ const RESUMABLE_STATUSES = new Set(['failed', 'awaiting_input']);
 // conversation, a task run with its record (the task itself stays). Not one
 // still running, nor an entry of the old shared log, which has no file of its own.
 export function FlowHistory({
-  runs = [], instances = {}, onResume, onDelete, resumingRun, selectedRunGroup, onSelect,
+  runs = [], instances = {}, onResume, onDelete, resumingRun, selectedRunGroup, onSelect, loading = false,
 }) {
   const { t } = useI18n();
+  if (!runs.length && loading) return <PageLoader size="sm" />;
   if (!runs.length) {
     return (
       <div className="p-3">

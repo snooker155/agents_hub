@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PageLoader from '../components/PageLoader';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Globe, Plus, Bot, User, Send, Loader2, RefreshCw } from 'lucide-react';
 import { PageContainer, PageHeader } from '../components/PageLayout';
@@ -34,6 +35,8 @@ function HandoffDialog({ session, workspace, onClose, onDone }) {
   const { t } = useI18n();
   const toast = useToast();
   const [agents, setAgents] = useState([]);
+  // Read (or failed) for this workspace: before that the select does not say "no agents".
+  const [agentsReadFor, setAgentsReadFor] = useState(null);
   const [agentId, setAgentId] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -45,7 +48,8 @@ function HandoffDialog({ session, workspace, onClose, onDone }) {
         setAgents(list);
         if (list.length) setAgentId((cur) => cur || list[0].id);
       })
-      .catch(() => setAgents([]));
+      .catch(() => setAgents([]))
+      .finally(() => setAgentsReadFor(workspace));
   }, [workspace]);
 
   const submit = async (e) => {
@@ -73,7 +77,7 @@ function HandoffDialog({ session, workspace, onClose, onDone }) {
           <span className="mb-1 block font-medium text-gray-700">{t('browser.agent')}</span>
           <select value={agentId} onChange={(e) => setAgentId(e.target.value)}
             className="w-full rounded-md border border-gray-200 px-2 py-1.5 text-sm">
-            {agents.length === 0 && <option value="">{t('browser.noAgents')}</option>}
+            {agents.length === 0 && <option value="">{agentsReadFor === workspace ? t('browser.noAgents') : t('common.loading')}</option>}
             {agents.map((a) => <option key={a.id} value={a.id}>{a.name || a.id}</option>)}
           </select>
         </label>
@@ -181,6 +185,9 @@ export default function Browser() {
   const [workspaces, setWorkspaces] = useState([]);
   const [status, setStatus] = useState(null);
   const [sessions, setSessions] = useState([]);
+  // The workspace whose sessions have been read: before that the list shows
+  // the loader, not "no sessions".
+  const [sessionsReadFor, setSessionsReadFor] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [creating, setCreating] = useState(false);
   const [handedOff, setHandedOff] = useState(null);
@@ -194,7 +201,8 @@ export default function Browser() {
   // async function called from an effect as a synchronous setState.
   const refresh = useCallback(() => listBrowserSessions(workspace)
     .then(({ data }) => setSessions(data?.sessions || []))
-    .catch(() => setSessions([])), [workspace]);
+    .catch(() => setSessions([]))
+    .finally(() => setSessionsReadFor(workspace)), [workspace]);
 
   useEffect(() => {
     if (!status?.configured) return undefined;
@@ -250,6 +258,7 @@ export default function Browser() {
     <PageContainer>
       <PageHeader icon={Globe} title={t('browser.title')} description={t('browser.description')} actions={actions} />
 
+      {!status && <PageLoader />}
       {status && !status.configured && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           {t('browser.notConfigured')}{' '}
@@ -269,7 +278,8 @@ export default function Browser() {
                 <RefreshCw className="h-3.5 w-3.5" />
               </button>
             </div>
-            {sessions.length === 0 && <p className="text-xs text-gray-400">{t('browser.noSessions')}</p>}
+            {sessions.length === 0 && sessionsReadFor !== workspace && <PageLoader size="sm" showLabel={false} />}
+            {sessions.length === 0 && sessionsReadFor === workspace && <p className="text-xs text-gray-400">{t('browser.noSessions')}</p>}
             <ul className="space-y-1.5">
               {sessions.map((s) => (
                 <li key={s.session_id}>

@@ -353,7 +353,8 @@ export default function InstanceList({
                 : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
             }`}
           >
-            <span className="font-semibold">{counts[key] ?? 0}</span>{' '}
+            {/* No "0" before the first answer. */}
+            <span className="font-semibold">{loading && !Object.keys(counts).length ? '–' : counts[key] ?? 0}</span>{' '}
             {t(`instances.counts.${key}`)}
           </button>
         ))}

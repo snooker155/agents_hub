@@ -572,6 +572,7 @@ function FlowRun() {
           {/* Edge to edge: the History entries are rows across the column. */}
           <div className={`min-h-0 flex-1 overflow-y-auto ${leftTab === 'history' ? '' : 'hidden'}`}>
             <FlowHistory
+              loading={!runApi.runsLoaded}
               runs={runApi.displayRuns}
               instances={instances}
               onResume={runApi.handleResumeRun}

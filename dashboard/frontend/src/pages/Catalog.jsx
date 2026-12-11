@@ -9,6 +9,7 @@
  * shows the diff before the Update button replaces anything.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import PageLoader from '../components/PageLoader';
 import { Link } from 'react-router-dom';
 import { AlertCircle, BookOpen, CheckCircle, Download, RefreshCw, X } from 'lucide-react';
 import { PageContainer, PageHeader } from '../components/PageLayout';
@@ -337,6 +338,7 @@ export default function Catalog() {
   return (
     <PageContainer>
       <PageHeader icon={BookOpen} title={t('catalog.title')} description={t('catalog.description')} />
+      {!gate && <PageLoader />}
       {gate && !active && (
         <div className="rounded-xl border border-gray-200 bg-white p-5 space-y-3" data-testid="catalog-gate">
           <p className="text-sm text-gray-700">{gate.linked ? t('catalog.off') : t('catalog.notLinked')}</p>

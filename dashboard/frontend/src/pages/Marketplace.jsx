@@ -144,7 +144,7 @@ const Marketplace = () => {
                 tab === 'agents' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
               }`}
             >
-              <Bot className="w-3.5 h-3.5 mr-1.5" /> Agents ({agents.length})
+              <Bot className="w-3.5 h-3.5 mr-1.5" /> Agents {loading ? '' : `(${agents.length})`}
             </button>
             <button
               onClick={() => setTab('flows')}
@@ -152,7 +152,7 @@ const Marketplace = () => {
                 tab === 'flows' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
               }`}
             >
-              <GitBranch className="w-3.5 h-3.5 mr-1.5" /> Flows ({flows.length})
+              <GitBranch className="w-3.5 h-3.5 mr-1.5" /> Flows {loading ? '' : `(${flows.length})`}
             </button>
             <button
               onClick={() => setTab('kits')}
@@ -160,7 +160,7 @@ const Marketplace = () => {
                 tab === 'kits' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
               }`}
             >
-              <Package className="w-3.5 h-3.5 mr-1.5" /> {t('marketplace.kits.tab')} ({kits.length})
+              <Package className="w-3.5 h-3.5 mr-1.5" /> {t('marketplace.kits.tab')} {loading ? '' : `(${kits.length})`}
             </button>
           </div>
         }

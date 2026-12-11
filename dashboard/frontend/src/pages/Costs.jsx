@@ -264,6 +264,8 @@ export default function Costs() {
   };
 
   const totals = data?.totals || { runs: 0, total_tokens: 0, cached_tokens: 0, cost: 0 };
+  // No zeros in the summary before the first answer.
+  const firstLoad = loading && !data;
 
   // What the page chat is looking at. The costs page has no records to hand
   // over — its subject is a window over runs, and which window is the whole
@@ -340,7 +342,7 @@ export default function Costs() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className={card}>
           <div className="text-xs text-gray-500 uppercase tracking-wide">{t('costs.totalCost')}</div>
-          <div className="text-3xl font-bold text-gray-800 mt-1">{fmtUsd(totals.cost)}</div>
+          <div className="text-3xl font-bold text-gray-800 mt-1">{firstLoad ? '–' : fmtUsd(totals.cost)}</div>
           {totals.container_cost > 0 && (
             <div className="text-xs text-gray-400 mt-1" title={t('costs.containerHint')}>
               {t('costs.ofWhichContainers', { amount: fmtUsd(totals.container_cost) })}
@@ -349,11 +351,11 @@ export default function Costs() {
         </div>
         <div className={card}>
           <div className="text-xs text-gray-500 uppercase tracking-wide">{t('costs.runs')}</div>
-          <div className="text-3xl font-bold text-gray-800 mt-1">{fmtInt(totals.runs)}</div>
+          <div className="text-3xl font-bold text-gray-800 mt-1">{firstLoad ? '–' : fmtInt(totals.runs)}</div>
         </div>
         <div className={card}>
           <div className="text-xs text-gray-500 uppercase tracking-wide">{t('costs.totalTokens')}</div>
-          <div className="text-3xl font-bold text-gray-800 mt-1">{fmtInt(totals.total_tokens)}</div>
+          <div className="text-3xl font-bold text-gray-800 mt-1">{firstLoad ? '–' : fmtInt(totals.total_tokens)}</div>
           {totals.cached_tokens > 0 && (
             <div className="text-xs text-gray-400 mt-1" title={t('costs.cachedHint')}>
               {t('costs.ofWhichCached', { count: fmtInt(totals.cached_tokens) })}

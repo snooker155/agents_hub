@@ -187,6 +187,9 @@ export default function Containers() {
   const wsAgentIds = workspaceFilter && wsAgents.filter === workspaceFilter ? wsAgents.ids : null;
   const [containers, setContainers] = useState([]);
   const [loading, setLoading] = useState(true);
+  // The first answer is in (or failed): before it the page has no numbers
+  // and no lists to show, only the loader.
+  const [loaded, setLoaded] = useState(false);
   const [buildingBase, setBuildingBase] = useState(false);
   const [building, setBuilding] = useState({});   // agent_id -> bool
   const [stopping, setStopping] = useState({});
@@ -214,7 +217,7 @@ export default function Containers() {
     .catch((e) => {
       setError(e.response?.data?.detail || e.message);
     })
-    .then(() => setLoading(false)), []);
+    .then(() => { setLoading(false); setLoaded(true); }), []);
 
   const refresh = useCallback(() => {
     setLoading(true);
@@ -397,12 +400,14 @@ export default function Containers() {
           { label: t('containers.stats.runningContainers'), value: runningCount, ok: runningCount > 0 },
         ].map(s => (
           <Card key={s.label} className="flex items-center gap-3">
-            {s.ok
-              ? <CheckCircle className="w-5 h-5 text-green-500 shrink-0" />
-              : <AlertCircle className="w-5 h-5 text-yellow-500 shrink-0" />}
+            {/* Neither a number nor a verdict before the first answer. */}
+            {!loaded ? <span className="w-5 h-5 shrink-0" />
+              : s.ok
+                ? <CheckCircle className="w-5 h-5 text-green-500 shrink-0" />
+                : <AlertCircle className="w-5 h-5 text-yellow-500 shrink-0" />}
             <div>
               <p className="text-xs text-gray-500">{s.label}</p>
-              <p className="text-sm font-semibold text-gray-800">{String(s.value)}</p>
+              <p className="text-sm font-semibold text-gray-800">{loaded ? String(s.value) : '–'}</p>
             </div>
           </Card>
         ))}
@@ -435,8 +440,10 @@ export default function Containers() {
           })}
         </div>
 
+        {!loaded && <Card><PageLoader label={t('containers.loading')} /></Card>}
+
         {/* ── Tab: Agent Images ── */}
-        {activeTab === 'agents' && (
+        {loaded && activeTab === 'agents' && (
           <div className="space-y-4">
             {/* Base image card */}
             <Card>
@@ -590,7 +597,7 @@ export default function Containers() {
         )}
 
         {/* ── Tab: Containers ── */}
-        {activeTab === 'containers' && (
+        {loaded && activeTab === 'containers' && (
           <Card>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm font-semibold text-gray-800">{t('containers.runningStoppedContainers')}</h2>
