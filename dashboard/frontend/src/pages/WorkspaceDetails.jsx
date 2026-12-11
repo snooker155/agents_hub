@@ -152,6 +152,8 @@ const WorkspaceDetails = () => {
   }, [linkedFile, fileIds, files]);
   const [allAgents, setAllAgents] = useState([]);
   const [allFlows, setAllFlows] = useState([]);
+  // The workspace whose file list has been read (or could not be).
+  const [filesReadFor, setFilesReadFor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState(
     WORKSPACE_TABS.includes(linkedTab) ? linkedTab : 'files');
@@ -211,10 +213,14 @@ const WorkspaceDetails = () => {
 
   const fetchData = useCallback(async () => {
     try {
-      // Fetch in parallel but handle partial failures so the page still opens
-      const [wsRes, filesRes, agentsRes, projectsRes, instrRes, flowsRes] = await Promise.allSettled([
+      // Fetch in parallel but handle partial failures so the page still opens.
+      // The file list is asked for with the rest and waited for after it: a
+      // workspace that holds a repository answers that one in seconds, and
+      // the page opens without it, the Files tab showing its loader meanwhile.
+      const filesRequest = getWorkspaceFilesByName(name);
+      filesRequest.catch(() => {});
+      const [wsRes, agentsRes, projectsRes, instrRes, flowsRes] = await Promise.allSettled([
         getWorkspace(name),
-        getWorkspaceFilesByName(name),
         getAgents(),
         getProjects(name),
         getWorkspaceInstructions(name),
@@ -225,22 +231,6 @@ const WorkspaceDetails = () => {
         setWs(wsRes.value.data);
       } else {
         console.error(t('workspaceDetails.errors.info'), wsRes.reason);
-      }
-
-      if (filesRes.status === 'fulfilled') {
-        setFiles((filesRes.value.data.files || []).filter(
-          (p) => !p.split('/').some((seg) => seg.startsWith('.'))
-        ));
-        setFolders((filesRes.value.data.directories || []).filter(
-          (p) => !p.split('/').some((seg) => seg.startsWith('.'))
-        ));
-        const ids = filesRes.value.data.ids || {};
-        fileIdsRef.current = ids;
-        setFileIds(ids);
-      } else {
-        console.warn(t('workspaceDetails.errors.files'), filesRes.reason);
-        setFiles([]);
-        setFolders([]);
       }
 
       if (agentsRes.status === 'fulfilled') {
@@ -270,6 +260,25 @@ const WorkspaceDetails = () => {
       } else {
         setAllFlows([]);
       }
+
+      setLoading(false);
+      const [filesRes] = await Promise.allSettled([filesRequest]);
+      if (filesRes.status === 'fulfilled') {
+        setFiles((filesRes.value.data.files || []).filter(
+          (p) => !p.split('/').some((seg) => seg.startsWith('.'))
+        ));
+        setFolders((filesRes.value.data.directories || []).filter(
+          (p) => !p.split('/').some((seg) => seg.startsWith('.'))
+        ));
+        const ids = filesRes.value.data.ids || {};
+        fileIdsRef.current = ids;
+        setFileIds(ids);
+      } else {
+        console.warn(t('workspaceDetails.errors.files'), filesRes.reason);
+        setFiles([]);
+        setFolders([]);
+      }
+      setFilesReadFor(name);
     } catch (e) {
       console.error(t('workspaceDetails.errors.unexpected'), e);
     } finally {
@@ -277,7 +286,7 @@ const WorkspaceDetails = () => {
     }
     // The state setters are stable and listed only because the React Compiler
     // infers them as dependencies here and rejects a list without them.
-  }, [name, t, setWs, setFiles, setFolders, setFileIds, setAllAgents, setAllFlows]);
+  }, [name, t, setWs, setFiles, setFolders, setFileIds, setAllAgents, setAllFlows, setFilesReadFor, setLoading]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader is shared with live refetch and the handlers; it sets state after its awaits
@@ -1024,6 +1033,8 @@ const WorkspaceDetails = () => {
                   </div>
                 </div>
               </div>
+            ) : filesReadFor !== name ? (
+              <PageLoader size="sm" />
             ) : (
               <p className="text-gray-500 text-sm px-6 pb-6">{t('workspaceDetails.noFilesFound')}</p>
             )}

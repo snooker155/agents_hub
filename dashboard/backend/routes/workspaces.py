@@ -389,12 +389,14 @@ async def list_workspace_files_by_name(name: str, glob: Optional[str] = "**/*"):
     ``ids``: path to file id for each file the registry knows, the id a link
     to the file carries. Saved tool outputs (``tool-outputs/``,
     agents/tool_spill.py) are left out: the run page links them by id."""
+    import asyncio
     from agents.tool_spill import SPILL_DIR
     root = _require_workspace_folder(name)
     pattern = glob or "**/*"
-    files = []
-    directories = []
-    try:
+
+    def walk():
+        files = []
+        directories = []
         for p in root.rglob("*"):
             try:
                 rel_parts = p.relative_to(root).parts
@@ -411,6 +413,13 @@ async def list_workspace_files_by_name(name: str, glob: Optional[str] = "**/*"):
             import fnmatch
             files = [p for p in files if fnmatch.fnmatch(p, pattern)]
             directories = [p for p in directories if fnmatch.fnmatch(p, pattern)]
+        return files, directories
+
+    # Off the event loop: a workspace that holds a repository with its
+    # dependencies is tens of thousands of entries and seconds of walking,
+    # and every other request of the hub waited behind it.
+    try:
+        files, directories = await asyncio.to_thread(walk)
     except Exception as e:  # noqa: BLE001 - reported to the client as an HTTP error
         raise HTTPException(status_code=500, detail=str(e))
     from files import service as files_service

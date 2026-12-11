@@ -233,6 +233,11 @@ turns that section into the next release.
 
 ### Changed
 
+- A workspace's page opens without waiting for its list of files, and the
+  Files tab shows the loader until the list is in. The list is read off the
+  server's event loop (`GET /api/workspaces/{name}/files`): for a workspace
+  that holds a repository with its dependencies the walk takes seconds, and
+  every other request of the hub waited behind it.
 - The Chat page's Artifacts column shows the views, snippets and files one
   after another, each with its text, where it showed a list on the left and
   the selected item on the right. A file or snippet longer than 30 lines
