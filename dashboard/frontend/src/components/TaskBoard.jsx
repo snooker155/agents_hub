@@ -462,6 +462,10 @@ function KanbanColumn({ column, tasks, allTasks, onDrop, onDelete, onAssign, onA
 //   liveUpdates        – subscribe to live "tasks.changed" refetch events
 //   title              – optional heading shown on the left of the toolbar
 //   toolbarTarget      – DOM node to portal the toolbar into (e.g. a tab row).
+//   dense              – the toolbar where room is short (beside a page's title,
+//                        in a pane with a list next to it): its buttons keep
+//                        their icons alone and the search is narrower, until
+//                        the screen is 1800 CSS px wide.
 //                        When provided, the inline header is not rendered.
 //   extraControls      – the page's own buttons, right after the search box
 export default function TaskBoard({
@@ -472,6 +476,7 @@ export default function TaskBoard({
   liveUpdates = false,
   title = null,
   toolbarTarget = undefined,
+  dense = false,
   extraControls = null,
 }) {
   const { t } = useI18n();
@@ -660,6 +665,10 @@ export default function TaskBoard({
   // while it has the focus it takes the whole line and the buttons step
   // aside until it lets go.
   const searchExpanded = phone && searchFocused;
+  // A button's name beside its icon: not on a phone; in a dense toolbar from
+  // 1800 CSS px up.
+  const nameOnPhoneHidden = dense ? 'hidden min-[1800px]:inline' : 'phone:hidden';
+  const nameFromSm = dense ? 'hidden min-[1800px]:inline' : 'hidden sm:inline';
   const controls = (
     <div className={`flex flex-wrap items-center justify-end gap-2 sm:gap-3 ${phone ? 'w-full' : ''} ${
       searchExpanded ? '[&>*:not([data-task-search])]:hidden' : ''}`}>
@@ -674,7 +683,7 @@ export default function TaskBoard({
           onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur(); }}
           placeholder={t('taskBoard.searchPlaceholder')}
           aria-label={t('taskBoard.searchPlaceholder')}
-          className={`${phone ? 'w-full' : 'w-56'} border border-gray-300 rounded-md pl-8 pr-2 py-1.5 text-sm`}
+          className={`${phone ? 'w-full' : dense ? 'w-32 min-[1400px]:w-44 min-[1800px]:w-56' : 'w-56'} border border-gray-300 rounded-md pl-8 pr-2 py-1.5 text-sm`}
         />
       </div>
       {extraControls}
@@ -710,7 +719,7 @@ export default function TaskBoard({
           }`}
         >
           <ListTree className="w-4 h-4" />
-          <span className="phone:hidden">{t('taskBoard.showSubtasks')}</span>
+          <span className={nameOnPhoneHidden}>{t('taskBoard.showSubtasks')}</span>
         </button>
       )}
       {/* View toggle */}
@@ -723,7 +732,7 @@ export default function TaskBoard({
           }`}
         >
           <List className="w-4 h-4" />
-          <span className="hidden sm:inline">{t('taskBoard.list')}</span>
+          <span className={nameFromSm}>{t('taskBoard.list')}</span>
         </button>
         <button
           onClick={() => setViewMode('kanban')}
@@ -733,17 +742,17 @@ export default function TaskBoard({
           }`}
         >
           <Columns className="w-4 h-4" />
-          <span className="hidden sm:inline">{t('taskBoard.kanban')}</span>
+          <span className={nameFromSm}>{t('taskBoard.kanban')}</span>
         </button>
       </div>
 
       <button
         onClick={() => { setCreateDefaultStatus('todo'); setShowCreateModal(true); }}
         title={t('taskBoard.newTask')}
-        className="bg-indigo-600 text-white px-2.5 sm:px-4 py-2 rounded-md flex items-center gap-2 text-sm hover:bg-indigo-700 transition-colors"
+        className={`bg-indigo-600 text-white px-2.5 ${dense ? 'min-[1800px]:px-4' : 'sm:px-4'} py-2 rounded-md flex items-center gap-2 text-sm hover:bg-indigo-700 transition-colors`}
       >
         <Plus className="w-4 h-4" />
-        <span className="hidden sm:inline">{t('taskBoard.newTask')}</span>
+        <span className={nameFromSm}>{t('taskBoard.newTask')}</span>
       </button>
     </div>
   );

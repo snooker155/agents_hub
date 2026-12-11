@@ -657,6 +657,11 @@ const WorkspaceDetails = () => {
         description={ws.path}
         backTo="/workspaces"
         backLabel={t('workspaceDetails.workspaces')}
+        // The task board's toolbar stands beside the title, where it changes
+        // nothing below it: under the tabs it pushed the board a line or two
+        // down from where every other tab's content starts. On a phone the
+        // title is in the app's top bar, and the toolbar stays under the tabs.
+        actions={!phone && activeTab === 'tasks' ? <div ref={setTaskToolbar} className="flex items-center" /> : undefined}
       />
 
       <TabRow
@@ -677,7 +682,7 @@ const WorkspaceDetails = () => {
               </button>
             );
           })}
-        actions={activeTab === 'tasks' && <div ref={setTaskToolbar} className="flex items-center w-full sm:w-auto" />}
+        actions={phone && activeTab === 'tasks' && <div ref={setTaskToolbar} className="flex items-center w-full sm:w-auto phone:pt-2" />}
       />
 
       {/* The open tab's content; on a phone it runs edge to edge. */}
@@ -690,6 +695,7 @@ const WorkspaceDetails = () => {
               showWorkspaceColumn={false}
               liveUpdates={liveUpdates}
               toolbarTarget={taskToolbar}
+              dense={!phone}
             />
           </div>
         )}

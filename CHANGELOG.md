@@ -285,6 +285,13 @@ turns that section into the next release.
   `src/components/tabClass.js`), where each page spelled its own; the two
   halves of a column's header (a flow run's Process and History) lost their
   underline too.
+- On a workspace's page and on "All", the task board's toolbar (search,
+  project, subtasks, list or board, new task) stands beside the page's
+  title. Under the tabs it took a line or two of its own, so the board
+  started lower than every other tab's content. Beside the title its
+  buttons keep their icons alone until the screen is 1800 CSS px wide
+  (`dense` on `TaskBoard`). On a phone, where the title is in the app's top
+  bar, it stays under the tabs.
 - On a phone an empty list says so in the middle of the screen, with no
   card around the message. The card a wide screen draws where the list
   would stand was, on a phone, a box around one line at the top of a blank
