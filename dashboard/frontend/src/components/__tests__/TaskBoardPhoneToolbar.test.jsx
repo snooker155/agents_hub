@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '../../i18n';
 
@@ -16,6 +16,7 @@ vi.mock('../../api', () => ({
   getTasks: () => ok([
     { id: 't1', title: 'Alpha report', status: 'todo', workspace: 'ws' },
     { id: 't2', title: 'Beta cleanup', status: 'todo', workspace: 'ws' },
+    { id: 't3', title: 'Gamma draft', status: 'done', workspace: 'ws', parent_id: 't1' },
   ]),
   getProjects: () => ok([{ id: 'p1', name: 'Site' }]),
   deleteTask: vi.fn(), approveAssignment: vi.fn(), rejectAssignment: vi.fn(), updateTask: vi.fn(),
@@ -40,6 +41,9 @@ function Host(props) {
 const show = (props) => render(<MemoryRouter><I18nProvider><Host {...props} /></I18nProvider></MemoryRouter>);
 
 describe('the task toolbar on a phone under a workspace\'s tabs', () => {
+  // The board keeps the subtasks switch for good.
+  beforeEach(() => { localStorage.clear(); });
+
   it('is one line: a search button, the project select with the room left, the buttons', async () => {
     show({ searchInWindow: true });
     await screen.findByText('Alpha report');
@@ -135,6 +139,40 @@ describe('the task toolbar on a phone under a workspace\'s tabs', () => {
     fireEvent.click(within(block).getByTitle('Clear'));
     expect(block).toHaveTextContent('All projects');
     expect(await screen.findByText('Alpha report')).toBeInTheDocument();
+  });
+
+  it('shows the subtasks in the list too, as rows under their task', async () => {
+    show({ inPhoneBar: true });
+    await screen.findByText('Alpha report');
+    fireEvent.click(screen.getByTestId('task-view-switch'));
+    const list = await screen.findByTestId('task-list-phone');
+    // The button stays in the toolbar in the list, and subtasks start hidden.
+    const toggle = screen.getByTitle('Show subtasks');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(within(list).queryByText('Gamma draft')).toBeNull();
+
+    fireEvent.click(toggle);
+    const rows = [...list.children].map((row) => row.textContent);
+    expect(rows.findIndex((text) => text.includes('Gamma draft')))
+      .toBe(rows.findIndex((text) => text.includes('Alpha report')) + 1);
+    expect(within(list).getByText('Gamma draft').closest('[data-subtask]')).not.toBeNull();
+    expect(within(list).getByText('Alpha report').closest('[data-subtask]')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(within(list).queryByText('Gamma draft')).toBeNull();
+  });
+
+  it('shows in the list a subtask a search finds, with subtasks hidden', async () => {
+    show({ searchInWindow: true });
+    await screen.findByText('Alpha report');
+    fireEvent.click(screen.getByTitle('List'));
+    const list = await screen.findByTestId('task-list-phone');
+    fireEvent.click(screen.getByTestId('task-search-open'));
+    fireEvent.change(within(screen.getByTestId('task-search-window')).getByRole('searchbox'), { target: { value: 'gamma' } });
+    await waitFor(() => expect(within(list).getByText('Gamma draft')).toBeInTheDocument());
+    // Its task stays over it, and the task with nothing found is gone.
+    expect(within(list).getByText('Alpha report')).toBeInTheDocument();
+    expect(within(list).queryByText('Beta cleanup')).toBeNull();
   });
 
   it('keeps the field in the line where the board is not under a workspace\'s tabs', async () => {

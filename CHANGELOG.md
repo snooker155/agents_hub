@@ -245,6 +245,11 @@ turns that section into the next release.
   1800 px wide, as on a workspace. On a phone the list's rows there are as
   wide as the screen. A project's Tasks tab has the search as a button on a
   phone as well.
+- "Show subtasks" works in the task list too; it was offered on the board
+  alone. With it on, a task's subtasks are rows under it, a step in for
+  every level, on the Tasks page and on a workspace's and a project's Tasks
+  tabs. As on the board, a search shows the subtasks it finds with the
+  button off.
 - Opening the dashboard shows one loading and then the page, instead of a
   row of states one after another. A start used to draw, in turn: the
   loader of the sign-in check, the loader of the first-run check in another

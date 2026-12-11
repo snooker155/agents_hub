@@ -8,7 +8,7 @@ import {
   Plus, CheckCircle, Clock, AlertCircle, StopCircle, Loader,
   ExternalLink, Trash2, List, Columns, UserPlus, ChevronRight,
   GitBranch, User, X, ThumbsUp, ThumbsDown, Github, Gitlab, Workflow, Folder, HelpCircle, ShieldQuestion,
-  Users, RotateCw, Search, ListTree, Check, ChevronDown, Layers, CircleSlash
+  Users, RotateCw, Search, ListTree, Check, ChevronDown, Layers, CircleSlash, CornerDownRight
 } from 'lucide-react';
 import { getTasks, deleteTask, approveAssignment, rejectAssignment, updateTask, getProjects } from '../api';
 import CreateTaskModal from './CreateTaskModal';
@@ -669,13 +669,26 @@ export default function TaskBoard({
     ? tasks.filter((task) => visibleIds.has(task.id)
       || (inProject(task) && allTasks.some((s) => s.parent_id === task.id && visibleIds.has(s.id))))
     : tasks;
-  const topLevelWithProgress = listedTasks.map(task => {
+  const withProgress = (task) => {
     const subs = allTasks.filter(s => s.parent_id === task.id);
     const done = subs.filter(s => s.status === 'done').length;
     return { ...task, subtasks: subs, doneSubtasks: done, progress: subs.length > 0 ? (done / subs.length) * 100 : (task.status === 'done' ? 100 : 0) };
-  });
+  };
+  // The list's rows: the top-level tasks, and under each its subtasks, a step
+  // in for every level, while subtasks show. As on the board, a search shows
+  // the subtasks it finds even with subtasks hidden.
+  const listRows = [];
+  const listed = new Set();
+  const addListRow = (task, depth) => {
+    if (listed.has(task.id)) return;
+    listed.add(task.id);
+    const row = withProgress(task);
+    listRows.push({ ...row, depth });
+    if (showSubtasks || needle) row.subtasks.filter(matchesQuery).forEach((sub) => addListRow(sub, depth + 1));
+  };
+  listedTasks.forEach((task) => addListRow(task, 0));
 
-  // Toolbar: subtasks toggle (kanban only) + view switch + New Task button.
+  // Toolbar: subtasks toggle + view switch + New Task button.
   // It wraps when a tab row has put it on a line of its own that is still
   // too narrow for it. On a phone it is one line: the buttons keep their icons
   // alone (the name is their tooltip) and the search takes the room left;
@@ -837,28 +850,27 @@ export default function TaskBoard({
         </div>,
         document.body,
       )}
-      {/* Subtasks on the board: a toggle button, pressed while they show; on
-          a phone its icon alone. */}
-      {viewMode === 'kanban' && (
-        <button
-          type="button"
-          aria-pressed={showSubtasks}
-          title={t('taskBoard.showSubtasks')}
-          onClick={() => {
-            const val = !showSubtasks;
-            setShowSubtasks(val);
-            try { localStorage.setItem(_subtasksKey, String(val)); } catch { /* storage unavailable */ }
-          }}
-          className={inBar ? barButton(showSubtasks) : `flex items-center gap-1.5 px-3 phone:px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap border transition-colors ${
-            showSubtasks
-              ? 'text-indigo-700 bg-indigo-50 border-indigo-200'
-              : 'text-gray-600 bg-white border-gray-300 hover:bg-gray-50'
-          }`}
-        >
-          <ListTree className="w-4 h-4" />
-          <span className={nameOnPhoneHidden}>{t('taskBoard.showSubtasks')}</span>
-        </button>
-      )}
+      {/* Subtasks, on the board as cards of their own and in the list as rows
+          under their task: a toggle button, pressed while they show; on a
+          phone its icon alone. */}
+      <button
+        type="button"
+        aria-pressed={showSubtasks}
+        title={t('taskBoard.showSubtasks')}
+        onClick={() => {
+          const val = !showSubtasks;
+          setShowSubtasks(val);
+          try { localStorage.setItem(_subtasksKey, String(val)); } catch { /* storage unavailable */ }
+        }}
+        className={inBar ? barButton(showSubtasks) : `flex items-center gap-1.5 px-3 phone:px-2 py-1.5 rounded-md text-sm font-medium whitespace-nowrap border transition-colors ${
+          showSubtasks
+            ? 'text-indigo-700 bg-indigo-50 border-indigo-200'
+            : 'text-gray-600 bg-white border-gray-300 hover:bg-gray-50'
+        }`}
+      >
+        <ListTree className="w-4 h-4" />
+        <span className={nameOnPhoneHidden}>{t('taskBoard.showSubtasks')}</span>
+      </button>
       {/* View toggle; in the top bar one button, which shows the view a tap
           switches to. */}
       {inBar ? (
@@ -985,11 +997,11 @@ export default function TaskBoard({
       ) : phone ? (
         /* ── LIST VIEW on a phone: a row per task, with what the table has in
            columns folded under the title, so nothing runs past the screen. ── */
-        topLevelWithProgress.length === 0 ? (
+        listRows.length === 0 ? (
           <div className="ah-empty text-sm text-gray-400">{t('taskBoard.noTasksFound')}</div>
         ) : (
           <div className="bg-white border-y border-gray-200 divide-y divide-gray-100" data-testid="task-list-phone">
-            {topLevelWithProgress.map((task) => {
+            {listRows.map((task) => {
               const executor = task.assigned_agent_type ? executorLabel(task) : null;
               const open = () => navigate(`/tasks/${task.id}`, { state: backState });
               return (
@@ -999,10 +1011,13 @@ export default function TaskBoard({
                   tabIndex={0}
                   onClick={open}
                   onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}
-                  className="flex items-start gap-2 px-4 py-3 cursor-pointer active:bg-gray-50"
+                  data-subtask={task.depth > 0 || undefined}
+                  style={task.depth > 0 ? { paddingLeft: 16 + Math.min(task.depth, 4) * 16 } : undefined}
+                  className={`flex items-start gap-2 px-4 py-3 cursor-pointer active:bg-gray-50 ${task.depth > 0 ? 'bg-gray-50/60' : ''}`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 min-w-0">
+                      {task.depth > 0 && <CornerDownRight className="w-3.5 h-3.5 shrink-0 text-gray-400" aria-hidden="true" />}
                       <StatusBadge status={task.status} />
                       {task.key && <span className="text-xs font-semibold text-gray-400 shrink-0">{task.key}</span>}
                       {task.status === 'blocked' && (
@@ -1073,15 +1088,16 @@ export default function TaskBoard({
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {topLevelWithProgress.length === 0 ? (
+              {listRows.length === 0 ? (
                 <tr>
                   <td colSpan={showWorkspaceColumn ? 9 : 8} className="ah-empty-cell px-6 py-10 text-center text-gray-400">{t('taskBoard.noTasksFound')}</td>
                 </tr>
               ) : (
-                topLevelWithProgress.map(task => (
+                listRows.map(task => (
                   <tr
                     key={task.id}
-                    className="hover:bg-gray-50 cursor-pointer"
+                    data-subtask={task.depth > 0 || undefined}
+                    className={`hover:bg-gray-50 cursor-pointer ${task.depth > 0 ? 'bg-gray-50/60' : ''}`}
                     onClick={() => navigate(`/tasks/${task.id}`, { state: backState })}
                     role="button"
                     tabIndex={0}
@@ -1090,8 +1106,10 @@ export default function TaskBoard({
                     <td className="px-6 py-4 whitespace-nowrap">
                       <StatusBadge status={task.status} />
                     </td>
-                    <td className="px-6 py-4">
+                    {/* A subtask's title stands a step in from its task's. */}
+                    <td className="px-6 py-4" style={task.depth > 0 ? { paddingLeft: 24 + Math.min(task.depth, 4) * 24 } : undefined}>
                       <div className="flex items-center gap-2">
+                        {task.depth > 0 && <CornerDownRight className="w-3.5 h-3.5 flex-shrink-0 text-gray-400" aria-hidden="true" />}
                         {task.key && <span className="text-xs font-semibold text-gray-400 flex-shrink-0">{task.key}</span>}
                         <span className="text-sm font-medium text-gray-900">{task.title}</span>
                         <ProjectBadge name={projectNameForTask(task)} />
