@@ -580,13 +580,13 @@ const AgentManager = () => {
       {loading ? (
         <div className="bg-white rounded-xl border border-dashed border-gray-200"><PageLoader label={t('agentManager.scanningClusterForAgentNodes')} /></div>
       ) : visibleAgents.length === 0 && agentQuery.trim() ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-dashed border-gray-200">
+        <div className="ah-empty py-16 text-center bg-white rounded-xl border border-dashed border-gray-200">
           <p className="text-sm text-gray-500">{t('agentManager.noAgentsMatch', { query: agentQuery.trim() })}</p>
         </div>
       ) : visibleAgents.length === 0 && orderedAgents.length > 0 ? (
         // Every agent here is a system one and the filter is off: say so, or
         // the page reads as an empty fleet.
-        <div className="py-16 text-center bg-white rounded-xl border border-dashed border-gray-200">
+        <div className="ah-empty py-16 text-center bg-white rounded-xl border border-dashed border-gray-200">
           <p className="text-sm text-gray-500">{t('agentManager.allHiddenBySystemFilter')}</p>
           <button
             onClick={() => toggleSystem(true)}

@@ -189,7 +189,7 @@ function ReviewableTab({
   return (
     <div className="space-y-2">
       {visible.length === 0 ? (
-        <p className="text-sm text-gray-400 py-8 text-center">{emptyText}</p>
+        <p className="ah-empty text-sm text-gray-400 py-8 text-center">{emptyText}</p>
       ) : visible.map((item) => (
         <ReviewableRow
           key={item.id}

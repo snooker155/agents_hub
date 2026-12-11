@@ -586,7 +586,7 @@ export default function InstanceDetail() {
         // The conversation as the Chat page draws one, in the view chosen there.
         <div>
           {!journal.length && !liveMessages.length ? (
-            <div className="mt-3 bg-white border border-gray-200 rounded-xl py-8 text-center text-sm text-gray-400">{t('instanceDetail.emptyTimeline')}</div>
+            <div className="ah-empty mt-3 bg-white border border-gray-200 rounded-xl py-8 text-center text-sm text-gray-400">{t('instanceDetail.emptyTimeline')}</div>
           ) : (
             <AgentTranscript
               messages={[...journal, ...liveMessages]}
@@ -634,7 +634,7 @@ export default function InstanceDetail() {
                 </tr>
               ))}
               {!(runs.items || []).length && (
-                <tr><td colSpan={5} className="px-3 py-8 text-center text-sm text-gray-400">
+                <tr><td colSpan={5} className="ah-empty-cell px-3 py-8 text-center text-sm text-gray-400">
                   {t('instanceDetail.runs.empty')}
                 </td></tr>
               )}

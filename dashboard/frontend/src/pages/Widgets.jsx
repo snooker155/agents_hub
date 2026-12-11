@@ -147,7 +147,7 @@ export default function Widgets() {
       {loading ? (
         <div className="bg-white rounded-xl border border-gray-200"><PageLoader /></div>
       ) : widgets.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 text-center py-16 px-6">
+        <div className="ah-empty bg-white rounded-xl border border-gray-200 text-center py-16 px-6">
           <MessageSquareCode className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-700 text-sm font-medium">{t('widgets.empty')}</p>
           <p className="text-gray-500 text-sm mt-1">{t('widgets.emptyHint')}</p>

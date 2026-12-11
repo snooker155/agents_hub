@@ -376,7 +376,7 @@ const AgentFlows = () => {
               <PageLoader size="sm" label={t('agentFlows.loadingFlows')} />
             </div>
           ) : visibleFlows.length === 0 ? (
-            <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+            <div className="ah-empty flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
               <GitBranch className="h-9 w-9 text-slate-300" />
               <div className="space-y-1">
                 <div className="text-sm font-semibold text-slate-900">{t('agentFlows.noFlowsYet')}</div>

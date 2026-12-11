@@ -211,7 +211,7 @@ export default function Teams() {
       )}
 
       {teams.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
+        <div className="ah-empty bg-white rounded-xl border border-gray-200 p-10 text-center">
           <UsersRound className="w-8 h-8 text-gray-300 mx-auto mb-3" />
           <p className="text-sm text-gray-500 max-w-md mx-auto">
             {t('teams.emptyState')}

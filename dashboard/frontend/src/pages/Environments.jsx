@@ -574,7 +574,7 @@ export default function Environments() {
       {loading ? (
         <div className="bg-white rounded-xl border border-gray-200"><PageLoader /></div>
       ) : environments.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 text-center py-16">
+        <div className="ah-empty bg-white rounded-xl border border-gray-200 text-center py-16">
           <Container className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500 text-sm">{t('environments.noEnvironments')}</p>
         </div>

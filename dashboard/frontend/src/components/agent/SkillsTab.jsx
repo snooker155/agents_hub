@@ -64,7 +64,7 @@ export default function SkillsTab() {
 
           {/* ── Skills list ── */}
           {!selectedWorkspace ? (
-            <div className="bg-white rounded-xl border border-gray-200 p-10 text-center shadow-sm">
+            <div className="ah-empty bg-white rounded-xl border border-gray-200 p-10 text-center shadow-sm">
               <BookOpen className="w-8 h-8 text-gray-300 mx-auto mb-3" />
               <p className="text-sm text-gray-500">{t('agentDetails.selectAWorkspaceToView')}</p>
             </div>

@@ -66,7 +66,7 @@ function IndexedFilesTab({ memories }) {
       {/* Table */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-12 text-center">
+          <div className="ah-empty p-12 text-center">
             <FileSearch className="w-12 h-12 text-gray-200 mx-auto mb-3" />
             <p className="text-gray-400 text-sm">
               {ragFiles.length === 0 ? t('memoryManager.noRagIndexedFiles') : t('memoryManager.noFilesMatchFilters')}

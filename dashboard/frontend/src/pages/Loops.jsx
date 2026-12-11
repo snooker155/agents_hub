@@ -89,7 +89,7 @@ export default function Loops() {
       />
 
       {loaded && loops.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-10 text-center text-sm text-gray-500">
+        <div className="ah-empty bg-white rounded-xl border border-gray-200 p-10 text-center text-sm text-gray-500">
           {t('loops.noLoopsYet')}
         </div>
       ) : (

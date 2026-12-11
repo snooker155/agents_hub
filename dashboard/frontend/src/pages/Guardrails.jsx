@@ -94,7 +94,7 @@ export default function Guardrails() {
       {loading ? (
         <div className="bg-white rounded-xl border border-gray-200"><PageLoader /></div>
       ) : guardrails.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 text-center py-16">
+        <div className="ah-empty bg-white rounded-xl border border-gray-200 text-center py-16">
           <ShieldCheck className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500 text-sm">{t('guardrails.noGuardrails')}</p>
         </div>

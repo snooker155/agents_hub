@@ -513,7 +513,7 @@ function SessionMessagesGraph({
 
   if (!messages.length) {
     return (
-      <div className="bg-white border border-gray-200 rounded-xl text-center py-10">
+      <div className="ah-empty bg-white border border-gray-200 rounded-xl text-center py-10">
         <MessageSquare className="w-8 h-8 text-gray-300 mx-auto mb-2" />
         <p className="text-sm text-gray-500">{t('sessionDetails.noMessagesInThisSession')}</p>
       </div>

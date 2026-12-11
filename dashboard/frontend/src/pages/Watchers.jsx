@@ -253,7 +253,7 @@ export default function Watchers() {
       {error && <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2 mb-4">{error}</p>}
 
       {rows.length === 0 ? (
-        <div className="bg-white rounded-lg shadow-md p-10 text-center text-sm text-gray-500">
+        <div className="ah-empty bg-white rounded-lg shadow-md p-10 text-center text-sm text-gray-500">
           <RadioTower className="w-8 h-8 mx-auto mb-3 text-gray-300" />
           {t('watchers.empty')}
         </div>

@@ -795,7 +795,7 @@ export default function TaskBoard({
         /* ── LIST VIEW on a phone: a row per task, with what the table has in
            columns folded under the title, so nothing runs past the screen. ── */
         topLevelWithProgress.length === 0 ? (
-          <div className="text-sm text-gray-400">{t('taskBoard.noTasksFound')}</div>
+          <div className="ah-empty text-sm text-gray-400">{t('taskBoard.noTasksFound')}</div>
         ) : (
           <div className="bg-white border-y border-gray-200 divide-y divide-gray-100" data-testid="task-list-phone">
             {topLevelWithProgress.map((task) => {
@@ -884,7 +884,7 @@ export default function TaskBoard({
             <tbody className="bg-white divide-y divide-gray-200">
               {topLevelWithProgress.length === 0 ? (
                 <tr>
-                  <td colSpan={showWorkspaceColumn ? 9 : 8} className="px-6 py-10 text-center text-gray-400">{t('taskBoard.noTasksFound')}</td>
+                  <td colSpan={showWorkspaceColumn ? 9 : 8} className="ah-empty-cell px-6 py-10 text-center text-gray-400">{t('taskBoard.noTasksFound')}</td>
                 </tr>
               ) : (
                 topLevelWithProgress.map(task => (

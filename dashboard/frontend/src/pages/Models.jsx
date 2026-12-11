@@ -809,7 +809,7 @@ function UsageTab() {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">{t('models.noUsageRecordedForThis')}</td></tr>
+              <tr><td colSpan={9} className="ah-empty-cell px-4 py-8 text-center text-gray-400">{t('models.noUsageRecordedForThis')}</td></tr>
             ) : rows.map((r) => {
               const cfg = providerConfig(r.provider);
               return (

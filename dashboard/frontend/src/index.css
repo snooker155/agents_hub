@@ -647,6 +647,50 @@ html.dark .react-flow__minimap-mask {
   .ah-loader__core { animation-duration: var(--ah-unfold), 4s; }
 }
 
+/* ── an empty list on a phone ────────────────────────────────────────────────
+ * On a wide screen a list with nothing in it says so in a card of its own,
+ * where the list would stand. On a phone that card is a box around one line
+ * of text at the top of an otherwise blank screen: there the message stands
+ * in the middle of the screen with no box at all (.ah-empty on the block
+ * that holds it). The card that held nothing but the message goes with it.
+ * A table says it in a cell (.ah-empty-cell): the cell takes the same room,
+ * the table's head row is not drawn over nothing, and the card around the
+ * table goes too. The query is the `phone:` variant's (tailwind.config.js).
+ */
+@media (max-width: 639px), (max-height: 500px) and (pointer: coarse) {
+  .ah-empty {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    /* The screen less what a page has above its list (the top bar, tabs, a
+       toolbar): the middle of this is near the middle of the screen. */
+    min-height: 60vh;
+    min-height: calc(100dvh - 14rem);
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  td.ah-empty-cell {
+    height: 60vh;
+    height: calc(100dvh - 14rem);
+    vertical-align: middle;
+  }
+  table:has(td.ah-empty-cell) thead {
+    display: none;
+  }
+  :has(> .ah-empty:only-child),
+  :has(> table td.ah-empty-cell),
+  :has(> div > table td.ah-empty-cell),
+  table:has(td.ah-empty-cell),
+  table:has(td.ah-empty-cell) tbody {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+}
+
 /* ── a page's tabs on a phone ────────────────────────────────────────────────
  * A page's own row of tabs (PAGE_TABS in components/PageTabs.jsx) is, on a
  * phone, one solid block across the foot of the screen, from edge to edge,

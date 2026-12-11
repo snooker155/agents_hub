@@ -238,6 +238,16 @@ turns that section into the next release.
   `src/components/tabClass.js`), where each page spelled its own; the two
   halves of a column's header (a flow run's Process and History) lost their
   underline too.
+- On a phone an empty list says so in the middle of the screen, with no
+  card around the message. The card a wide screen draws where the list
+  would stand was, on a phone, a box around one line at the top of a blank
+  screen. One rule for the pages' lists (`.ah-empty` in `src/index.css`,
+  and `.ah-empty-cell` for a list that is a table, whose head row is not
+  drawn over nothing): agents, teams, loops, flows, projects, sessions,
+  messages, plans, automations, widgets, connections, environments,
+  guardrails, watchers, MCP servers, services, instances, the marketplace,
+  skills, artifacts, tools, the registry, the playground, and the lists of
+  chats and workspaces.
 - On a phone a page's tabs are one solid block across the foot of the
   screen, from edge to edge, cut into buttons by vertical lines, each with its icon over its
   name, within the thumb's reach; they were a row under the top bar. As

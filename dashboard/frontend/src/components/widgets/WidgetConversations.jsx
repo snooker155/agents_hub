@@ -120,7 +120,7 @@ export default function WidgetConversations({ widget }) {
   }
   if (!threads.length) {
     return (
-      <div className="text-center py-12 text-sm text-gray-500">
+      <div className="ah-empty text-center py-12 text-sm text-gray-500">
         <MessagesSquare className="w-8 h-8 text-gray-300 mx-auto mb-2" />
         {t('widgets.conversations.empty')}
       </div>

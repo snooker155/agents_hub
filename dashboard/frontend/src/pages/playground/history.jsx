@@ -379,7 +379,7 @@ export function RunHistory({
   const { t } = useI18n();
   if (!runs.length) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-10 text-center text-base text-gray-500">
+      <div className="ah-empty bg-white rounded-xl border border-gray-200 p-10 text-center text-base text-gray-500">
         {empty || t('playground.noRunsYet')}
       </div>
     );

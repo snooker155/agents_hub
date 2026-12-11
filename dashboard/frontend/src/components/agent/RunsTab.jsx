@@ -36,7 +36,7 @@ export default function RunsTab() {
                 <tbody className="bg-white divide-y divide-gray-200">
                   {runs.items.length === 0 ? (
                     <tr>
-                      <td colSpan="6" className="px-4 py-8 text-center text-gray-500 italic">{t('agentDetails.noRunLogsFoundFor')}</td>
+                      <td colSpan="6" className="ah-empty-cell px-4 py-8 text-center text-gray-500 italic">{t('agentDetails.noRunLogsFoundFor')}</td>
                     </tr>
                   ) : runs.items.map((run) => {
                     const source = runSource(run);

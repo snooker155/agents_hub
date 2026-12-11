@@ -218,7 +218,7 @@ export default function ProjectManager() {
       {loading ? (
         <PageLoader label={t('projectManager.loading')} />
       ) : filtered.length === 0 ? (
-        <div className="text-center py-16 text-gray-400">
+        <div className="ah-empty text-center py-16 text-gray-400">
           <FolderGit2 className="w-12 h-12 mx-auto mb-3 opacity-30" />
           <p className="font-medium">{t('projectManager.noProjectsYet')}</p>
           <p className="text-sm mt-1">{t('projectManager.createYourFirstProjectTo')}</p>

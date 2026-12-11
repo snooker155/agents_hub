@@ -109,7 +109,7 @@ const ToolsExplorer = () => {
       ) : error ? (
         <div className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-4">{error}</div>
       ) : tools.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center bg-gray-50 rounded-xl border border-dashed border-gray-200 text-gray-500 p-12 text-center">
+        <div className="ah-empty flex-1 flex flex-col items-center justify-center bg-gray-50 rounded-xl border border-dashed border-gray-200 text-gray-500 p-12 text-center">
           <Box className="w-12 h-12 mb-4 opacity-30" />
           <p className="font-medium text-gray-700">{t('toolsExplorer.emptyTitle')}</p>
           <p className="text-sm mt-1 max-w-md">{t('toolsExplorer.emptyHint')}</p>

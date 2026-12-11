@@ -754,7 +754,7 @@ export default function Plan() {
         <div className="bg-white rounded-xl border border-gray-200"><PageLoader /></div>
       ) : tab === 'jobs' ? (
         visibleJobs.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-200 text-center py-16">
+          <div className="ah-empty bg-white rounded-xl border border-gray-200 text-center py-16">
             <CalendarClock className="w-10 h-10 text-gray-300 mx-auto mb-3" />
             <p className="text-gray-500 text-sm">{t('plan.nothingScheduled')}</p>
             <p className="text-gray-400 text-xs mt-1">
@@ -884,7 +884,7 @@ export default function Plan() {
         )
       ) : (
         notifications.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-200 text-center py-16">
+          <div className="ah-empty bg-white rounded-xl border border-gray-200 text-center py-16">
             <Bell className="w-10 h-10 text-gray-300 mx-auto mb-3" />
             <p className="text-gray-500 text-sm">{t('plan.noNotificationsYet')}</p>
             <p className="text-gray-400 text-xs mt-1">{t('plan.scheduledRemindersAndFiredJobs')}</p>

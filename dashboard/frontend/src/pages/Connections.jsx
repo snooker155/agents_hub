@@ -189,7 +189,7 @@ function EmptyState({ onCreate }) {
     { key: 'watch', icon: Link2, to: '/agents' },
   ];
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-8 text-center">
+    <div className="ah-empty bg-white border border-gray-200 rounded-xl p-8 text-center">
       <Workflow className="w-8 h-8 text-indigo-400 mx-auto mb-3" />
       <h3 className="text-base font-semibold text-gray-800 mb-1">{t('connections.emptyTitle')}</h3>
       <p className="text-sm text-gray-500 mb-6">{t('connections.emptyBody')}</p>

@@ -29,7 +29,7 @@ export default function SessionsTab() {
           <tbody className="bg-white divide-y divide-gray-200">
             {sessions.items.length === 0 ? (
               <tr>
-                <td colSpan="5" className="px-4 py-8 text-center text-gray-500 italic">{t('agentDetails.sessionsTab.empty')}</td>
+                <td colSpan="5" className="ah-empty-cell px-4 py-8 text-center text-gray-500 italic">{t('agentDetails.sessionsTab.empty')}</td>
               </tr>
             ) : sessions.items.map((s) => (
               <tr key={s.session_id} className="hover:bg-gray-50">

@@ -1257,7 +1257,7 @@ export default function Artifacts() {
           {loading && shownFiles.length === 0 && shownViews.length === 0 ? (
             <PageLoader size="sm" />
           ) : shownFiles.length === 0 && shownViews.length === 0 ? (
-            <div className="text-center py-12">
+            <div className="ah-empty text-center py-12">
               <FileText className="w-10 h-10 text-gray-300 mx-auto mb-3" />
               <p className="text-sm text-gray-500">{q || source ? t('files.noMatches') : t('artifacts.empty')}</p>
             </div>

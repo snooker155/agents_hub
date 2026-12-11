@@ -172,7 +172,7 @@ export default function Services() {
         {loading && !items.length ? (
           <PageLoader label={t('services.loading')} />
         ) : !items.length ? (
-          <div className="p-8 text-center">
+          <div className="ah-empty p-8 text-center">
             <Cpu className="w-8 h-8 text-gray-300 mx-auto mb-2" />
             <div className="text-sm text-gray-500">{t('services.empty.title')}</div>
             <div className="text-xs text-gray-400 mt-1">{t('services.empty.hint')}</div>

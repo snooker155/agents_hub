@@ -197,7 +197,7 @@ const Marketplace = () => {
         <div className="bg-white rounded-xl border border-dashed border-gray-200"><PageLoader label={t('marketplace.loadingMarketplace')} /></div>
       ) : tab === 'kits' ? (
         visibleKits.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
+          <div className="ah-empty flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
             <Package className="w-10 h-10 text-gray-300 mb-3" />
             <p className="text-gray-500 font-medium">
               {query ? t('marketplace.kits.noMatch') : t('marketplace.kits.none')}
@@ -212,7 +212,7 @@ const Marketplace = () => {
         )
       ) : tab === 'flows' ? (
         visibleFlows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
+          <div className="ah-empty flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
             <GitBranch className="w-10 h-10 text-gray-300 mb-3" />
             <p className="text-gray-500 font-medium">
               {query ? t('marketplace.noFlowsMatch') : t('marketplace.noFlowsPublished')}
@@ -295,7 +295,7 @@ const Marketplace = () => {
           </div>
         )
       ) : visible.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
+        <div className="ah-empty flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
           <Store className="w-10 h-10 text-gray-300 mb-3" />
           <p className="text-gray-500 font-medium">
             {query ? t('marketplace.noAgentsMatch') : t('marketplace.noAgentsPublished')}

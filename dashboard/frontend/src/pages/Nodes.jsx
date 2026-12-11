@@ -345,7 +345,7 @@ export default function Nodes() {
       {nodes.length > 0 && <PoolCard />}
 
       {nodes.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-500">
+        <div className="ah-empty rounded-xl border border-dashed border-gray-200 p-8 text-center text-sm text-gray-500">
           {t('nodes.empty')}
         </div>
       ) : (

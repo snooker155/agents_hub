@@ -399,7 +399,7 @@ export default function InstanceList({
         {loading && !items.length ? (
           <div className="p-8 text-center text-sm text-gray-400">{t('instances.loading')}</div>
         ) : !items.length ? (
-          <div className="p-8 text-center">
+          <div className="ah-empty p-8 text-center">
             <Activity className="w-8 h-8 text-gray-300 mx-auto mb-2" />
             {chips.length > 0 && (counts.total ?? 0) > 0 ? (
               <>

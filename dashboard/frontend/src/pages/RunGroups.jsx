@@ -214,7 +214,7 @@ export default function RunGroups() {
         {loading && !groups.length ? (
           <div className="bg-white rounded-xl border border-gray-200"><PageLoader /></div>
         ) : groups.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-200 text-center py-16">
+          <div className="ah-empty bg-white rounded-xl border border-gray-200 text-center py-16">
             <Layers className="w-10 h-10 text-gray-300 mx-auto mb-3" />
             <p className="text-gray-500 text-sm">{t('runGroups.noGroupsFound')}</p>
             <p className="text-gray-400 text-xs mt-1">{t('runGroups.noGroupsHint')}</p>

@@ -565,7 +565,7 @@ export default function Mcp() {
       {loading ? (
         <PageLoader label={t('mcp.loading')} />
       ) : servers.length === 0 ? (
-        <div className="bg-white border border-gray-200 rounded-xl p-8 text-center">
+        <div className="ah-empty bg-white border border-gray-200 rounded-xl p-8 text-center">
           <Plug className="w-8 h-8 text-indigo-400 mx-auto mb-3" />
           <h3 className="text-base font-semibold text-gray-800 mb-1">{t('mcp.emptyTitle')}</h3>
           <p className="text-sm text-gray-500 max-w-xl mx-auto">{t('mcp.emptyBody')}</p>

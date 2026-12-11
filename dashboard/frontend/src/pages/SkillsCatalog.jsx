@@ -445,7 +445,7 @@ const SkillsCatalog = () => {
         <div className="bg-white rounded-xl border border-dashed border-gray-200"><PageLoader label={t('skillsCatalog.loadingSkills')} /></div>
       ) : tab === 'workspace' ? (
         visibleMine.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
+          <div className="ah-empty flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
             <GraduationCap className="w-10 h-10 text-gray-300 mb-3" />
             <p className="text-gray-500 font-medium">
               {query ? t('skillsCatalog.noSkillsMatch') : t('skillsCatalog.noSkillsInWorkspace', { workspace })}
@@ -619,7 +619,7 @@ const SkillsCatalog = () => {
           </div>
         )
       ) : visibleGlobal.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
+        <div className="ah-empty flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-gray-200">
           <Globe2 className="w-10 h-10 text-gray-300 mb-3" />
           <p className="text-gray-500 font-medium">
             {query ? t('skillsCatalog.noSkillsMatch') : t('skillsCatalog.noSkillsPublished')}
