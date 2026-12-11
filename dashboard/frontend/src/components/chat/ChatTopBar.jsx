@@ -111,14 +111,14 @@ export default function ChatTopBar() {
     selectedFlow, selectedProject, selectedTeam, selectedWorkspace, setArtifactsOpen,
     setConversations, setProcessOpen, setSelectedAgent, setSelectedFlow, setSelectedProject,
     setSelectedTeam, setTargetMode, setViewMode, t, targetMode, teams, viewMode, setListOpen, visibleConversations,
-    setAttachMenuOpen,
+    setAttachMenuOpen, listOpen,
   } = useChatPage();
   const answers = targetName({ flows, selectableAgents, selectedAgent, selectedFlow, selectedTeam, targetMode, teams });
   // On a phone the app's leading button opens the list of chats (phoneNav.js).
   const chatsLabel = t('chat.chats');
   const chatsLead = useMemo(
-    () => ({ onClick: () => setListOpen(true), label: chatsLabel, icon: PanelLeftOpen }),
-    [chatsLabel, setListOpen],
+    () => ({ onClick: () => setListOpen(true), label: chatsLabel, icon: PanelLeftOpen, open: Boolean(listOpen) }),
+    [chatsLabel, setListOpen, listOpen],
   );
   const AnswersIcon = targetMode === 'flow' ? Workflow : targetMode === 'team' ? UsersRound : Bot;
   const isBuild = viewMode === 'build';

@@ -233,6 +233,12 @@ turns that section into the next release.
 
 ### Changed
 
+- On a phone a swipe from the screen's left edge to the right opens a
+  drawer: the page's own first, where it has one (the Chat page's list of
+  chats, the Workspaces page's list), and the app's menu on the next swipe;
+  on a page with no drawer of its own, the menu at once. From the edge
+  only, so a sideways scroll of something on the page is not taken for it
+  (`useEdgeSwipe` and `nextDrawer` in `components/phoneNav.js`).
 - On a phone the form that makes a task is the whole screen, with its
   buttons at the foot; it was a card over the page.
 - On a phone the task board's list view is a row per task: status and key,

@@ -32,7 +32,7 @@ import NoWorkspaceScreen from './NoWorkspaceScreen';
 import AccountMenu from './AccountMenu';
 import { PHONE_QUERY } from '../lib/phone';
 import { PhoneTitleSlot } from './phoneTitleSlot';
-import { useAppMenuOpener, useCurrentPhoneLead } from './phoneNav';
+import { nextDrawer, useAppMenuOpener, useCurrentPhoneLead, useEdgeSwipe } from './phoneNav';
 
 const SIDEBAR_COLLAPSED_KEY = 'agents_hub_sidebar_collapsed';
 // The project mark, also the browser tab icon (index.html); served from public/.
@@ -115,6 +115,14 @@ const Layout = ({ children }) => {
   const phoneLead = useCurrentPhoneLead();
   const openMenuDrawer = useCallback(() => setDrawerOpen(true), []);
   useAppMenuOpener(openMenuDrawer);
+  // A swipe from the left edge to the right opens a drawer: the page's own
+  // first, the app's menu on the next swipe, or at once where the page has
+  // none (phoneNav.js).
+  useEdgeSwipe(() => {
+    const which = nextDrawer({ menuOpen: drawerOpen, pageLead: phoneLead });
+    if (which === 'page') phoneLead.onClick();
+    else if (which === 'menu') setDrawerOpen(true);
+  }, narrow);
   const sidebarCollapsed = narrow ? false : sidebarPref;
   const modelPickerRef = useRef(null);
   // Any navigation closes the drawer: adjust state while rendering rather
