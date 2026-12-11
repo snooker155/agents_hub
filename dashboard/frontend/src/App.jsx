@@ -35,7 +35,6 @@ const Mcp = lazy(() => import('./pages/Mcp'));
 const AgentDetails = lazy(() => import('./pages/AgentDetails'));
 const TaskDetails = lazy(() => import('./pages/TaskDetails'));
 const WorkspaceManager = lazy(() => import('./pages/WorkspaceManager'));
-const WorkspaceDetails = lazy(() => import('./pages/WorkspaceDetails'));
 const MemoryManager = lazy(() => import('./pages/MemoryManager'));
 const AgentFlows = lazy(() => import('./pages/AgentFlows'));
 const FlowEditor = lazy(() => import('./pages/FlowEditor'));
@@ -186,7 +185,9 @@ function AppRoutes() {
         <Route path="/web-logs" element={guard(<WebLogs />)} />
         <Route path="/tools" element={guard(<ToolsExplorer />)} />
         <Route path="/workspaces" element={guard(<WorkspaceManager />)} />
-        <Route path="/workspaces/:name" element={guard(<WorkspaceDetails />)} />
+        {/* The same page with that workspace open beside the list (kept mounted
+            when the address changes); on a phone, the workspace alone. */}
+        <Route path="/workspaces/:name" element={guard(<WorkspaceManager />)} />
         <Route path="/memory" element={guard(<MemoryManager />)} />
         <Route path="/flows" element={guard(<AgentFlows />)} />
         <Route path="/flows/:flowId" element={guard(<FlowRun />)} />

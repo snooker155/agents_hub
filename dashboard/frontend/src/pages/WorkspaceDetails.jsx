@@ -108,9 +108,14 @@ const parentDirPaths = (filePath) => {
   return dirs;
 };
 
-const WorkspaceDetails = () => {
+// `name` and `embedded` are given by the Workspaces page (WorkspaceManager.jsx),
+// which shows this page beside its list of workspaces: the list is the way
+// back there, so the page has no back link of its own. On its own (a phone,
+// where the list and the page are two screens) the name is the address's.
+const WorkspaceDetails = ({ name: givenName, embedded = false }) => {
   const { t } = useI18n();
-  const { name } = useParams();
+  const params = useParams();
+  const name = givenName ?? params.name;
   const navigate = useNavigate();
   // Deep-link support: ?tab=<tab>&file=<file id>. Chat replies link a file the
   // agent wrote straight to it (see common/entity_links.py); a link with a
@@ -674,7 +679,7 @@ const WorkspaceDetails = () => {
         icon={Folder}
         title={phone ? `${tabs.find((tab) => tab.id === activeTab)?.label || ''} - ${ws.name}` : ws.name}
         description={ws.path}
-        backTo="/workspaces"
+        backTo={embedded ? undefined : '/workspaces'}
         backLabel={t('workspaceDetails.workspaces')}
         // The task board's toolbar stands beside the title, where it changes
         // nothing below it: under the tabs it pushed the board a line or two

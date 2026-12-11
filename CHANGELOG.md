@@ -285,6 +285,28 @@ turns that section into the next release.
   `src/components/tabClass.js`), where each page spelled its own; the two
   halves of a column's header (a flow run's Process and History) lost their
   underline too.
+- The Workspaces page is a list of workspaces on the left, as the Chat page
+  has its chats, with the picked workspace's page beside it; it was a table
+  that led to a page of its own. The address still names the open workspace
+  (`/workspaces/<name>`). On a phone the list is a drawer, as the Chat
+  page's list of chats is: the leading button of the top bar opens it, and
+  the app's menu is opened from its heading.
+  First in the list is "All", which is not a workspace: one place for what
+  a person has across their workspaces, with four tabs. Tasks is the board
+  with every workspace's tasks and a workspace column; Projects, Files and
+  Artifacts list every project, every workspace's files (as the Artifacts
+  page lists them) and every view the agents built, a group per workspace:
+  the workspace's name is a band across the whole width of the page, with
+  nothing over it, which stays at the top while its rows scroll under it.
+  A file is a tile with its name and the icon of its kind (code, document,
+  image, data and so on, `components/files/fileType.js`); its path is the
+  tile's tooltip.
+  A file opens on its workspace's Files tab when it is in the workspace
+  folder, else in its panel on Artifacts; a view opens on its own page.
+  Agents, instructions and settings stay on each workspace's page. "All" is
+  what `/workspaces` shows beside the list when the address names no
+  workspace (`components/workspace/WorkspaceAll.jsx`); the `default`
+  workspace is a row like the others.
 - On a workspace's page and on "All", the task board's toolbar (search,
   project, subtasks, list or board, new task) stands beside the page's
   title. Under the tabs it took a line or two of its own, so the board

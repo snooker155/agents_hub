@@ -1,4 +1,12 @@
 export default {
+  allTitle: 'Alle',
+  allHint: 'Aufgaben, Projekte, Dateien und Artefakte aller Arbeitsbereiche',
+  allDescription: 'Alles, was Sie in Ihren Arbeitsbereichen haben, an einem Ort: Aufgaben, Projekte, Dateien und Artefakte. Agenten, Anweisungen und Einstellungen bleiben beim jeweiligen Arbeitsbereich.',
+  allArtifacts: 'Artefakte',
+  allNoProjects: 'Noch keine Projekte in einem Arbeitsbereich.',
+  allNoFiles: 'Noch keine Dateien in einem Arbeitsbereich.',
+  allNoArtifacts: 'Die Agenten haben noch nichts gebaut.',
+  allOpenWorkspace: 'Arbeitsbereich öffnen',
   workspaces: 'Workspaces',
   isolatedRootsForAgentsTasks: 'Isolierte Wurzeln für Agenten, Aufgaben und Dateien — wählen Sie oben eine aus, um die App einzugrenzen',
   loadingWorkspaces: 'Workspaces werden geladen…',

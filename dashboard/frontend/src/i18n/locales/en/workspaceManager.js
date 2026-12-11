@@ -1,4 +1,12 @@
 export default {
+  allTitle: 'All',
+  allHint: 'Tasks, projects, files and artifacts of every workspace',
+  allDescription: 'Everything you have across your workspaces, in one place: tasks, projects, files and artifacts. Agents, instructions and settings stay with each workspace.',
+  allArtifacts: 'Artifacts',
+  allNoProjects: 'No projects in any workspace yet.',
+  allNoFiles: 'No files in any workspace yet.',
+  allNoArtifacts: 'Nothing built by the agents yet.',
+  allOpenWorkspace: 'Open the workspace',
   workspaces: 'Workspaces',
   isolatedRootsForAgentsTasks: 'Isolated roots for agents, tasks and files — pick one in the top bar to scope the app',
   loadingWorkspaces: 'Loading workspaces...',
