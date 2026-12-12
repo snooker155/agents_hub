@@ -360,6 +360,8 @@ export default {
   delegationBlockedHint: 'Turn off the delegate named under the capability it brings, or lift the block for this agent above, and save again.',
   overrideTheGlobalModelSettings: 'Override the global model settings for this agent only.',
   modelSettingsSaved: 'Model settings saved',
+  modelAccessSettings: "Model & Access Settings",
+  fetchModels: "Fetch models",
   connectedNoModels: 'Connected but no models found.',
   connectionFailed: 'Connection failed.',
   dockerImages: 'Docker Images',

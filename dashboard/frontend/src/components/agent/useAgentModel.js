@@ -7,17 +7,34 @@
  *
  * The setters come back out because the page's own load fills this form from
  * the agent spec; everything else about it is this tab's business.
+ *
+ * `modelDirty` says whether the form differs from what is saved (the form as
+ * it was read, or as the last save left it): the tab offers Save only then.
+ * A message carries its kind, `ok` or `error`, so the tab colors it by what
+ * happened and not by its words, which are in the reader's language.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getAgentModel, getModelReasoning, getWorkspaceModelPolicy, testLocalModel, updateAgentModel } from '../../api';
 import { EMPTY_MODEL } from './constants';
+
+// The fields a save writes. A typed key is a change by itself: the stored one
+// is never read back, so the saved form's is always empty.
+const SAVED_FIELDS = ['provider', 'model', 'base_url', 'temperature', 'max_tokens', 'effort'];
+
+/** Whether `form` would save something `saved` does not already hold. */
+export function modelFormChanged(form, saved) {
+  if (String(form?.api_key || '').trim()) return true;
+  return SAVED_FIELDS.some((key) => String(form?.[key] ?? '') !== String(saved?.[key] ?? ''));
+}
 
 export function useAgentModel({ id, t, workspace }) {
   // Model config tab state
   const [modelForm, setModelForm] = useState(EMPTY_MODEL);
+  const [savedForm, setSavedForm] = useState(EMPTY_MODEL);
   const [modelHasApiKey, setModelHasApiKey] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
-  const [modelMessage, setModelMessage] = useState('');
+  const [message, setMessage] = useState({ text: '', kind: 'ok' });
+  const setModelMessage = useCallback((text, kind = 'ok') => setMessage({ text: text || '', kind }), []);
   const [modelShowKey, setModelShowKey] = useState(false);
   const [localModels, setLocalModels] = useState([]);   // fetched model list
   const [localModelsFetching, setLocalModelsFetching] = useState(false);
@@ -91,10 +108,13 @@ export function useAgentModel({ id, t, workspace }) {
       setModelHasApiKey(!!resp.data.has_api_key);
       setEffectiveEffort(resp.data.effective_effort || null);
       setModelForm(f => ({ ...f, api_key: '' }));
+      // What was sent is what is saved now.
+      setSavedForm({ ...modelForm, api_key: '' });
       setModelMessage(t('agentDetails.modelSettingsSaved'));
       setTimeout(() => setModelMessage(''), 3000);
     } catch (error) {
-      setModelMessage(error.response?.data?.detail || t('agentDetails.errors.save'));
+      const detail = error.response?.data?.detail;
+      setModelMessage(typeof detail === 'string' && detail ? detail : t('agentDetails.errors.save'), 'error');
     } finally {
       setModelSaving(false);
     }
@@ -107,7 +127,8 @@ export function useAgentModel({ id, t, workspace }) {
   if (formFor !== id) {
     setFormFor(id);
     setModelForm(EMPTY_MODEL);
-    setModelMessage('');
+    setSavedForm(EMPTY_MODEL);
+    setMessage({ text: '', kind: 'ok' });
     setEffectiveEffort(null);
   }
 
@@ -117,7 +138,7 @@ export function useAgentModel({ id, t, workspace }) {
         const d = r.data;
         setModelHasApiKey(!!d.has_api_key);
         setEffectiveEffort(d.effective_effort || null);
-        setModelForm({
+        const read = {
           provider: d.provider || 'inherit',
           model: d.model || '',
           api_key: '',
@@ -125,7 +146,9 @@ export function useAgentModel({ id, t, workspace }) {
           temperature: d.temperature != null ? String(d.temperature) : '',
           max_tokens: d.max_tokens != null ? String(d.max_tokens) : '',
           effort: d.effort || '',
-        });
+        };
+        setModelForm(read);
+        setSavedForm(read);
       })
       .catch(() => {});
   }, [id, workspace]);
@@ -149,7 +172,9 @@ export function useAgentModel({ id, t, workspace }) {
 
   return {
     modelForm, setModelForm, modelHasApiKey, setModelHasApiKey,
-    modelSaving, modelMessage, modelShowKey, setModelShowKey,
+    modelSaving, modelMessage: message.text, modelMessageKind: message.kind, setModelMessage,
+    modelDirty: modelFormChanged(modelForm, savedForm),
+    modelShowKey, setModelShowKey,
     localModels, localModelsFetching, localModelsError,
     handleFetchLocalModels, handleSaveModel,
     effectiveEffort, effortInfo, policy: workspace ? policy : null,

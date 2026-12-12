@@ -361,6 +361,8 @@ export default {
   delegationBlockedHint: 'Выключите делегата, названного под возможностью, которую он приносит, или снимите запрет для этого агента выше, и сохраните снова.',
   overrideTheGlobalModelSettings: 'Переопределить глобальные настройки модели только для этого агента.',
   modelSettingsSaved: 'Настройки модели сохранены',
+  modelAccessSettings: "Модель и доступ",
+  fetchModels: "Получить модели",
   connectedNoModels: 'Подключено, но моделей не найдено.',
   connectionFailed: 'Не удалось подключиться.',
   dockerImages: 'Docker-образы',

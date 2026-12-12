@@ -872,6 +872,14 @@ turns that section into the next release.
 
 ### Fixed
 
+- The Model tab of an agent said "saved" in red in every language but
+  English: the message was colored by whether its text held the word
+  "saved". It is green for what went through and red for what was refused.
+  **Save** there is offered only when the form differs from what is saved,
+  with "Unsaved changes" beside it, and its label is translated (it read
+  "Save" in every language). Removing a stored key said nothing: the tab
+  called a setter the page did not give it.
+
 - A command of a run in an agent container starts in the folder the run
   works in. Every `run_shell` and `run_commands` call of a project's or a
   coding task's run in docker mode ended `[Errno 2] No such file or

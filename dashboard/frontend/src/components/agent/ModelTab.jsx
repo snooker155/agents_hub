@@ -9,8 +9,8 @@ import { policyModels } from '../workspace/modelPolicy';
 export default function ModelTab() {
   const {
     customBackends, effectiveEffort, effortInfo, handleFetchLocalModels, handleSaveModel, id, localModels,
-    localModelsError, localModelsFetching, modelForm, modelHasApiKey, modelMessage,
-    modelSaving, modelShowKey, policy, setLocalModels, setLocalModelsError, setModelForm,
+    localModelsError, localModelsFetching, modelDirty, modelForm, modelHasApiKey, modelMessage,
+    modelMessageKind, modelSaving, modelShowKey, policy, setLocalModels, setLocalModelsError, setModelForm,
     setModelHasApiKey, setModelMessage, setModelShowKey, t,
   } = useAgentPage();
   // Under the workspace's model policy only its models can be chosen, and
@@ -31,24 +31,38 @@ export default function ModelTab() {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                <BrainCircuit className="w-5 h-5 text-indigo-600" /> Model & Access Settings
+                <BrainCircuit className="w-5 h-5 text-indigo-600" /> {t('agentDetails.modelAccessSettings')}
               </h3>
               <p className="text-sm text-gray-500 mt-1">
                 {t('agentDetails.overrideTheGlobalModelSettings')}
               </p>
             </div>
-            <button
-              onClick={handleSaveModel}
-              disabled={modelSaving}
-              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
-            >
-              {modelSaving ? <Loader className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              {modelSaving ? 'Saving…' : 'Save'}
-            </button>
+            {/* Save is offered once the form differs from what is saved, and
+                the note beside it says that it does. */}
+            <div className="flex items-center gap-3 shrink-0">
+              {modelDirty && !modelSaving && (
+                <span className="text-xs font-medium text-amber-600" data-testid="model-unsaved">
+                  {t('agentDetails.unsavedChanges')}
+                </span>
+              )}
+              <button
+                onClick={handleSaveModel}
+                disabled={modelSaving || !modelDirty}
+                data-testid="model-save"
+                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 disabled:hover:bg-indigo-600"
+              >
+                {modelSaving ? <Loader className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                {modelSaving ? t('common.saving') : t('common.save')}
+              </button>
+            </div>
           </div>
 
           {modelMessage && (
-            <div className={`rounded-lg px-4 py-2 text-sm ${modelMessage.includes('saved') ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+            <div
+              data-testid="model-message"
+              data-kind={modelMessageKind}
+              className={`rounded-lg px-4 py-2 text-sm ${modelMessageKind === 'error' ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-green-50 text-green-700 border border-green-200'}`}
+            >
               {modelMessage}
             </div>
           )}
@@ -167,7 +181,7 @@ export default function ModelTab() {
                       {localModelsFetching
                         ? <Loader className="w-4 h-4 animate-spin" />
                         : <Wifi className="w-4 h-4" />}
-                      Fetch models
+                      {t('agentDetails.fetchModels')}
                     </button>
                   )}
                 </div>
@@ -275,7 +289,7 @@ export default function ModelTab() {
                   onClick={() => {
                     updateAgentModel(id, { clear_api_key: true })
                       .then(r => { setModelHasApiKey(!!r.data.has_api_key); setModelMessage(t('agentDetails.apiKeyRemoved')); setTimeout(() => setModelMessage(''), 3000); })
-                      .catch(() => setModelMessage(t('agentDetails.errors.removeKey')));
+                      .catch(() => setModelMessage(t('agentDetails.errors.removeKey'), 'error'));
                   }}
                   className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1"
                 >

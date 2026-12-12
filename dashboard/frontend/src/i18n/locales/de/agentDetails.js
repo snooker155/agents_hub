@@ -360,6 +360,8 @@ export default {
   delegationBlockedHint: 'Schalten Sie den unter der Fähigkeit genannten Delegaten ab oder heben Sie die Sperre für diesen Agenten oben auf, und speichern Sie erneut.',
   overrideTheGlobalModelSettings: 'Die globalen Modelleinstellungen nur für diesen Agenten überschreiben.',
   modelSettingsSaved: 'Modelleinstellungen gespeichert',
+  modelAccessSettings: "Modell und Zugriff",
+  fetchModels: "Modelle abrufen",
   connectedNoModels: 'Verbunden, aber keine Modelle gefunden.',
   connectionFailed: 'Verbindung fehlgeschlagen.',
   dockerImages: 'Docker-Images',
