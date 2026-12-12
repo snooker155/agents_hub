@@ -57,6 +57,13 @@ A command the run starts (`run_shell`, `run_commands`) runs in `/workspace`,
 whichever folder is mounted there: the workspace's, a project's or a task's.
 A path in a command is relative to it, as a path given to a file tool is.
 
+`run_commands` of a task whose project has a
+[test environment](projects.md#the-test-environment) does not run in the
+run's container: the hub runs the list in a container of the project's
+image, with the task's repository mounted read-only, and the run reads the
+results back. Those containers are of the type `testenv` and are removed
+when their list is through or their task is closed.
+
 `local` mode has none of this fence: a command is a process on the hub's
 host, as the hub's user, with the hub's files and network in reach; only the
 secrets among its environment variables are taken out. A workspace whose

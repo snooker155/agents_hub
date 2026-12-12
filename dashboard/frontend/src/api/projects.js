@@ -157,3 +157,11 @@ export const deleteProjectFile = (id, ref) => api.delete(`/projects/${id}/files`
 export const importProjectFromRepo = (data) => api.post('/projects/import-from-repo', data);
 export const connectProjectRepo = (id, data) => api.post(`/projects/${id}/connect-repo`, data);
 export const syncProjectIssues = (id) => api.post(`/projects/${id}/sync-issues`);
+
+// A project's test environment (docs/projects.md, "The test environment"):
+// the image its install commands are built into, where its checks run, and
+// the batches of commands the agents ran there.
+export const getProjectTestEnv = (id) => api.get(`/projects/${id}/test-env`);
+export const buildProjectTestEnv = (id, rebuild = false) => api.post(`/projects/${id}/test-env/build`, { rebuild });
+export const removeProjectTestEnv = (id) => api.delete(`/projects/${id}/test-env`);
+export const stopProjectTestEnvJob = (id, jobId) => api.post(`/projects/${id}/test-env/jobs/${jobId}/stop`);

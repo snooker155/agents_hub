@@ -1099,6 +1099,14 @@ def _release_task_folder(task: Optional[Task]) -> None:
     (tasks.branch.release: no uncommitted work, every commit in the
     project's repository). A subtask's end leaves the folder: it is the
     whole tree's."""
+    if task is not None:
+        # Whatever of the task still runs in its project's test environment
+        # ends with it (tasks/test_env.py).
+        try:
+            from tasks import test_env
+            test_env.task_closed(task)
+        except Exception:  # noqa: BLE001 - housekeeping; the watchdog's sweep comes after
+            log.debug("test environment release failed for %s", task.id, exc_info=True)
     if task is None or task.parent_id or not (getattr(task, "git", None) or {}).get("folder"):
         return
     try:

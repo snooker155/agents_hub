@@ -45,6 +45,12 @@ def agents(monkeypatch):
              "researcher": ["read_file", "write_file"]}
     monkeypatch.setattr(registry, "get_agent",
                         lambda agent_id: SimpleNamespace(id=agent_id, tools=tools.get(agent_id, [])))
+    # No docker as far as these tests go, whatever the machine has: a project
+    # with install commands would otherwise get a test environment
+    # (tasks/test_env.py, tests/test_test_env.py), and the checks read here
+    # are the ones of a run without one.
+    from tasks import test_env
+    monkeypatch.setattr(test_env, "docker_ready", lambda: False)
 
 
 @pytest.fixture

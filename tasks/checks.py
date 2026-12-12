@@ -74,18 +74,40 @@ def instruction_section(task: Any, work_dir=None, *, reviewer: bool = False) -> 
         return ""
     lines = [f"{'=' * 60}", "THE PROJECT'S OWN CHECKS", f"{'=' * 60}",
              "A person wrote these commands for this project. Each starts in your working folder."]
-    if checks["setup"]:
+    # With a test environment the install commands are in its image already
+    # (tasks/test_env.py): the run is told so, and not to run them.
+    try:
+        from tasks import test_env
+        env_note = test_env.instruction_note(task)
+    except Exception:  # noqa: BLE001 - no note: the instruction reads as without an environment
+        log.debug("test environment note failed for task %s", getattr(task, "id", None), exc_info=True)
+        env_note = ""
+    if env_note:
+        lines.append(env_note)
+    elif checks["setup"]:
         lines.append("They install what the checks need:")
         lines.extend(f"  $ {c}" for c in checks["setup"])
     lines.append("The checks. Each has to exit 0:")
     lines.extend(f"  $ {c}" for c in checks["commands"])
-    if reviewer:
+    if reviewer and env_note:
+        lines.append(
+            "These are the commands of your one `run_commands` call: every check, each written "
+            "exactly as above. Add a command of your own only after them. The hub reads the result "
+            "of that call itself: unless every check exited 0 in it, a `reviewed` verdict is turned "
+            "into a block, so do not pass work whose check failed or did not run.")
+    elif reviewer:
         lines.append(
             "These are the commands of your one `run_commands` call: the install commands first, "
             "then every check, each written exactly as above. Add a command of your own only after "
             "them. The hub reads the result of that call itself: unless every check exited 0 in it, "
             "a `reviewed` verdict is turned into a block, so do not pass work whose check failed "
             "or did not run.")
+    elif env_note:
+        lines.append(
+            "Before you finish, run every check in one `run_commands` call (one approval for the "
+            "list). A check that does not exit 0 is yours to fix: the reviewer runs the same "
+            "commands, and the work is sent back to you while one of them fails. Do not weaken or "
+            "remove a check to make it pass.")
     else:
         lines.append(
             "Before you finish, run every check, in one `run_commands` call when you have that tool "

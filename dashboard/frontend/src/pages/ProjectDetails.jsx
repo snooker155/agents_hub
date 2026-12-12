@@ -12,6 +12,7 @@ import DeployPanel from '../components/projects/DeployPanel';
 import ReleasesPanel from '../components/projects/ReleasesPanel';
 import TrackerCard from '../components/projects/TrackerCard';
 import ChecksCard from '../components/projects/ChecksCard';
+import TestEnvCard from '../components/projects/TestEnvCard';
 import ChangedFileModal from '../components/projects/ChangedFileModal';
 import BranchModal from '../components/projects/BranchModal';
 import CommitChangesModal from '../components/projects/CommitChangesModal';
@@ -1247,6 +1248,8 @@ export default function ProjectDetails() {
             </div>
 
             <ChecksCard key={project.id} project={project} onSaved={(saved) => saved && setProject((p) => ({ ...p, ...saved }))} />
+            {/* Read again when the install commands change: they decide whether there is one. */}
+            <TestEnvCard key={`${project.id}:${(project.checks?.setup || []).join('\n')}`} project={project} />
 
             <TrackerCard projectId={project.id} workspace={project.workspace} />
 

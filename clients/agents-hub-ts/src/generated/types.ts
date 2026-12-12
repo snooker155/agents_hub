@@ -2325,6 +2325,10 @@ export type TelegramStatusResponse = {
   "source"?: string;
 };
 
+export type TestEnvBuildRequest = {
+  "rebuild"?: boolean;
+};
+
 export type TestLocalModelRequest = {
   "provider": string;
   "base_url": string;
@@ -4563,6 +4567,16 @@ export interface ApiPaths {
   };
   "/api/projects/{project_id}/tasks/generate": {
     post: { body: ProjectTasksChat | null; response: unknown };
+  };
+  "/api/projects/{project_id}/test-env": {
+    get: { response: unknown };
+    delete: { response: unknown };
+  };
+  "/api/projects/{project_id}/test-env/build": {
+    post: { body: TestEnvBuildRequest; response: unknown };
+  };
+  "/api/projects/{project_id}/test-env/jobs/{job_id}/stop": {
+    post: { response: unknown };
   };
   "/api/prompt-suggestions/{suggestion_id}/apply": {
     post: { body: ApplySuggestionIn | null; response: unknown };

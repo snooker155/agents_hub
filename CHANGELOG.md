@@ -15,6 +15,33 @@ turns that section into the next release.
 
 ### Added
 
+- A project's checks run in a test environment: an image with the project's
+  packages installed, built once and used by every task. A task's own copy
+  of the repository starts without packages, so every worker and reviewer
+  ran the install commands again, or skipped them and reported a check that
+  "did not start". For a project with install commands the hub now builds
+  `agents-hub-testenv:<project>-<key>` from the agents' base image, the
+  repository and those commands, at the first `run_commands` call that needs
+  it or with **Build now** on the new card **Test environment** of the
+  Repository tab, and again when the install commands or a file that names
+  packages change. `run_commands` of a task of the project runs there, in
+  one container for the list: the task's repository is mounted read-only and
+  its files are put over the installed tree, so a check sees the task's code
+  as it is with the image's packages, and nothing a command writes is kept
+  (`run_shell` still runs in the run's own folder). The worker and the
+  reviewer are told so and are not given the install commands to run. A
+  build that fails is on the card with its error and the end of its log,
+  and the call that needed it says why and runs in the run's folder.
+  Every list of commands run there is on record with its task, its agent
+  and its container, and can be stopped from the card; a container ends by
+  itself when its commands' time is over, is removed when its task is done
+  or deleted, and the watchdog removes one whose list is over or stopped
+  reporting (`tasks/test_env.py`, docs/projects.md, "The test environment";
+  `GET /api/projects/{id}/test-env`, `POST .../test-env/build`,
+  `DELETE .../test-env`, `POST .../test-env/jobs/{job_id}/stop`). The tool
+  side of this is in the agent image: rebuild the base image on the
+  Containers page.
+
 - A comment on a task can name an agent with `@` and start it on the task at
   once. Typing `@` in the comment box of the History tab opens the list of
   the workspace's agents, as the chat's composer does; with an agent named,

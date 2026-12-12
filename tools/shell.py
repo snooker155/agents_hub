@@ -401,6 +401,70 @@ def _clip_result(text: str) -> str:
     return f"{text[:head]}\n...[{len(text) - _BATCH_OUTPUT} characters left out]...\n{text[-tail:]}"
 
 
+#: How often the tool asks how a batch in a test environment is doing.
+_ENV_POLL_SECONDS = 2.0
+#: How many of those questions in a row may go unanswered before it gives up.
+_ENV_POLL_MISSES = 30
+
+
+def _test_env_batch(commands: List[str], timeout: int) -> Optional[tuple]:
+    """Run ``commands`` in the test environment of the task's project
+    (tasks/test_env.py): ``(results, note)``, each result as ``run_shell``
+    writes one, or None when the run has no task, its project has no test
+    environment, or the environment could not be used at all, in which case
+    ``note`` of ``(None, note)`` says why and the commands run where the run
+    works.
+
+    The batch is a job the hub runs (a run in a container has no docker):
+    this starts it and reads it back until it is over."""
+    import time
+    from common.agent_context import current_agent_id, current_task_id
+    task_id = str(current_task_id.get() or os.environ.get("AGENT_TASK_ID") or "")
+    if not task_id:
+        return None
+    try:
+        from tasks import test_env
+        started = test_env.start_for_agent(
+            task_id, list(commands), timeout, agent_id=str(current_agent_id.get() or ""),
+            run_id=str(os.environ.get("AGENT_RUN_ID") or ""))
+    except Exception:  # noqa: BLE001 - no test environment to ask: the commands run here
+        log.debug("test environment unavailable", exc_info=True)
+        return None
+    if not isinstance(started, dict) or not started.get("ok"):
+        return None
+    job_id = str(started.get("job_id") or "")
+    deadline = time.monotonic() + test_env.BUILD_TIMEOUT + test_env.SYNC_TIMEOUT + timeout * len(commands) + 120
+    state: dict = {"state": "queued", "results": []}
+    misses = 0
+    while time.monotonic() < deadline:
+        time.sleep(_ENV_POLL_SECONDS)
+        try:
+            state = test_env.job_for_agent(task_id, job_id) or {}
+            misses = 0
+        except Exception:  # noqa: BLE001 - one question lost; the batch goes on
+            misses += 1
+            if misses >= _ENV_POLL_MISSES:
+                state = {**state, "state": "failed", "error": "the hub stopped answering about the batch"}
+                break
+            continue
+        if state.get("state") in ("done", "failed", "stopped"):
+            break
+    else:
+        state = {**state, "state": "failed", "error": "the batch did not end in time"}
+    results = [str(r) for r in state.get("results") or []][:len(commands)]
+    error = str(state.get("error") or "")
+    image = str(state.get("image") or "")
+    if state.get("state") != "done" and not results and state.get("code") in ("no_image", "no_container"):
+        return None, ("The project's test environment could not be used: " + (error or "no reason given")
+                      + "\nThe commands ran in your working folder instead, where the project's "
+                        "packages may be missing.")
+    while len(results) < len(commands):
+        results.append("exit_code: -1\nerror: not run: " + (error or "the batch ended early"))
+    return results, ("Run in the project's test environment" + (f" (image {image})" if image else "")
+                     + ": its packages are installed there, and the commands ran on a copy of the "
+                       "repository as it is in your working folder, so nothing they wrote is kept.")
+
+
 @tool("run_commands", args_schema=RunCommandsInput)
 def run_commands(commands: List[str], timeout: Optional[int] = DEFAULT_TIMEOUT) -> str:
     """Run a list of shell commands in the agent workspace, one after another, and return every result.
@@ -413,6 +477,10 @@ def run_commands(commands: List[str], timeout: Optional[int] = DEFAULT_TIMEOUT) 
     Every command runs, also after one that failed, the way the checks of a CI
     run do, and each has its own exit code: 0 = success, anything else = failure.
     A command that timed out or was not found verified nothing.
+
+    In a task of a project with a test environment the commands run there: on
+    a copy of your working folder's repository, with the project's packages
+    installed. The result says so. Nothing a command writes there is kept.
     """
     wanted = [str(c).strip() for c in (commands or []) if str(c or "").strip()]
     if not wanted:
@@ -420,9 +488,19 @@ def run_commands(commands: List[str], timeout: Optional[int] = DEFAULT_TIMEOUT) 
     if len(wanted) > MAX_BATCH_COMMANDS:
         return (f"exit_code: -1\nerror: {len(wanted)} commands in one call, the limit is "
                 f"{MAX_BATCH_COMMANDS}. Nothing was run: send the ones the check needs.")
-    results = [run_shell.func(command, timeout) for command in wanted]
+    results, note = None, ""
+    from common import isolation
+    # An allowlist or an isolated workspace keeps its own fence: run_shell's.
+    if _shell_allowlist() is None and not isolation.current_isolated():
+        in_env = _test_env_batch(wanted, effective_timeout(timeout))
+        if in_env is not None:
+            results, note = in_env
+    if results is None:
+        results = [run_shell.func(command, timeout) for command in wanted]
     failed = sum(1 for r in results if not r.startswith("exit_code: 0"))
     summary = f"{len(wanted)} command(s) run: {len(wanted) - failed} exited 0, {failed} did not."
+    if note:
+        summary += "\n" + note
 
     def code(result: str) -> str:
         m = _EXIT_CODE.match(result)

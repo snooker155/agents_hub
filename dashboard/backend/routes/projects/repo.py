@@ -488,6 +488,69 @@ async def git_commit_route(project_id: str, payload: GitCommitRequest):
 
 # ─────────────────────────── BACKEND / SWAGGER ────────────────────────────
 
+# ───────────────────────── The test environment ──────────────────────────
+#
+# Where the project's checks run (tasks/test_env.py): an image with what the
+# install commands install, and the batches of commands the agents ran in it.
+
+class TestEnvBuildRequest(BaseModel):
+    # Build every layer again, also the ones docker has cached.
+    rebuild: bool = False
+
+
+def _project_or_404(project_id: str):
+    project = store().get(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+@router.get("/{project_id}/test-env")
+async def test_env_status(project_id: str):
+    """The project's test environment: whether it has one, the image and how
+    its build went (``state`` is none, building, ready or failed, with the
+    end of the build's log), the batches of commands run in it and the
+    containers the daemon has for it."""
+    from tasks import test_env
+    project = _project_or_404(project_id)
+    return await asyncio.to_thread(test_env.status, project)
+
+
+@router.post("/{project_id}/test-env/build", status_code=202)
+async def test_env_build(project_id: str, payload: TestEnvBuildRequest):
+    """Build the image now, from the project's own copy of the repository,
+    instead of at the first ``run_commands`` call that needs it. Answers at
+    once; GET the environment for progress."""
+    from tasks import test_env
+    project = _project_or_404(project_id)
+    started, why = await asyncio.to_thread(test_env.build_for_project, project, rebuild=payload.rebuild)
+    if not started:
+        raise HTTPException(status_code=409, detail=why)
+    return await asyncio.to_thread(test_env.status, project)
+
+
+@router.delete("/{project_id}/test-env")
+async def test_env_remove(project_id: str):
+    """Remove the environment: its running batches are stopped, its images
+    and its record removed. The next ``run_commands`` call builds it again."""
+    from tasks import test_env
+    _project_or_404(project_id)
+    return await asyncio.to_thread(test_env.remove, project_id)
+
+
+@router.post("/{project_id}/test-env/jobs/{job_id}/stop")
+async def test_env_stop_job(project_id: str, job_id: str):
+    """Stop one batch: its container is removed, and the agent that waits
+    for it reads that a person stopped it."""
+    from tasks import test_env
+    _project_or_404(project_id)
+    job = test_env.job_record(job_id)
+    if not job or str(job.get("project_id")) != str(project_id):
+        raise HTTPException(status_code=404, detail="No such batch")
+    await asyncio.to_thread(test_env.stop_job, job_id, "A person stopped the batch.")
+    return {"stopped": True}
+
+
 @router.get("/{project_id}/swagger-spec")
 async def get_swagger_spec(project_id: str, base_url: Optional[str] = Query(None)):
     """Fetch the OpenAPI JSON spec from the project's backend."""

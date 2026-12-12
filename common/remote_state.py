@@ -135,6 +135,7 @@ REMOTE_MODULES: Tuple[str, ...] = (
     "providers.catalog",
     "tasks.branch",
     "tasks.service",
+    "tasks.test_env",
     "teams.store",
     "tools.langchain_tools",
     "tools.permission_policy",

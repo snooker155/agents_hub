@@ -523,6 +523,13 @@ def _sweep_containers() -> None:
         refresh_registered_containers()
     except Exception:  # noqa: BLE001 - best-effort sweep, must not break the rest of the watchdog tick
         log.debug("container registry sweep failed", exc_info=True)
+    # A test environment's container whose batch is over, or whose task is
+    # done or deleted, has nobody left to remove it (tasks/test_env.py).
+    try:
+        from tasks import test_env
+        test_env.sweep()
+    except Exception:  # noqa: BLE001 - best-effort sweep, must not break the rest of the watchdog tick
+        log.debug("test environment sweep failed", exc_info=True)
 
 
 def _flow_run_is_dead(rec: Dict[str, Any]) -> bool:

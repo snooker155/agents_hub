@@ -159,6 +159,59 @@ Three things read them:
   commands, or switches the task's auto mode on, and the review is started
   again.
 
+### The test environment
+
+A task's own copy of the repository has no installed packages, and
+installing them in every task takes minutes and is skipped often enough that
+a check "does not start". So a project with install commands has a test
+environment: an image that holds what those commands install, in which the
+checks of every task run. A project with no install command has none, and
+neither has a hub without docker; its checks then run in each run's own
+folder, as before.
+
+- **The image** is the agents' base image, the repository (everything git
+  does not ignore) and the install commands, run in the repository's root.
+  It is built at the first `run_commands` call that needs it, which then
+  takes as long as the install does, or ahead of time with **Build now** on
+  the card **Test environment** of the Repository tab. It is built again
+  when the install commands change, when a file that names packages changes
+  (`package.json` and its lock files, `requirements*.txt`, `pyproject.toml`,
+  `go.mod`, `Cargo.toml` and the like), in the task that changed it, and
+  when the base image is rebuilt. The project keeps its two newest images.
+- **A batch.** `run_commands` of a run on a task of the project runs there:
+  one container for the list, removed when the list is through. The task's
+  repository is mounted read-only and its files are copied over the
+  installed tree first, the files the task deleted taken out, so a check
+  sees the task's code as it is at that moment with the image's packages.
+  The result says that it ran in the test environment. Nothing a command
+  writes there is kept, and the task's folder gets no `node_modules`.
+  `run_shell` still runs in the run's own folder, without the packages: it
+  is where a formatter or a code generator goes.
+- **The instruction.** A worker and a reviewer are told that the packages
+  are there and that the install commands are not theirs to run; the
+  reviewer's one `run_commands` call is the checks alone.
+- **When it cannot be used.** A build that fails (an install command that
+  does not exit 0) is on the card with its error and the end of its log,
+  and the `run_commands` call that needed it says why and runs in the run's
+  folder instead.
+
+Every batch is on record: the card lists the ones going and the last ones
+that ended, each with its task, its agent, how many commands are through,
+its container and, when it failed, why; **Stop** ends one. A container of
+the environment carries its task and its batch as labels and is listed on
+the Containers page like every other. None outlives its use: it ends by
+itself when the time its commands may take is over, it is removed the moment
+its task is done or deleted, and every minute the hub removes a container
+whose batch is over, stopped reporting or is unknown to it
+(`tasks/test_env.py` `sweep`). **Remove** deletes the images; the
+environment of a project that is deleted, or that names no install command
+any more, is removed by the hub.
+
+The API: `GET /api/projects/{id}/test-env` (the state, `none`, `building`,
+`ready` or `failed`, the image, the log, the batches and the containers),
+`POST .../test-env/build` with `{"rebuild": false}`, `DELETE .../test-env`
+and `POST .../test-env/jobs/{job_id}/stop`.
+
 The hub starts none of these commands itself, and it starts no reviewer:
 the agents run the commands, behind the approval of `run_shell` and
 `run_commands` ([hooks](hooks.md#the-approval-gate)), and the reviewer runs
