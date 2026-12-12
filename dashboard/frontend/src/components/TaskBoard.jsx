@@ -7,14 +7,16 @@ import CompactSelect from './CompactSelect';
 import {
   Plus, CheckCircle, Clock, AlertCircle, StopCircle, Loader,
   ExternalLink, Trash2, List, Columns, UserPlus, ChevronRight,
-  GitBranch, User, X, ThumbsUp, ThumbsDown, Github, Gitlab, Workflow, Folder, HelpCircle, ShieldQuestion,
+  GitBranch, User, X, Github, Gitlab, Workflow, Folder, HelpCircle, ShieldQuestion,
   Users, RotateCw, Search, ListTree, Check, ChevronDown, Layers, CircleSlash, CornerDownRight
 } from 'lucide-react';
-import { getTasks, deleteTask, approveAssignment, rejectAssignment, updateTask, getProjects } from '../api';
+import { getTasks, deleteTask, approveAssignment, approveTaskCall, rejectAssignment, updateTask, getProjects } from '../api';
 import CreateTaskModal from './CreateTaskModal';
 import AssignExecutorModal from './task/AssignExecutorModal';
 import DependencyChips from './task/DependencyChips';
 import { projectTasksBack } from './task/taskBack';
+import TaskWaitNote from './task/TaskWaitNote';
+import { taskWait } from './task/taskWait';
 import { confirmStatusChange } from './task/taskUtils';
 import { useI18n, statusLabel } from '../i18n';
 
@@ -48,6 +50,28 @@ const EXECUTOR_BADGE = {
 // The router state a task opened from this board gets: on a project's board,
 // the way back to it (task/taskBack.js).
 const BackStateContext = createContext(undefined);
+
+// The answers a person gives from the board to what a task waits for
+// (task/TaskWaitNote.jsx): `{ busyById, onCall(taskId, approved),
+// onAssignment(taskId, approved) }`.
+const WaitAnswersContext = createContext(null);
+
+// What a task waits for, with its yes and no, on a card or a row.
+function WaitNote({ task, footer = false, className = '' }) {
+  const backState = useContext(BackStateContext);
+  const answers = useContext(WaitAnswersContext);
+  return (
+    <TaskWaitNote
+      task={task}
+      className={className}
+      footer={footer}
+      linkState={backState}
+      busy={!!answers?.busyById[task.id]}
+      onCall={answers && ((approved) => answers.onCall(task.id, approved))}
+      onAssignment={answers && ((approved) => answers.onAssignment(task.id, approved))}
+    />
+  );
+}
 
 // The project filter's value for tasks that belong to no project.
 const NO_PROJECT = '__none__';
@@ -207,7 +231,7 @@ function tasksByIdOf(allTasks) {
 }
 
 // ─── Kanban card ─────────────────────────────────────────────────────────────
-function KanbanCard({ task, allTasks, onDelete, onAssign, onApprove, onReject, deletingById, projectName, showWorkspace }) {
+function KanbanCard({ task, allTasks, onDelete, onAssign, deletingById, projectName, showWorkspace }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const backState = useContext(BackStateContext);
@@ -281,11 +305,6 @@ function KanbanCard({ task, allTasks, onDelete, onAssign, onApprove, onReject, d
         </div>
       </div>
 
-      {/* Description */}
-      {task.description && (
-        <p className="text-xs text-gray-400 line-clamp-2 mb-2">{task.description}</p>
-      )}
-
       {/* Blocked reason */}
       {task.blocked_reason && (
         <div className="flex items-start gap-1 bg-red-50 border border-red-100 rounded px-2 py-1 mb-2">
@@ -331,46 +350,34 @@ function KanbanCard({ task, allTasks, onDelete, onAssign, onApprove, onReject, d
               {executorLabel(task).badge.label}
             </span>
           )}
-          {task.agent_state && task.agent_state !== 'none' && (
+          {/* The state of the agent's run; not while the task waits for a
+              person: the run that stopped to ask closed as a completed one,
+              and the note under this line says what it waits for. */}
+          {task.agent_state && task.agent_state !== 'none' && !taskWait(task) && (
             <span className={`ml-auto px-1.5 py-0.5 rounded text-xs font-medium ${
               task.agent_state === 'running' ? 'bg-green-100 text-green-700' :
               task.agent_state === 'completed' ? 'bg-blue-100 text-blue-700' :
               task.agent_state === 'failed' ? 'bg-red-100 text-red-700' :
-              task.agent_state === 'pending_approval' ? 'bg-amber-100 text-amber-700' :
               'bg-gray-100 text-gray-600'
             }`}>
-              {task.agent_state === 'pending_approval' ? t('taskBoard.awaitingApproval') : task.agent_state}
+              {task.agent_state}
             </span>
           )}
         </div>
       )}
 
-      {/* Pending approval actions */}
-      {task.agent_state === 'pending_approval' && (
-        <div className="flex gap-1 mb-1">
-          <button
-            onClick={(e) => { e.stopPropagation(); onApprove(task.id); }}
-            className="flex-1 flex items-center justify-center gap-1 px-2 py-1 text-xs bg-green-50 text-green-700 border border-green-200 rounded hover:bg-green-100"
-          >
-            <ThumbsUp className="w-3 h-3" /> {t('taskBoard.approve')}
-          </button>
-          <button
-            onClick={(e) => { e.stopPropagation(); onReject(task.id); }}
-            className="flex-1 flex items-center justify-center gap-1 px-2 py-1 text-xs bg-red-50 text-red-700 border border-red-200 rounded hover:bg-red-100"
-          >
-            <ThumbsDown className="w-3 h-3" /> {t('taskBoard.reject')}
-          </button>
-        </div>
-      )}
-
       {/* Subtask progress */}
       <ProgressBar total={subtasks.length} done={doneSubtasks} />
+
+      {/* What it waits for from a person, with the yes and the no: the last
+          thing on the card, out to its sides and its bottom edge. */}
+      <WaitNote task={task} footer className="mt-2" />
     </div>
   );
 }
 
 // ─── Kanban column ────────────────────────────────────────────────────────────
-function KanbanColumn({ column, tasks, allTasks, onDrop, onDelete, onAssign, onApprove, onReject, deletingById, onAddTask, isFirst, projectNameForTask, showWorkspace }) {
+function KanbanColumn({ column, tasks, allTasks, onDrop, onDelete, onAssign, deletingById, onAddTask, isFirst, projectNameForTask, showWorkspace }) {
   const { t } = useI18n();
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -438,8 +445,6 @@ function KanbanColumn({ column, tasks, allTasks, onDrop, onDelete, onAssign, onA
             allTasks={allTasks}
             onDelete={onDelete}
             onAssign={onAssign}
-            onApprove={onApprove}
-            onReject={onReject}
             deletingById={deletingById}
             projectName={projectNameForTask(task)}
             showWorkspace={showWorkspace}
@@ -647,6 +652,29 @@ export default function TaskBoard({
     catch (err) { alert(`${t('taskBoard.errors.reject')}: ` + (err.response?.data?.detail || err.message)); }
   };
 
+  // The answer to the tool call a task's agent stopped on: a yes lets that
+  // call run once and resumes the agent, a no resumes it with the refusal
+  // (the same request the task's page sends, without a note).
+  const [answeringById, setAnsweringById] = useState({});
+  const handleCallDecision = async (taskId, approved) => {
+    setAnsweringById(prev => ({ ...prev, [taskId]: true }));
+    try {
+      await approveTaskCall(taskId, approved);
+    } catch (err) {
+      alert(`${t('taskDetails.errors.submitApproval')}: ` + (err.response?.data?.detail || err.message));
+    } finally {
+      // Read again either way: a call somebody else already answered is no
+      // longer waiting, and the board should say so.
+      await fetchData();
+      setAnsweringById(prev => ({ ...prev, [taskId]: false }));
+    }
+  };
+  const waitAnswers = {
+    busyById: answeringById,
+    onCall: handleCallDecision,
+    onAssignment: (taskId, approved) => (approved ? handleApprove(taskId) : handleReject(taskId)),
+  };
+
   // Add task from column header
   const handleAddTask = (status) => {
     setCreateDefaultStatus(status);
@@ -701,16 +729,47 @@ export default function TaskBoard({
   // The list's rows: the top-level tasks, and under each its subtasks, a step
   // in for every level, while subtasks show. As on the board, a search shows
   // the subtasks it finds even with subtasks hidden.
-  const listRows = [];
+  // The list is divided as the board is: a group of rows per column, in the
+  // columns' order, under a band with the column's name; a group with no
+  // task is left out. A subtask stays under its task, in its task's group,
+  // whatever its own status (its row has its own badge).
+  const listGroups = [];
   const listed = new Set();
-  const addListRow = (task, depth) => {
+  const addListRow = (rows, task, depth) => {
     if (listed.has(task.id)) return;
     listed.add(task.id);
     const row = withProgress(task);
-    listRows.push({ ...row, depth });
-    if (showSubtasks || needle) row.subtasks.filter(matchesQuery).forEach((sub) => addListRow(sub, depth + 1));
+    rows.push({ ...row, depth });
+    if (showSubtasks || needle) row.subtasks.filter(matchesQuery).forEach((sub) => addListRow(rows, sub, depth + 1));
   };
-  listedTasks.forEach((task) => addListRow(task, 0));
+  KANBAN_COLUMNS.forEach((column) => {
+    const own = listedTasks.filter((task) => column.statuses.includes(task.status));
+    if (own.length === 0) return;
+    const rows = [];
+    own.forEach((task) => addListRow(rows, task, 0));
+    listGroups.push({ id: column.id, column, label: t(column.labelKey), count: own.length, rows });
+  });
+  // A status no column has: a group of its own at the end, so no task is lost.
+  listedTasks.filter((task) => !listed.has(task.id)).forEach((task) => {
+    const id = `status:${task.status}`;
+    let group = listGroups.find((g) => g.id === id);
+    if (!group) {
+      group = { id, column: null, label: statusLabel(task.status, t), count: 0, rows: [] };
+      listGroups.push(group);
+    }
+    group.count += 1;
+    addListRow(group.rows, task, 0);
+  });
+  // The band over a group's rows: the column's dot, name and colours, and how
+  // many tasks the group has.
+  const groupBand = (group) => (
+    <span className={`inline-flex items-center gap-2 text-sm font-semibold ${group.column?.headerText || 'text-gray-700'}`}>
+      <span className={`w-2 h-2 rounded-full ${group.column?.dotColor || 'bg-gray-400'}`} />
+      {group.label}
+      <span className="text-xs px-1.5 py-0.5 rounded-full bg-white bg-opacity-70 font-medium">{group.count}</span>
+    </span>
+  );
+  const listColumns = showWorkspaceColumn ? 9 : 8;
 
   // Toolbar: subtasks toggle + view switch + New Task button.
   // It wraps when a tab row has put it on a line of its own that is still
@@ -949,6 +1008,7 @@ export default function TaskBoard({
 
   return (
     <BackStateContext.Provider value={backState}>
+    <WaitAnswersContext.Provider value={waitAnswers}>
     <div className="flex flex-col min-h-full">
       {/* Header — rendered inline, or portaled into the parent tab row when a
           `toolbarTarget` is provided (embedded in a detail page). */}
@@ -1008,8 +1068,6 @@ export default function TaskBoard({
               onDrop={handleStatusChange}
               onDelete={handleDelete}
               onAssign={handleAssign}
-              onApprove={handleApprove}
-              onReject={handleReject}
               deletingById={deletingById}
               onAddTask={handleAddTask}
               isFirst={idx === 0}
@@ -1021,11 +1079,16 @@ export default function TaskBoard({
       ) : phone ? (
         /* ── LIST VIEW on a phone: a row per task, with what the table has in
            columns folded under the title, so nothing runs past the screen. ── */
-        listRows.length === 0 ? (
+        listGroups.length === 0 ? (
           <div className="ah-empty text-sm text-gray-400">{t('taskBoard.noTasksFound')}</div>
         ) : (
-          <div className="bg-white border-y border-gray-200 divide-y divide-gray-100" data-testid="task-list-phone">
-            {listRows.map((task) => {
+          <div className="bg-white border-y border-gray-200" data-testid="task-list-phone">
+            {listGroups.map((group) => (
+            <section key={group.id} data-testid="task-list-group" data-group={group.id} className="divide-y divide-gray-100 border-t border-gray-200 first:border-t-0">
+            <div className={`py-2 ${phoneEdge ? PHONE_ROW_PAD : 'px-4'} ${group.column?.headerBg || 'bg-gray-100'}`} data-testid="task-list-band">
+              {groupBand(group)}
+            </div>
+            {group.rows.map((task) => {
               const executor = task.assigned_agent_type ? executorLabel(task) : null;
               const open = () => navigate(`/tasks/${task.id}`, { state: backState });
               return (
@@ -1060,13 +1123,11 @@ export default function TaskBoard({
                           <span className="truncate">{executor.id}</span>
                         </span>
                       )}
-                      {task.agent_state === 'pending_approval' && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">{t('taskBoard.waitApproval')}</span>
-                      )}
                       {task.subtasks.length > 0 && (
                         <span>{Math.round(task.progress)}% ({task.doneSubtasks}/{task.subtasks.length})</span>
                       )}
                     </div>
+                    <WaitNote task={task} className="mt-2" />
                   </div>
                   <div className="flex items-center shrink-0 -mr-1.5">
                     <button
@@ -1090,11 +1151,15 @@ export default function TaskBoard({
                 </div>
               );
             })}
+            </section>
+            ))}
           </div>
         )
       ) : (
         /* ── LIST VIEW ── */
-        <div className="bg-white shadow-md rounded-lg overflow-hidden">
+        // A table wider than its box scrolls sideways in it: its last
+        // columns, the actions among them, were cut off.
+        <div className="bg-white shadow-md rounded-lg overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
@@ -1104,20 +1169,28 @@ export default function TaskBoard({
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('taskBoard.workspace')}</th>
                 )}
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('taskBoard.agent')}</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('taskBoard.waitApproval')}</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('taskBoard.waitingFor')}</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('taskBoard.blocked')}</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('taskBoard.progress')}</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t('taskBoard.created')}</th>
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{t('taskBoard.actions')}</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {listRows.length === 0 ? (
+            {listGroups.length === 0 && (
+              <tbody className="bg-white">
                 <tr>
-                  <td colSpan={showWorkspaceColumn ? 9 : 8} className="ah-empty-cell px-6 py-10 text-center text-gray-400">{t('taskBoard.noTasksFound')}</td>
+                  <td colSpan={listColumns} className="ah-empty-cell px-6 py-10 text-center text-gray-400">{t('taskBoard.noTasksFound')}</td>
                 </tr>
-              ) : (
-                listRows.map(task => (
+              </tbody>
+            )}
+            {listGroups.map((group) => (
+              <tbody key={group.id} data-testid="task-list-group" data-group={group.id} className="bg-white divide-y divide-gray-200">
+                <tr data-testid="task-list-band">
+                  <th scope="rowgroup" colSpan={listColumns} className={`px-6 py-2 text-left ${group.column?.headerBg || 'bg-gray-100'}`}>
+                    {groupBand(group)}
+                  </th>
+                </tr>
+                {group.rows.map(task => (
                   <tr
                     key={task.id}
                     data-subtask={task.depth > 0 || undefined}
@@ -1125,13 +1198,15 @@ export default function TaskBoard({
                     onClick={() => navigate(`/tasks/${task.id}`, { state: backState })}
                     role="button"
                     tabIndex={0}
-                    onKeyDown={e => { if (e.key === 'Enter') navigate(`/tasks/${task.id}`, { state: backState }); }}
+                    // Enter on the row itself, not on a button inside it.
+                    onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) navigate(`/tasks/${task.id}`, { state: backState }); }}
                   >
                     <td className="px-6 py-4 whitespace-nowrap">
                       <StatusBadge status={task.status} />
                     </td>
-                    {/* A subtask's title stands a step in from its task's. */}
-                    <td className="px-6 py-4" style={task.depth > 0 ? { paddingLeft: 24 + Math.min(task.depth, 4) * 24 } : undefined}>
+                    {/* A subtask's title stands a step in from its task's. The
+                        one cell whose text wraps keeps a width to wrap in. */}
+                    <td className="px-6 py-4 min-w-[18rem]" style={task.depth > 0 ? { paddingLeft: 24 + Math.min(task.depth, 4) * 24 } : undefined}>
                       <div className="flex items-center gap-2">
                         {task.depth > 0 && <CornerDownRight className="w-3.5 h-3.5 flex-shrink-0 text-gray-400" aria-hidden="true" />}
                         {task.key && <span className="text-xs font-semibold text-gray-400 flex-shrink-0">{task.key}</span>}
@@ -1143,7 +1218,6 @@ export default function TaskBoard({
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded text-xs bg-violet-50 text-violet-600 border border-violet-200 flex-shrink-0">{t('taskBoard.external')}</span>
                         )}
                       </div>
-                      <div className="text-xs text-gray-500 truncate max-w-xs">{task.description}</div>
                       {task.depends?.length > 0 && (
                         <DependencyChips ids={task.depends} byId={tasksByIdOf(allTasks)} linkState={backState} className="mt-1" />
                       )}
@@ -1166,12 +1240,11 @@ export default function TaskBoard({
                         </span>
                       ) : '—'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-xs">
-                      {task.agent_state === 'pending_approval' ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-100 text-amber-700">{t('taskBoard.yes')}</span>
-                      ) : (
-                        <span className="text-gray-400">{t('taskBoard.no')}</span>
-                      )}
+                    {/* What the task waits for from a person, in a column of
+                        its own: the note itself, with its answer. Its width
+                        is set, or one long command would set the column's. */}
+                    <td className="px-6 py-4 text-xs">
+                      {taskWait(task) ? <WaitNote task={task} className="w-80" /> : <span className="text-gray-300">—</span>}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-xs">
                       {task.status === 'blocked' ? (
@@ -1226,9 +1299,9 @@ export default function TaskBoard({
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
+                ))}
+              </tbody>
+            ))}
           </table>
         </div>
       )}
@@ -1252,6 +1325,7 @@ export default function TaskBoard({
         />
       )}
     </div>
+    </WaitAnswersContext.Provider>
     </BackStateContext.Provider>
   );
 }

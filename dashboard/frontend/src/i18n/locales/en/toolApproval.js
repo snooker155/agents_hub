@@ -16,6 +16,11 @@ export default {
     guardrail: 'A guardrail',
     auto_mode: 'Auto mode',
   },
+  // Why a call was held, for the two sentences the server has for any call (components/toolApprovalReason.js).
+  reason: {
+    policy: 'The tool policy asks a person before `{{tool}}` runs.',
+    approvalList: '`{{tool}}` is on this workspace\'s approval list.',
+  },
   noteLabel: 'Note for the agent',
   notePlaceholder: 'A note for the agent (optional)',
   approve: 'Approve',

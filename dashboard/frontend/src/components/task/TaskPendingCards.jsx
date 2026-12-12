@@ -3,6 +3,8 @@
  */
 import { DollarSign, HelpCircle, ShieldQuestion, Zap } from 'lucide-react';
 import { fmtUsd } from './taskUtils';
+import { commandList } from './taskWait';
+import { reasonText } from '../toolApprovalReason';
 import { useI18n } from '../../i18n';
 
 export function AwaitingInputCard({ answerDraft, answerSubmitting, handleAnswerTask, setAnswerDraft, task }) {
@@ -105,12 +107,6 @@ export function BudgetPauseCard({ approvalSubmitting, budgetCapDraft, handleBudg
   );
 }
 
-/** The commands of a waiting `run_commands` call, or null for any other call. */
-function commandList(pending) {
-  const commands = pending?.tool === 'run_commands' ? pending?.input?.commands : null;
-  return Array.isArray(commands) && commands.length > 0 ? commands.map(String) : null;
-}
-
 export function ToolApprovalCard({
   approvalNote, approvalSubmitting, autoAllowed = false, handleApprovalDecision, setApprovalNote, task,
 }) {
@@ -126,7 +122,9 @@ export function ToolApprovalCard({
         </code>
       </p>
       {task.pending_approval?.reason && (
-        <p className="text-sm text-amber-900 mt-1 whitespace-pre-wrap">{task.pending_approval.reason}</p>
+        <p className="text-sm text-amber-900 mt-1 whitespace-pre-wrap" data-testid="approval-reason">
+          {reasonText(task.pending_approval.reason, t)}
+        </p>
       )}
       {commandList(task.pending_approval) ? (
         // A list of commands in one call (run_commands): the yes covers the

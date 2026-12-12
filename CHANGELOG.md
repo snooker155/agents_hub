@@ -277,6 +277,30 @@ turns that section into the next release.
   diff and says so. `GET /api/tasks/{id}/result` gives each run's `changes`,
   and the new `GET /api/tasks/{id}/file-diff?path=` the edits of one file
   (docs/tasks.md, "The files a run changed").
+- A task that waits for a person says what it waits for where tasks are
+  listed, and a tool call is answered there: the commands of `run_commands`
+  (or the call's tool and arguments), **Approve** and **Deny** in the
+  note's bottom right corner, and why it was held when that is about this
+  call (a hook's or the classifier's reason, not the tool policy's general
+  sentence). On a board's card the note is the card's last band, out to its
+  sides and its bottom edge; in the list it is the cell of the "Waiting
+  for" column, which was "Wait Approval" and said Yes or No (No for such a
+  task); on a phone it is under the row's title. It was shown and answered
+  on the task's page alone, and on the board such a card had the state of
+  its closed run ("completed") beside the agent. A question the agent asked
+  and a run at its money cap are shown the same way and lead to the task's
+  page for the answer; an assignment that waits for its start has its two
+  buttons in the list as well. The task list is divided by status as the board is by column: a
+  group of rows under a band with the column's name and the number of its
+  tasks, in the columns' order, a subtask staying under its task. The
+  list's table scrolls sideways where it is wider than the page; its last
+  columns were cut off. Where the reason a call was held is shown in full
+  (the task's page, a chat turn's card), the tool policy's and the approval
+  list's general sentence is in the reader's language; it was English in
+  every one. A card and a row have the task's name without the
+  first lines of its description; a search still looks in the description. Task statuses the lists' badges named in English
+  alone (`awaiting_input`, `ready`, `resolved`, `reviewing`, `reviewed`)
+  have their Russian and German names.
 - On a phone the Tasks page's toolbar stands in the app's top bar, beside
   the page's name; it took a line of the page under it. Every control there
   is a button with an icon: the search opens its field in a small window,

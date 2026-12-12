@@ -139,7 +139,12 @@ The "user" column mirrors what the dashboard's Kanban board already enforces:
 dragging a card only ever targets `todo`, `ready`, `in_progress`, `blocked`,
 `stopped`, `done`, `reviewed` or `resolved` — the "waiting" and "reviewing"
 columns are not drop targets, because those statuses are entered and left by the
-system, not by a person picking a status. The bold rows are the only moves an
+system, not by a person picking a status. A task in the "waiting" column says
+on its card what it waits for: the tool call with its **Approve** and **Deny**
+(see [hooks](hooks.md#in-a-task)), the agent's question, the money cap, or an
+assignment that waits for its start. The list view shows the same in its
+"Waiting for" column, and is divided as the board is: a group of rows per column, in
+the columns' order, a subtask under its task. The bold rows are the only moves an
 **agent** may make through its own tools: picking up ready work (`todo` → `ready`),
 starting on work it was given (`todo`/`ready` → `in_progress`), finishing
 (`in_progress` → `resolved`), blocking itself with a reason (`in_progress` →

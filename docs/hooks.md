@@ -200,7 +200,14 @@ session continuation waiting on the task stays pending.
 
 The task page then shows the call, pretty printed, with **Approve** and **Deny**
 and a field for a note. Both answers re-run the agent with a resume instruction,
-the same way answering a question does.
+the same way answering a question does. The same call is on the task wherever
+tasks are listed (the Tasks page, a workspace's and a project's Tasks tabs),
+at the foot of a board's card and in the list's "Waiting for" column: the
+commands or the arguments,
+**Approve** and **Deny**, and the reason when it is about this call (a hook's,
+the classifier's, the tool's own sentence), not the general one of the tool
+policy or the approval list. A note, and "approve and stop asking", are on the
+task page.
 
 Approving also records the call on the task as a fingerprint of the tool *and
 its arguments*. When the resumed agent repeats exactly that call, the gate spends

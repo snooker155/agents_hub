@@ -15,6 +15,7 @@ import { ShieldAlert } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { decideToolApproval, listRunApprovals } from '../../api/toolApprovals';
 import { mergeServerApprovals } from './toolApprovals';
+import { reasonText } from '../toolApprovalReason';
 import { ConnectionProposalCard } from './ConnectionProposalCard';
 
 function prettyInput(input) {
@@ -97,8 +98,8 @@ function GenericToolApprovalCard({ approval, live = true, onAnswered = null }) {
         <span className="flex-shrink-0 font-semibold text-amber-800">{t('toolApproval.title')}</span>
         <code className="flex-shrink-0 rounded bg-white/70 px-1 text-[11px] text-gray-700">{approval.tool}</code>
         {approval.reason ? (
-          <span className="min-w-0 flex-1 truncate text-[11px] text-gray-500" title={approval.reason}>
-            {approval.reason}
+          <span className="min-w-0 flex-1 truncate text-[11px] text-gray-500" title={reasonText(approval.reason, t)}>
+            {reasonText(approval.reason, t)}
           </span>
         ) : <span className="flex-1" />}
         <span

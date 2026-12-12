@@ -16,6 +16,11 @@ export default {
     guardrail: 'Eine Leitplanke',
     auto_mode: 'Automodus',
   },
+  // Warum ein Aufruf angehalten wurde: die zwei allgemeinen Sätze des Servers (components/toolApprovalReason.js).
+  reason: {
+    policy: 'Die Tool-Richtlinie fragt einen Menschen, bevor `{{tool}}` läuft.',
+    approvalList: '`{{tool}}` steht auf der Freigabeliste dieses Arbeitsbereichs.',
+  },
   noteLabel: 'Notiz für den Agenten',
   notePlaceholder: 'Eine Notiz für den Agenten (optional)',
   approve: 'Freigeben',

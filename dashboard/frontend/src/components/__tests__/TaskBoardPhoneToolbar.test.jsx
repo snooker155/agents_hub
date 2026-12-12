@@ -176,7 +176,8 @@ describe('the task toolbar on a phone under a workspace\'s tabs', () => {
     expect(within(list).queryByText('Gamma draft')).toBeNull();
 
     fireEvent.click(toggle);
-    const rows = [...list.children].map((row) => row.textContent);
+    // The rows of the list, in its groups by status.
+    const rows = [...list.querySelectorAll('[role="button"]')].map((row) => row.textContent);
     expect(rows.findIndex((text) => text.includes('Gamma draft')))
       .toBe(rows.findIndex((text) => text.includes('Alpha report')) + 1);
     expect(within(list).getByText('Gamma draft').closest('[data-subtask]')).not.toBeNull();
