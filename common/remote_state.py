@@ -1056,6 +1056,22 @@ def link_container_workspace() -> None:
         log.debug("could not link the workspace folder", exc_info=True)
 
 
+def run_folder() -> Optional[str]:
+    """In an agent container, the folder its run works in: the mount at
+    /workspace. None anywhere else, and in a container with no folder mounted.
+
+    This is the folder the run's launcher chose, which is not always the
+    workspace's own: a project's run has the project folder there and a
+    task with a copy of the repository its own folder (tasks/branch.py). So
+    what must act where the run works (a shell command) asks here, and not
+    the hub for the workspace's folder by name: that answer is the hub's
+    path, which this container has only when the workspace folder itself
+    is the mount."""
+    if _mode() != "1" or not os.environ.get(HOST_WORKSPACE_ENV, "").strip():
+        return None
+    return CONTAINER_WORKSPACE if Path(CONTAINER_WORKSPACE).is_dir() else None
+
+
 def _prefixes_to_hub() -> list:
     host = os.environ.get(HOST_WORKSPACE_ENV, "").strip().rstrip("/")
     if not host:
@@ -1121,6 +1137,7 @@ __all__ = [
     "CALL_PATH", "ENV", "Entry", "MISSING", "REMOTE_MODULES", "RemoteCallError",
     "RemoteObject", "RemoteStateError", "ScopeError", "TokenRefused", "check_scope", "decode", "dispatch", "encode", "hub_call",
     "forget_cached", "hub_side", "is_remote", "public_methods", "refuse_database", "register_resolver",
+    "run_folder",
     "registered",
 ]
 

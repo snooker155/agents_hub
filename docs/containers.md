@@ -53,6 +53,10 @@ project's: a copy of the repository with a `.git` of its own, so git works
 inside the container and two tasks of one project do not share a mount
 ([tasks](tasks.md#the-tasks-branch)).
 
+A command the run starts (`run_shell`, `run_commands`) runs in `/workspace`,
+whichever folder is mounted there: the workspace's, a project's or a task's.
+A path in a command is relative to it, as a path given to a file tool is.
+
 `local` mode has none of this fence: a command is a process on the hub's
 host, as the hub's user, with the hub's files and network in reach; only the
 secrets among its environment variables are taken out. A workspace whose

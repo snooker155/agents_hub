@@ -162,7 +162,21 @@ def _resolve_shell_cwd() -> str:
     2. In-process runs (chat, Telegram) share the backend cwd, so derive the
        directory from the active workspace/project context vars instead.
     3. Fall back to the workspaces root — anywhere but the application's own repo.
+
+    A run in an agent container is none of these: it starts in /app, and the
+    folder it works in is the mount at /workspace (a project's folder, a
+    task's own copy of the repository), which is where its file tools work
+    too. The workspace's folder by name is the hub's path there, which the
+    container does not have.
     """
+    try:
+        from common.remote_state import run_folder
+        mounted = run_folder()
+        if mounted:
+            return mounted
+    except Exception:  # noqa: BLE001 - not in a container falls through to the next candidate
+        log.debug("_resolve_shell_cwd: best-effort step failed", exc_info=True)
+
     try:
         from workspace import WORKSPACES_ROOT
         root = Path(WORKSPACES_ROOT).resolve()

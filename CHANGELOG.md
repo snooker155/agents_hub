@@ -851,6 +851,20 @@ turns that section into the next release.
 
 ### Fixed
 
+- A command of a run in an agent container starts in the folder the run
+  works in. Every `run_shell` and `run_commands` call of a project's or a
+  coding task's run in docker mode ended `[Errno 2] No such file or
+  directory: '<the hub's path of the workspace>'` before the command
+  started, so a developer's checks did not run and a reviewer blocked the
+  task for a check that "did not start". The tool asked the hub for the
+  workspace's folder by name and got the hub's path, which the container
+  has only when the workspace folder itself is its mount; a project's run
+  has the project folder at `/workspace` and a coding task its own copy of
+  the repository. The command now runs in the mount, where the run's file
+  tools work (`common.remote_state.run_folder`). The agent image holds a
+  copy of the code: rebuild the base image on the Containers page for runs
+  to get the fix.
+
 - A task's commit did not reach the project's repository while that
   repository had the task's branch checked out: git moves no branch under a
   checkout, so the commit stayed in the task's own copy, the Repository tab

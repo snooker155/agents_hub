@@ -373,3 +373,34 @@ def test_the_graph_tool_of_a_projects_run_reads_the_graph_through_the_hub(remote
     assert ProjectGraphStore().delete_project(mine.id) == 1
     with remote_state.hub_side():
         assert ProjectGraphStore().get(mine.id, "process") is None
+
+
+def test_a_command_in_a_container_runs_in_the_mounted_folder(remote, monkeypatch, tmp_path):
+    """A task's run in a container has the task's own folder at /workspace
+    (a project's run its project folder), not the workspace's. run_shell
+    asked the hub for the workspace's folder by name and got the hub's path,
+    which the container does not have: every command ended "[Errno 2] No
+    such file or directory" before it started."""
+    from common.paths import WORKSPACES_ROOT
+    from tools import shell
+    mount = tmp_path / "workspace"
+    mount.mkdir()
+    monkeypatch.setattr(remote_state, "CONTAINER_WORKSPACE", str(mount))
+    monkeypatch.setenv(remote_state.HOST_WORKSPACE_ENV,
+                       str(WORKSPACES_ROOT / "acme" / ".tasks" / "site" / "S-1"))
+    monkeypatch.setenv("AGENT_WORKSPACE", "acme")
+    monkeypatch.chdir(tmp_path)  # a run container starts in /app, outside every workspace
+
+    assert remote_state.run_folder() == str(mount)
+    assert shell._resolve_shell_cwd() == str(mount)
+    monkeypatch.setattr(shell, "_shell_in_container", lambda: False)
+    (mount / "here.txt").write_text("x")
+    out = shell.run_shell.invoke({"command": "ls"})
+    assert "exit_code: 0" in out and "here.txt" in out
+
+    # Not a container, or one with no folder mounted: nothing to name.
+    monkeypatch.delenv(remote_state.HOST_WORKSPACE_ENV)
+    assert remote_state.run_folder() is None
+    monkeypatch.setenv(remote_state.HOST_WORKSPACE_ENV, "/somewhere")
+    monkeypatch.setenv(remote_state.ENV, "")
+    assert remote_state.run_folder() is None
