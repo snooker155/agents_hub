@@ -4,13 +4,19 @@
  *
  * A comment is read by the next run on the task. With the work already done,
  * the box can also send the task back to whoever did it, comment included.
+ * A comment that names an agent with `@` (the list opens as the `@` is typed,
+ * chat/useAgentMention.js) can start that agent on the task at once: it is
+ * the assignment a person makes with the Assign button, with the comment as
+ * what is asked.
  */
-import { FileText, History, List, MessageSquare, RotateCcw, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { FileText, History, List, MessageSquare, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { addTaskComment, assignAgent, deleteTaskComment } from '../../api';
 import { useI18n } from '../../i18n';
 import { PaneTab } from '../PageTabs';
 import { canAdminister, useAuth } from '../auth';
+import { MentionMenu } from '../chat/MentionMenu';
+import { useAgentMention } from '../chat/useAgentMention';
 import { errorDetail, useToast } from '../toast';
 import { ActivityText } from './ActivityEntry';
 import ResultBlock, { HISTORY_LINE_ROOM, HISTORY_PAD, HISTORY_TEXT, HISTORY_TEXT_ROOM } from './ResultBlock';
@@ -86,19 +92,22 @@ function Comment({ entry, canDelete, onDelete }) {
  * @param {Array} props.taskResults   the agents' results, oldest first.
  * @param {Array} props.runs          the task's execution log (names an old entry's agent).
  * @param {boolean} props.agentWorking  an agent is on the task right now.
+ * @param {Array} props.agents        the agents a comment can name with `@` ({id, name}).
  * @param {function} props.onChanged  a comment was added or deleted.
  * @param {function} props.onAssigned the task was sent back; gets the assign response.
  * @param {function} props.onOpenFile opens a result's file in the Files tab.
  */
 export function TaskHistoryTab({
-  task, activityLog = [], taskResults = [], runs = [], agentWorking = false,
+  task, activityLog = [], taskResults = [], runs = [], agentWorking = false, agents = [],
   onChanged, onAssigned, onOpenFile,
 }) {
   const { t } = useI18n();
   const toast = useToast();
   const auth = useAuth();
   const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(''); // '' | 'comment' | 'rework'
+  const [sending, setSending] = useState(''); // '' | 'comment' | 'rework' | 'mention'
+  const boxRef = useRef(null);
+  const mention = useAgentMention({ text: draft, setText: setDraft, textareaRef: boxRef, agents });
   const [filter, setFilter] = useState('all');
 
   const items = useMemo(() => historyItems(activityLog, taskResults), [activityLog, taskResults]);
@@ -109,9 +118,15 @@ export function TaskHistoryTab({
   // Sending back needs somebody who did the work, and a task that is neither
   // being worked on nor waiting for a decision.
   const executor = useMemo(() => lastWorkExecutor(activityLog), [activityLog]);
-  const canSendBack = Boolean(executor) && !agentWorking
+  const canStart = !agentWorking
     && task.agent_state !== 'pending_approval' && !WAITING.has(task.status);
   const text = draft.trim();
+  // The agent the comment names. It is started only on a task nobody works on
+  // and that waits for no decision; otherwise the comment is a comment, and
+  // the line under the box says so.
+  const named = mention.named;
+  const startsNamed = Boolean(named) && canStart;
+  const canSendBack = Boolean(executor) && canStart && !named;
 
   const comment = async () => {
     if (!text || sending) return;
@@ -144,6 +159,22 @@ export function TaskHistoryTab({
     }
   };
 
+  // The text goes as written, the `@agent` in it: the history then shows whom
+  // the comment was for.
+  const startNamed = async () => {
+    if (!text || sending || !startsNamed) return;
+    setSending('mention');
+    try {
+      const resp = await assignAgent(task.id, { agent_id: named.id, comment: text });
+      setDraft('');
+      onAssigned?.(resp.data || {});
+    } catch (e) {
+      toast.error(t('taskDetails.history.errors.startNamed', { agent: named.name || named.id }), errorDetail(e));
+    } finally {
+      setSending('');
+    }
+  };
+
   const remove = async (entry) => {
     if (!window.confirm(t('taskDetails.history.confirmDeleteComment'))) return;
     try {
@@ -166,31 +197,63 @@ export function TaskHistoryTab({
     <div className="bg-white shadow-sm border border-gray-200 rounded-xl overflow-hidden pt-6 phone:pt-4" data-testid="task-history">
       <div className="px-6 phone:px-4">
         <textarea
+          ref={boxRef}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => { setDraft(e.target.value); mention.onChange(e); }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); comment(); }
+            // The open list of agents takes the arrows, Enter, Tab and Escape.
+            if (mention.onKeyDown(e)) return;
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              if (startsNamed) startNamed(); else comment();
+            }
           }}
+          onBlur={mention.close}
           rows={2}
           aria-label={t('taskDetails.history.comment')}
           placeholder={t('taskDetails.history.commentPlaceholder')}
           data-testid="task-comment-input"
           className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-indigo-400 resize-y"
         />
+        {/* Under the box, in the card's own flow: the card clips what hangs
+            over its edge, and a short history leaves no room for a list. */}
+        {mention.open && (
+          <div className="mt-2 -mb-2">
+            <MentionMenu mention={mention} label={t('taskDetails.history.mentionLabel')} hint={t('taskDetails.history.mentionHint')} />
+          </div>
+        )}
         <div className="mt-2 flex items-center justify-end gap-2 flex-wrap">
-          <p className="mr-auto text-xs text-gray-400 min-w-[12rem] flex-1">
-            {t(agentWorking ? 'taskDetails.history.hintWorking' : 'taskDetails.history.hintNextRun')}
+          <p className="mr-auto text-xs text-gray-400 min-w-[12rem] flex-1" data-testid="task-comment-hint">
+            {named
+              ? t(startsNamed ? 'taskDetails.history.hintStartsNamed' : 'taskDetails.history.hintNamedBusy',
+                { agent: named.name || named.id })
+              : t(agentWorking ? 'taskDetails.history.hintWorking' : 'taskDetails.history.hintNextRun')}
           </p>
           <button
             type="button"
             onClick={comment}
             disabled={!text || Boolean(sending)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 ${canSendBack
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 ${canSendBack || startsNamed
               ? 'text-gray-700 bg-gray-100 hover:bg-gray-200'
               : 'text-white bg-indigo-600 hover:bg-indigo-700'}`}
           >
             {sending === 'comment' ? t('taskDetails.sending') : t('taskDetails.history.comment')}
           </button>
+          {startsNamed && (
+            <button
+              type="button"
+              onClick={startNamed}
+              disabled={!text || Boolean(sending)}
+              title={t('taskDetails.history.startNamedHint', { agent: named.name || named.id })}
+              data-testid="task-start-named"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 max-w-full"
+            >
+              <Play className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                {sending === 'mention' ? t('taskDetails.sending') : t('taskDetails.history.startNamed', { agent: named.id })}
+              </span>
+            </button>
+          )}
           {canSendBack && (
             <button
               type="button"

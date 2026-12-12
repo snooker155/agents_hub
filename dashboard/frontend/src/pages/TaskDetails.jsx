@@ -843,6 +843,7 @@ const TaskDetails = () => {
           taskResults={taskResults}
           runs={executionLog}
           agentWorking={agentWorking}
+          agents={agents}
           onChanged={fetchData}
           onAssigned={(data) => { if (data.run_id) setActiveRunId(data.run_id); fetchData(); }}
           onOpenFile={(path) => { setActiveTab('files'); loadFileContent(path); }}

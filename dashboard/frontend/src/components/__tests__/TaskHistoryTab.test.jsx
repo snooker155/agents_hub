@@ -103,6 +103,77 @@ describe('TaskHistoryTab', () => {
     expect(screen.queryByTestId('task-send-back')).toBeNull();
   });
 
+  const AGENTS = [
+    { id: 'swe_agent', name: 'Software Engineering Agent' },
+    { id: 'code_reviewer', name: 'Code Reviewer' },
+  ];
+
+  it('offers the agents as an @ is typed, and writes the pick into the comment', () => {
+    show({ agents: AGENTS });
+    const box = screen.getByTestId('task-comment-input');
+    fireEvent.change(box, { target: { value: 'Check the header @rev', selectionStart: 21 } });
+    const menu = screen.getByTestId('mention-menu');
+    expect(within(menu).getAllByRole('option')).toHaveLength(1);
+    expect(menu).toHaveTextContent('Code Reviewer');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(screen.queryByTestId('mention-menu')).toBeNull();
+    expect(box).toHaveValue('Check the header @code_reviewer ');
+  });
+
+  it('starts the agent a comment names on the task, the comment as written', async () => {
+    const onAssigned = vi.fn();
+    show({ agents: AGENTS, onAssigned });
+    expect(screen.queryByTestId('task-start-named')).toBeNull();
+    fireEvent.change(screen.getByTestId('task-comment-input'),
+      { target: { value: '@code_reviewer check the header once more' } });
+    // The named agent takes the place of "send back to who did the work".
+    expect(screen.queryByTestId('task-send-back')).toBeNull();
+    expect(screen.getByTestId('task-comment-hint')).toHaveTextContent('Code Reviewer');
+    const start = screen.getByTestId('task-start-named');
+    expect(start).toHaveTextContent('code_reviewer');
+    fireEvent.click(start);
+    await waitFor(() => expect(assignAgent).toHaveBeenCalledWith(
+      't1', { agent_id: 'code_reviewer', comment: '@code_reviewer check the header once more' }));
+    await waitFor(() => expect(onAssigned).toHaveBeenCalledWith({ run_id: 'run-2' }));
+    expect(addTaskComment).not.toHaveBeenCalled();
+    expect(screen.getByTestId('task-comment-input')).toHaveValue('');
+  });
+
+  it('starts the named agent on Ctrl+Enter, and still saves a plain comment with the button', async () => {
+    show({ agents: AGENTS });
+    const box = screen.getByTestId('task-comment-input');
+    fireEvent.change(box, { target: { value: '@swe_agent make the logo bigger' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    await waitFor(() => expect(addTaskComment).toHaveBeenCalledWith('t1', '@swe_agent make the logo bigger'));
+    expect(assignAgent).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: '@swe_agent make the logo bigger' } });
+    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(assignAgent).toHaveBeenCalledWith(
+      't1', { agent_id: 'swe_agent', comment: '@swe_agent make the logo bigger' }));
+  });
+
+  it('starts nobody while an agent works on the task or it waits for a decision', async () => {
+    const { unmount } = show({ agents: AGENTS, agentWorking: true });
+    const box = screen.getByTestId('task-comment-input');
+    fireEvent.change(box, { target: { value: '@code_reviewer look at this' } });
+    expect(screen.queryByTestId('task-start-named')).toBeNull();
+    expect(screen.getByTestId('task-comment-hint')).toHaveTextContent(/no agent is started/);
+    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(addTaskComment).toHaveBeenCalledWith('t1', '@code_reviewer look at this'));
+    expect(assignAgent).not.toHaveBeenCalled();
+    unmount();
+    show({ agents: AGENTS, task: { ...TASK, status: 'awaiting_approval' } });
+    fireEvent.change(screen.getByTestId('task-comment-input'), { target: { value: '@code_reviewer look' } });
+    expect(screen.queryByTestId('task-start-named')).toBeNull();
+  });
+
+  it('leaves an @word that is no agent as plain text', () => {
+    show({ agents: AGENTS });
+    fireEvent.change(screen.getByTestId('task-comment-input'), { target: { value: 'ask @ann about the logo' } });
+    expect(screen.queryByTestId('task-start-named')).toBeNull();
+    expect(screen.getByTestId('task-send-back')).toBeInTheDocument();
+  });
+
   it('deletes a comment after asking', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const onChanged = vi.fn();

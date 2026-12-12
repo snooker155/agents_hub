@@ -439,6 +439,15 @@ work starts, without rewriting the description.
   work last (routing, decomposition and review are skipped over). It is not
   offered while an agent works or the task waits for an answer, an approval
   or an assignment decision.
+- **To an agent, with `@`.** Typing `@` in the box opens the list of the
+  workspace's agents. With an agent named, the box has a button that starts
+  it, **Start swe_agent** for one (⌘/Ctrl+Enter does the same): the comment
+  is saved as written, the mention in it, and the task is assigned to that
+  agent, which starts on it with the comment in its instruction. It is the assignment below,
+  made from the box. **Comment** saves the same text and starts nobody, and
+  an `@word` that is no agent's id is plain text. Nobody is started while an
+  agent works or the task waits for an answer, an approval or an assignment
+  decision.
 - **With an assignment.** The assign window has a comment field of its own;
   `POST /api/tasks/{id}/assign` takes it as `comment`, saves it before the
   run starts, and removes it again if the assignment is refused.

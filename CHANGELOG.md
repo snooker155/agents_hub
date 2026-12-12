@@ -15,6 +15,18 @@ turns that section into the next release.
 
 ### Added
 
+- A comment on a task can name an agent with `@` and start it on the task at
+  once. Typing `@` in the comment box of the History tab opens the list of
+  the workspace's agents, as the chat's composer does; with an agent named,
+  the box has a button that starts it, **Start swe_agent** for one (and
+  ⌘/Ctrl+Enter does the same):
+  it saves the comment as written and assigns the task to that agent, the
+  assignment a person makes with **Assign agent** (`POST
+  /api/tasks/{id}/assign` with `comment`). **Comment** still saves it and
+  starts nobody. While an agent works on the task or it waits for a
+  decision nobody is started, and the line under the box says so
+  (docs/tasks.md, "Comments").
+
 - The outcome grader reads what a run did, not only what it said. A coding
   agent edited a component no page imported, its one check ended
   `vite: command not found`, and its answer said the work was done; a grader
