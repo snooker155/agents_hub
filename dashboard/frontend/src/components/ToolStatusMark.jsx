@@ -14,8 +14,12 @@ const DOT = {
   unknown: 'bg-gray-300',
 };
 
-/** The dot itself; `entry` is the call record, or pass `status` directly. */
-export default function ToolStatusMark({ entry, status, className = '' }) {
+/**
+ * The dot itself; `entry` is the call record, or pass `status` directly.
+ * `size` are the classes of its width and height where the default 8 px does
+ * not fit (a step's dot on a run's line in the process graph).
+ */
+export default function ToolStatusMark({ entry, status, className = '', size = 'w-2 h-2' }) {
   const { t } = useI18n();
   const s = status || toolStatus(entry);
   const label = t(`chat.toolStatus.${s}`);
@@ -26,7 +30,7 @@ export default function ToolStatusMark({ entry, status, className = '' }) {
       title={label}
       data-testid="tool-status"
       data-status={s}
-      className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${DOT[s] || DOT.unknown} ${className}`}
+      className={`inline-block ${size} rounded-full flex-shrink-0 ${DOT[s] || DOT.unknown} ${className}`}
     />
   );
 }

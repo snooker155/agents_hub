@@ -47,6 +47,33 @@ describe('ProcessGraph steps', () => {
     for (const p of previews) expect(p.className).toContain('max-h-16');
   });
 
+  it('hangs the steps of a run on a line, a dot per step, the dot of a tool call saying how it went', () => {
+    const run = { ...RUN, tools: [
+      RUN.tools[0],
+      { step: 3, tool: 'read_file', input: "{'path': 'a.txt'}", output: '{"ok": false, "error": "no such file"}' },
+      { step: 4, tool: 'run_shell', input: "{'command': 'ls'}", running: true },
+    ] };
+    render(<I18nProvider><ProcessGraph messageRuns={[run]} /></I18nProvider>);
+    const steps = screen.getAllByTestId('run-step');
+    // input, thought, three tool calls, output
+    expect(steps).toHaveLength(6);
+    const dot = (step) => within(step).queryByTestId('tool-status')?.dataset.status || 'none';
+    expect(steps.map(dot)).toEqual(['none', 'none', 'ok', 'error', 'running', 'none']);
+    for (const step of steps) {
+      const card = within(step).getByTestId('process-node');
+      // The dot is beside the card, on the line, and the card has none of its own.
+      expect(within(card).queryByTestId('tool-status')).toBeNull();
+      expect(step.querySelectorAll('[data-testid="tool-status"], [data-testid="run-step-dot"]')).toHaveLength(1);
+    }
+  });
+
+  it('marks the step of a failed run red, and ends the line there', () => {
+    render(<I18nProvider><ProcessGraph messageRuns={[{ ...RUN, status: 'failed', error: 'boom' }]} /></I18nProvider>);
+    const last = screen.getAllByTestId('run-step').at(-1);
+    expect(last).toHaveTextContent('boom');
+    expect(within(last).getByTestId('tool-status').dataset.status).toBe('error');
+  });
+
   it('opens the full step in a modal on click, and closes it with Escape', () => {
     show();
     const thought = screen.getAllByTestId('process-node').find((n) => n.textContent.includes('Thought'));

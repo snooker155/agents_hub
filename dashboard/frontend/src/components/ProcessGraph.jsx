@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronUp, FlaskConical, Maximize2, Repeat, Zap, Bot } from 'lucide-react';
 import { DELEGATION_TOOLS, SKILL_TOOL, shortText, fmtDurationMs, plainMarkdown, preview } from './processUtils';
 import { toolInline } from './toolFormatters';
-import { toolErrorText } from './toolStatus';
+import { toolErrorText, toolStatus } from './toolStatus';
+import ToolStatusMark from './ToolStatusMark';
 import ProcessNode from './ProcessNode';
 import ProcessStepModal, { ToolCallDetail } from './ProcessStepModal';
 import StepText from './StepText';
@@ -187,6 +188,38 @@ export function DelegatedRunNode({ tc, flush = false }) {
   );
 }
 
+// How a delegation went, for its dot: the worker's run while it is live, then
+// what the call returned.
+function delegationStatus(tc) {
+  const live = tc.delegation || null;
+  if (live?.running) return 'running';
+  if (parseDelegation(tc).failed || live?.ok === false) return 'error';
+  return toolStatus(tc);
+}
+
+// One step of a run on the run's line. The line comes down from the run's
+// block along its steps, and each step has a dot on it, beside the step's
+// heading. A tool call's dot says how the call went (ToolStatusMark: blinking
+// while it runs, green once it succeeded, red when it failed), so a failed
+// call is seen down the line without reading a card; a step that is no call
+// (the input, a thought, the output) has a hollow one. `status` is the
+// call's; `last` ends the line at this step's dot.
+function RunStep({ status = null, last = false, children }) {
+  return (
+    <div className="relative pl-5" data-testid="run-step">
+      {/* From the gap over the step (the block's lower edge for the first
+          one) to the next step, or to this step's dot when it is the last. */}
+      <div className={`absolute left-[5px] -top-2 w-px bg-gray-300 ${last ? 'h-6' : 'bottom-0'}`} />
+      {status ? (
+        <ToolStatusMark status={status} size="w-[9px] h-[9px]" className="absolute left-px top-3" />
+      ) : (
+        <span className="absolute left-px top-3 w-[9px] h-[9px] rounded-full border border-gray-400 bg-white" data-testid="run-step-dot" />
+      )}
+      {children}
+    </div>
+  );
+}
+
 const RUN_STATUS_CLS = {
   running: 'bg-blue-100 text-blue-700',
   completed: 'bg-green-100 text-green-700',
@@ -195,9 +228,12 @@ const RUN_STATUS_CLS = {
   stopped: 'bg-gray-100 text-gray-500',
 };
 
-// `nested`: the graph of a delegated run, drawn inside its parent's step. Its
-// runs hang off that step, not off a timeline of their own, so they have no
-// timeline dot or connector.
+// A run is a block, and its steps hang under it on a line of their own, a dot
+// per step (RunStep). The runs themselves have no line between them: the dot
+// and the line are a run's steps'.
+// `nested`: the graph of a delegated run, drawn inside its parent's step,
+// edge to edge. There is no room for a line there, so a tool call keeps the
+// dot inside its card.
 // `newestFirst`: the latest step on top (the task page), each step keeping
 // its number in the run order.
 export default function ProcessGraph({
@@ -281,10 +317,8 @@ export default function ProcessGraph({
           <div
             key={key}
             ref={idx === messageRuns.length - 1 ? lastNodeRef : null}
-            className={nested ? 'relative' : 'relative pl-4'}
+            className="relative"
           >
-            {hasNext && !nested && <div className="absolute left-[7px] top-4 bottom-[-16px] w-px bg-gray-200" />}
-            {!nested && <div className="absolute left-0 top-2 w-3 h-3 rounded-full bg-indigo-500" />}
             {/* Inside a delegation card the block and its steps run edge to
                 edge, with no side lines or rounded corners. */}
             <div
@@ -432,9 +466,16 @@ export default function ProcessGraph({
                 )}
               </div>
             </div>
-            {isExpanded && (
-              <div className={`mt-2 space-y-2 ${!nested ? 'ml-5' : !hasNext ? 'pb-2.5' : ''}`}>
+            {isExpanded && (() => {
+              // A step on the run's line, or as it is inside a delegation card.
+              const step = (key, node, { status = null, last = false } = {}) => (
+                nested ? node : <RunStep key={key} status={status} last={last}>{node}</RunStep>
+              );
+              return (
+              <div className={`mt-2 space-y-2 ${nested && !hasNext ? 'pb-2.5' : ''}`}>
+                {step('input', (
                 <ProcessNode
+                  key="input"
                   flush={nested}
                   label={t('processGraph.input')}
                   labelColor="text-blue-700"
@@ -445,6 +486,7 @@ export default function ProcessGraph({
                     {mr.input || '(empty)'}
                   </div>
                 </ProcessNode>
+                ))}
                 {/* Thoughts and tool calls share one step counter (ChatStreamCallback._step),
                     so merging by step renders them in true execution order. Entries without
                     a step (older runs) sink to the end, keeping their original order. Thoughts
@@ -459,7 +501,7 @@ export default function ProcessGraph({
                   return merged.map((entry) => {
                     if (entry.kind === 'thought') {
                       const r = entry.item;
-                      return (
+                      return step(entry.key, (
                         <ProcessNode
                           flush={nested}
                           key={entry.key}
@@ -473,14 +515,15 @@ export default function ProcessGraph({
                             {r.content || '(empty)'}
                           </div>
                         </ProcessNode>
-                      );
+                      ));
                     }
                     const tc = entry.item;
                     if (DELEGATION_TOOLS.has(tc.tool)) {
-                      return <DelegatedRunNode key={entry.key} tc={tc} flush={nested} />;
+                      return step(entry.key, <DelegatedRunNode key={entry.key} tc={tc} flush={nested} />,
+                        { status: delegationStatus(tc) });
                     }
                     if (tc.tool === SKILL_TOOL) {
-                      return (
+                      return step(entry.key, (
                         <ProcessNode
                           flush={nested}
                           key={entry.key}
@@ -490,6 +533,7 @@ export default function ProcessGraph({
                           bgColor="bg-violet-50"
                           hint={preview(tc.input || tc.output)}
                           tool={tc}
+                          statusMark={nested}
                         >
                           {tc.input && (
                             <div className="text-[11px] text-violet-700 whitespace-pre-wrap break-all">
@@ -502,13 +546,13 @@ export default function ProcessGraph({
                             </div>
                           )}
                         </ProcessNode>
-                      );
+                      ), { status: toolStatus(tc) });
                     }
                     // think/plan tools carry their content as the input and merely
                     // echo it back as output, so the "in:" line is redundant noise.
                     const isReasoningTool = tc.tool === 'think' || tc.tool === 'plan';
                     const errorText = toolErrorText(tc);
-                    return (
+                    return step(entry.key, (
                       <ProcessNode
                         flush={nested}
                         key={entry.key}
@@ -518,6 +562,7 @@ export default function ProcessGraph({
                         bgColor="bg-amber-50"
                         hint={toolInline(tc.tool, tc.input)}
                         tool={tc}
+                        statusMark={nested}
                       >
                         {/* A failed call says why first, so the four lines of the card
                             show it whatever the length of the input. */}
@@ -537,10 +582,12 @@ export default function ProcessGraph({
                           </div>
                         )}
                       </ProcessNode>
-                    );
+                    ), { status: toolStatus(tc) });
                   });
                 })()}
+                {step('output', (
                 <ProcessNode
+                  key="output"
                   flush={nested}
                   label={t('processGraph.output')}
                   labelColor="text-green-700"
@@ -549,8 +596,10 @@ export default function ProcessGraph({
                 >
                   <StepText text={mr.output} />
                 </ProcessNode>
-                {mr.error && (
+                ), { last: !mr.error })}
+                {mr.error && step('error', (
                   <ProcessNode
+                    key="error"
                     flush={nested}
                     label={t('processGraph.error')}
                     labelColor="text-red-700"
@@ -561,9 +610,10 @@ export default function ProcessGraph({
                       {mr.error}
                     </div>
                   </ProcessNode>
-                )}
+                ), { status: 'error', last: true })}
               </div>
-            )}
+              );
+            })()}
           </div>
         );
       })}

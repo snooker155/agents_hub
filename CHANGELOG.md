@@ -233,6 +233,15 @@ turns that section into the next release.
 
 ### Changed
 
+- In the process graph a run's steps hang on a line under the run's block,
+  a dot per step, and the dot of a tool call says how the call went:
+  blinking while it runs, green once it succeeded, red when it failed. A
+  step that is no call (the input, a thought, the output) has a hollow dot.
+  The dot was inside a tool call's card, and the line with its dots joined
+  the runs to each other, where it said nothing about them; the runs now
+  have none (`RunStep` in `components/ProcessGraph.jsx`). The message page
+  and a flow's log keep the dot in the card.
+
 - A preview of a version opens by a link with a token; it asked for a
   login and a password (HTTP basic authentication). The link is the
   preview's address with `?preview_token=<token>`: the edge keeps the token

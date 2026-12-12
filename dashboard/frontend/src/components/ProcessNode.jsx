@@ -18,11 +18,14 @@ import { useI18n } from '../i18n';
 // `lines`: how many lines the card shows before it fades (3 in a flow's log).
 // `footer` sits under the content, never clamped, on the card and in the
 // modal (a flow node's files under its output).
+// `statusMark`: a tool call's card opens with the dot of how the call went.
+// The process graph draws that dot beside the card, on the run's line, and
+// turns this one off.
 const PREVIEW_HEIGHT = { 3: 'max-h-12', 4: 'max-h-16' };
 
 export default function ProcessNode({
   label, labelColor, borderColor, bgColor, hint, children, detail, tool, flush = false, lines = 4,
-  footer = null,
+  footer = null, statusMark = true,
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -62,7 +65,7 @@ export default function ProcessNode({
       >
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 min-w-0">
-            {tool ? <ToolStatusMark entry={tool} /> : null}
+            {tool && statusMark ? <ToolStatusMark entry={tool} /> : null}
             <span className={`text-[11px] font-semibold truncate ${labelColor}`}>{label}</span>
           </span>
           <span className="flex items-center gap-1 shrink-0">
