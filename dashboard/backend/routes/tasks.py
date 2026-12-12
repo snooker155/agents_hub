@@ -388,13 +388,12 @@ async def set_task_workspace(task_id: UUID, payload: TaskWorkspaceUpdate):
     return task_to_dict(updated)
 
 
-# Internal workspace paths that should never appear in the Files tab
-_INTERNAL_PREFIXES = (".logs/", ".progress.json", ".task_result")
-
 @router.get("/{task_id}/workspace-files")
 async def list_workspace_files(task_id: UUID, request: Request):
     from datetime import datetime, timezone
-    from agents.tool_spill import is_spill_path
+    # What is no run's work is never a file of the task: version control's
+    # own files, caches, the hub's bookkeeping, saved tool outputs.
+    from tasks.context import changed_files_under, is_work_file
     t = _visible_task(task_id, request)
     name = (t.workspace or '').strip()
     if not name:
@@ -411,7 +410,7 @@ async def list_workspace_files(task_id: UUID, request: Request):
     # (one saved before saved tool outputs were left out may still name them)
     if run_status in ("completed", "failed", "done"):
         stored = tasks_service.get_task_result_files(task_id)
-        return {"files": [f for f in stored if not is_spill_path(f)]}
+        return {"files": [f for f in stored if is_work_file(f)]}
 
     # For still-running/pending runs, do a live filesystem scan
     raw_start = (run or {}).get("started_at")
@@ -428,27 +427,7 @@ async def list_workspace_files(task_id: UUID, request: Request):
     project_name = (getattr(t, "project", None) or "").strip() or None
     root = task_folder(t) or resolve_project_root(name, project_name)
     try:
-        files = []
-        for p in root.rglob("*"):
-            if not p.is_file():
-                continue
-            try:
-                rel = p.relative_to(root).as_posix()
-            except Exception:  # noqa: BLE001 - one unreadable entry must not stop the rest of the listing
-                log.debug("list_workspace_files: falling back after a failure", exc_info=True)
-                continue
-            if any(rel == prefix.rstrip("/") or rel.startswith(prefix) for prefix in _INTERNAL_PREFIXES):
-                continue
-            if is_spill_path(rel):
-                continue
-            try:
-                mtime = datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc)
-                if mtime >= run_started_at:
-                    files.append(rel)
-            except Exception:  # noqa: BLE001 - best-effort step, the request goes on without it
-                log.debug("list_workspace_files: best-effort step failed", exc_info=True)
-        files.sort()
-        return {"files": files}
+        return {"files": changed_files_under(root, run_started_at)}
     except Exception as e:  # noqa: BLE001 - reported to the client as an HTTP error
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -1175,11 +1154,13 @@ async def get_task_activity_log(task_id: UUID, request: Request):
 
 @router.get("/{task_id}/result")
 async def get_task_result(task_id: UUID, request: Request):
-    from agents.tool_spill import is_spill_path
+    from tasks import file_changes
+    from tasks.context import is_work_file
     _visible_task(task_id, request)
-    # Saved tool outputs (agents/tool_spill.py) are the agent's scratch, not
-    # what it made: a result saved before they were left out may name them.
-    results = [{**e, "files": [f for f in (e.get("files") or []) if not is_spill_path(f)]}
+    # What is no run's work is not a file of a result: version control's own
+    # files (a run that commits rewrites .git), caches, saved tool outputs.
+    # A result saved before they were left out may name them.
+    results = [{**e, "files": [f for f in (e.get("files") or []) if is_work_file(f)]}
                for e in tasks_service.get_task_results(task_id)]
     # Backward-compat: expose the latest result at top level
     latest = results[-1] if results else {}
@@ -1197,7 +1178,7 @@ async def get_task_result(task_id: UUID, request: Request):
     stored: dict = {}
     for owner, mark in [(task_id, None)] + [
             (s.id, {"id": str(s.id), "key": s.key, "title": s.title}) for s in subtasks]:
-        entries = [{**e, "files": [f for f in (e.get("files") or []) if not is_spill_path(f)]}
+        entries = [{**e, "files": [f for f in (e.get("files") or []) if is_work_file(f)]}
                    for e in tasks_service.get_task_results(owner)]
         for e in entries:
             stored[str(e.get("run_id") or id(e))] = {**e, "subtask": mark} if mark else dict(e)
@@ -1225,6 +1206,10 @@ async def get_task_result(task_id: UUID, request: Request):
                 entry["subtask"] = r["subtask"]
         entry["status"] = r.get("status")
         entry["started_at"] = r.get("started_at")
+        # What the run's file tools recorded of each file it changed (lines
+        # added and removed; the diffs are read by file, /file-diff). A file
+        # they removed is here alone: the list of files is of those on disk.
+        entry["changes"] = file_changes.summary(file_changes.recorded(rid), entry.get("files") or [])
         listed.append(entry)
     listed.extend(stored.values())
     return {
@@ -1232,6 +1217,19 @@ async def get_task_result(task_id: UUID, request: Request):
         "result": latest.get("result"),
         "files": files,
     }
+
+
+@router.get("/{task_id}/file-diff")
+async def get_task_file_diff(task_id: UUID, request: Request, path: str, run_id: Optional[str] = None):
+    """The recorded edits of one file by the task's runs (and its subtasks'),
+    oldest first, each with its diff; ``run_id`` keeps one run's. Empty for a
+    file no file tool wrote: one a command changed has no record
+    (tasks/file_changes.py)."""
+    from tasks import file_changes
+    _visible_task(task_id, request)
+    if not (path or "").strip():
+        raise HTTPException(status_code=400, detail="path is required")
+    return {"path": path, "changes": file_changes.edits(task_id, path, run_id=run_id)}
 
 
 @router.put("/{task_id}/result")

@@ -5,6 +5,8 @@ Two concerns live here, both previously inlined in ``agent_run.py`` and
 imported back out of it by ``runtime.flow_run`` and the other entry points:
 
 - :func:`collect_changed_files` — list workspace/project files a run touched.
+- :func:`is_work_file` — whether a file under a task's folder can be a run's
+  work at all (not version control's own files, a cache, installed packages).
 - :func:`build_task_instruction` — enrich a base instruction with parent-task,
   dependency-result, and previous-run context pulled from the task store.
 - :func:`comments_section` — the comments people wrote on a task, for a run.
@@ -15,8 +17,9 @@ imported back out of it by ``runtime.flow_run`` and the other entry points:
 from __future__ import annotations
 
 import logging
+import os
 import re
-from typing import Optional, Tuple
+from typing import Any, Optional, Tuple
 
 from common.paths import PROJECTS_FILE
 from common.untrusted import agent_output_fence
@@ -62,6 +65,64 @@ def augment_params_with_block_reason(task: object, params: Optional[dict]) -> Op
     return out
 
 
+def _not_work_dirs() -> frozenset:
+    """Folders nothing in which is a run's work: version control's own
+    (``.git``), caches and installed packages (``common.config.DEFAULT_IGNORE``)."""
+    from common.config import DEFAULT_IGNORE
+    return frozenset(DEFAULT_IGNORE)
+
+
+def is_work_file(rel: Any) -> bool:
+    """Whether ``rel`` (a path under a task's folder) can be something a run
+    made or changed for the task.
+
+    A run that commits rewrites ``.git/index`` and ``.git/HEAD`` and writes
+    objects; one that starts Python leaves ``__pycache__``; one that installs
+    packages fills ``node_modules``. Those files change while the run works
+    and are none of its work, so a task's files never list them, at any
+    depth. Nor the hub's bookkeeping in the folder, the task's input files
+    copied in at the start, or a saved tool output (agents/tool_spill.py)."""
+    from agents.tool_spill import is_spill_path
+    text = str(rel or "").replace("\\", "/").strip("/")
+    if not text:
+        return False
+    if any(text == prefix.rstrip("/") or text.startswith(prefix) for prefix in _INTERNAL_PREFIXES):
+        return False
+    parts = text.split("/")
+    if any(part in _not_work_dirs() for part in parts):
+        return False
+    if parts[-1].endswith((".pyc", ".pyo")):
+        return False
+    return not is_spill_path(text)
+
+
+def changed_files_under(root: Any, started_at: Any) -> list:
+    """The work files under ``root`` written at or after ``started_at`` (an
+    aware datetime), as sorted paths relative to it. Folders that hold no
+    work (:func:`is_work_file`) are not walked into: a ``node_modules`` is
+    tens of thousands of files."""
+    from datetime import datetime, timezone
+    skipped = _not_work_dirs()
+    root = str(root)
+    files = []
+    for folder, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in skipped]
+        for name in filenames:
+            full = os.path.join(folder, name)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            if not is_work_file(rel):
+                continue
+            try:
+                if not os.path.isfile(full):
+                    continue
+                if datetime.fromtimestamp(os.stat(full).st_mtime, tz=timezone.utc) >= started_at:
+                    files.append(rel)
+            except OSError:
+                _log.debug("file stat failed", exc_info=True)
+    files.sort()
+    return files
+
+
 def collect_changed_files(task_id: str, started_at_iso: Optional[str]) -> list:
     """Return project files modified at or after the run's started_at time.
 
@@ -75,7 +136,6 @@ def collect_changed_files(task_id: str, started_at_iso: Optional[str]) -> list:
         from tasks import service as _ts
         from uuid import UUID as _UUID
         from workspace import resolve_project_root, project_folder_name
-        from agents.tool_spill import is_spill_path
         task = _ts.get_task(_UUID(str(task_id)))
         ws_name = (getattr(task, "workspace", None) or "").strip() if task else ""
         if not ws_name:
@@ -99,26 +159,7 @@ def collect_changed_files(task_id: str, started_at_iso: Optional[str]) -> list:
         started_at = datetime.fromisoformat(started_at_iso)
         if started_at.tzinfo is None:
             started_at = started_at.replace(tzinfo=timezone.utc)
-        files = []
-        for p in root.rglob("*"):
-            if not p.is_file():
-                continue
-            try:
-                rel = p.relative_to(root).as_posix()
-            except ValueError:
-                continue
-            if any(rel == prefix.rstrip("/") or rel.startswith(prefix) for prefix in _INTERNAL_PREFIXES):
-                continue
-            if is_spill_path(rel):
-                continue
-            try:
-                mtime = datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc)
-                if mtime >= started_at:
-                    files.append(rel)
-            except OSError:
-                _log.debug("file stat failed", exc_info=True)
-        files.sort()
-        return files
+        return changed_files_under(root, started_at)
     except Exception:  # noqa: BLE001 - changed-file collection is best effort and falls back to no files
         _log.debug("changed files collection failed", exc_info=True)
         return []

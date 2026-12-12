@@ -315,6 +315,32 @@ it was removed. The API gives the record as `git` on the task (`folder`,
 `repo`, `base`, `branch`, `head`, `commits`). The task's Files tab reads
 from the folder, and from the project's copy once the folder is gone.
 
+### The files a run changed
+
+A run's result lists the files it changed: those under the task's folder
+written since the run started. Never version control's own files (a run that
+commits rewrites `.git/index` and writes objects), caches and installed
+packages (`__pycache__`, `node_modules`, `.venv`, compiled Python), the
+hub's bookkeeping or a saved tool output: they change while a run works and
+are none of its work.
+
+A file in that list opens its diff under the list: what the run's file tools
+recorded of it, an edit after another, with a button that opens the file in
+the Files tab. There the open file has two views, **File** and **Diff**; the
+diff is every recorded edit of the file by the task's runs and its
+subtasks', oldest first, each under the agent, the time and the run it
+belongs to. A file the tools removed is in a result's list with its diff
+and is not in the Files tab.
+
+The diffs are the ones a run keeps on its record
+([outcomes](outcomes.md#what-the-hub-recorded)). A file a command changed
+(`sed -i`, a formatter, a generator) went past the file tools: it is in the
+list by its modification time and has no diff. API:
+`GET /api/tasks/{id}/result` gives each run's `files` and `changes`
+(`path`, `op`, `additions`, `deletions`, `binary`), and
+`GET /api/tasks/{id}/file-diff?path=` the edits of one file with their
+diffs (`&run_id=` for one run's).
+
 When the copy cannot be made (no room on the disk, a repository git cannot
 read), the run is not started and the assignment answers 409 with the
 reason: it would otherwise write to the project's own copy.

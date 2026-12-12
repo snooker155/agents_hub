@@ -1,7 +1,7 @@
 /**
  * One agent result of a task with a rendered and raw view toggle.
  */
-import { Bot, Code2, Eye, FileText } from 'lucide-react';
+import { Bot, Code2, Eye, FileText, FolderOpen, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import MarkdownRenderer from '../MarkdownRenderer';
@@ -9,6 +9,9 @@ import SystemPatchCard from '../SystemPatchCard';
 import { parseSystemPatch } from '../systemPatch';
 import { useI18n } from '../../i18n';
 import { isToolOutputPath } from '../../lib/toolOutputs';
+import FileEdits from './FileEdits';
+import { editStatus } from './taskUtils';
+import { ChangeLines, ChangeMark } from '../projects/ChangeParts';
 
 // The text of an entry of a task's history, a result's or a comment's, in the
 // theme's primary text colour: white on the dark theme, near black on the
@@ -30,12 +33,17 @@ export const HISTORY_LINE_ROOM = 'py-3.5';
 
 // One agent result in a neutral frame of its own: a header line with who
 // wrote it (and on which subtask), when, the run and a small view switch,
-// then the text, and last the files the run created or changed, each
-// opening in the Files tab (`onOpenFile`). No tint, so agents are told apart
-// by the frame alone.
-function ResultBlock({ entry, onOpenFile }) {
+// then the text, and last the files the run created or changed. A file opens
+// its diff right under the list: what the run's file tools recorded of it
+// (`entry.changes` says which files have a record, FileEdits reads the
+// diffs), with a button that opens the file in the Files tab (`onOpenFile`).
+// `taskId` is the task whose page this is; a subtask's result is read through
+// it too. No tint, so agents are told apart by the frame alone.
+function ResultBlock({ entry, onOpenFile, taskId = null }) {
   const { t } = useI18n();
   const [view, setView] = useState('rendered');
+  // The file whose diff is open under the list, or null.
+  const [openPath, setOpenPath] = useState(null);
   const text = String(entry.result ?? '');
   // A result the system loop wrote leads with a machine readable marker line;
   // the card built from it goes above the diff, and the marker itself is
@@ -44,7 +52,13 @@ function ResultBlock({ entry, onOpenFile }) {
   const renderedText = patch ? patch.body : text;
   const when = entry.updated_at || entry.timestamp;
   // Saved tool outputs are the agent's scratch, not a result (lib/toolOutputs.js).
-  const files = (entry.files || []).filter((path) => !isToolOutputPath(path));
+  const onDisk = (entry.files || []).filter((path) => !isToolOutputPath(path));
+  // What the file tools recorded, by path. A file they removed is in this
+  // record alone (the list of files is of those on disk), so it joins the list.
+  const changes = Object.fromEntries((entry.changes || []).map((change) => [change.path, change]));
+  const files = [...onDisk, ...Object.keys(changes).filter((path) => !onDisk.includes(path) && !isToolOutputPath(path))];
+  const shownPath = files.includes(openPath) ? openPath : null;
+  const diffTask = taskId || entry.task_id;
   const viewButton = (id, Icon, label) => (
     <button
       type="button"
@@ -105,19 +119,48 @@ function ResultBlock({ entry, onOpenFile }) {
       {files.length > 0 && (
         <div className={`${HISTORY_PAD} pb-4 flex items-center gap-1.5 flex-wrap`} data-testid="result-files">
           <span className="text-xs text-gray-500">{t('taskDetails.changedFiles')}</span>
-          {files.map((path) => (
-            <button
-              key={path}
-              type="button"
-              onClick={() => onOpenFile?.(path)}
-              disabled={!onOpenFile}
-              title={path}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-mono text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 disabled:cursor-default max-w-[16rem]"
-            >
-              <FileText className="w-3 h-3 shrink-0" />
-              <span className="truncate">{path}</span>
+          {files.map((path) => {
+            const change = changes[path];
+            const open = path === shownPath;
+            return (
+              <button
+                key={path}
+                type="button"
+                onClick={() => setOpenPath(open ? null : path)}
+                aria-expanded={open}
+                title={path}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-mono border max-w-[20rem] ${
+                  open ? 'text-white bg-indigo-600 border-indigo-600' : 'text-indigo-700 bg-indigo-50 border-indigo-100 hover:bg-indigo-100'}`}
+              >
+                <FileText className="w-3 h-3 shrink-0" />
+                <span className={`truncate ${change?.op === 'delete' ? 'line-through' : ''}`}>{path}</span>
+                {/* The lines the run added and removed, where it recorded them. */}
+                {change && !open && <ChangeLines file={change} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {shownPath && (
+        // The open file's diff: its name and kind of change, the way to the
+        // Files tab, then what this run recorded of it.
+        <div data-testid="result-file-diff">
+          <div className={`flex items-center gap-2 flex-wrap ${HISTORY_PAD} py-1.5 bg-gray-50`}>
+            {changes[shownPath] && <ChangeMark status={editStatus(changes[shownPath].op)} />}
+            <span className="min-w-0 flex-1 truncate text-xs font-mono text-gray-700" title={shownPath}>{shownPath}</span>
+            {changes[shownPath] && <ChangeLines file={changes[shownPath]} />}
+            {onOpenFile && changes[shownPath]?.op !== 'delete' && (
+              <button type="button" onClick={() => onOpenFile(shownPath)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50">
+                <FolderOpen className="w-3.5 h-3.5" /> {t('taskDetails.openInFiles')}
+              </button>
+            )}
+            <button type="button" onClick={() => setOpenPath(null)} title={t('common.close')} aria-label={t('common.close')}
+              className="p-0.5 rounded text-gray-400 hover:text-gray-600">
+              <X className="w-4 h-4" />
             </button>
-          ))}
+          </div>
+          <FileEdits taskId={diffTask} path={shownPath} runId={entry.run_id} className="max-h-[32rem] overflow-auto" />
         </div>
       )}
     </section>

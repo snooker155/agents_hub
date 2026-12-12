@@ -1,8 +1,9 @@
 /**
- * Files tab of a task: one list of its files, with a preview pane.
+ * Files tab of a task: one list of its files, with a preview pane. The open
+ * file is shown as it is now, or as the edits the task's runs made to it.
  */
 import { useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Code2, Eye, FileText, Folder, FolderOpen } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Code2, Eye, FileText, Folder, FolderOpen, GitCompare } from 'lucide-react';
 import { getTaskFileRawUrl } from '../../api';
 import TaskFilesCard from '../files/TaskFilesCard';
 import CodeBlock from '../CodeBlock';
@@ -14,6 +15,7 @@ import { useI18n } from '../../i18n';
 import { SOURCE_EDGE, usePhone } from '../../lib/phone';
 import { FULL_SCREEN_CLS, useFullScreen } from '../../lib/fullScreen';
 import FullScreenButton from '../FullScreenButton';
+import FileEdits from './FileEdits';
 
 // One list for every file of the task: the header with the Add button and
 // the files attached to it, then the tree of the files in its working
@@ -27,6 +29,10 @@ export function TaskFilesTab({ task, onTaskChanged, expandedFolders, fileContent
   const fileOpen = phone && phoneFileOpen;
   // The open file over the whole screen (its bar's button, Escape back).
   const [fullFile, toggleFullFile] = useFullScreen();
+  // The open file as it is now, or as the edits the task's runs recorded of
+  // it (FileEdits): the switch in the file's bar.
+  const [fileView, setFileView] = useState('file');
+  const asDiff = fileView === 'diff' && !!selectedFilePath;
   const renderFileNodes = (nodes, depth = 0) => nodes.map((node) => {
     if (node.type === 'dir') {
       const open = expandedFolders.has(node.path);
@@ -118,7 +124,27 @@ export function TaskFilesTab({ task, onTaskChanged, expandedFolders, fileContent
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {selectedFilePath && <FullScreenButton on={fullFile} onToggle={toggleFullFile} />}
-                {selectedFileIsPdf && (
+                {selectedFilePath && (
+                  <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs font-semibold" data-testid="file-view-switch">
+                    <button
+                      type="button"
+                      onClick={() => setFileView('file')}
+                      aria-pressed={!asDiff}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 transition-colors ${!asDiff ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                    >
+                      <FileText className="w-3.5 h-3.5" /> {t('projectDetails.changes.viewFile')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFileView('diff')}
+                      aria-pressed={asDiff}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 transition-colors border-l border-gray-200 ${asDiff ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                    >
+                      <GitCompare className="w-3.5 h-3.5" /> {t('projectDetails.changes.viewDiff')}
+                    </button>
+                  </div>
+                )}
+                {!asDiff && selectedFileIsPdf && (
                   <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs font-semibold">
                     <button
                       type="button"
@@ -136,7 +162,7 @@ export function TaskFilesTab({ task, onTaskChanged, expandedFolders, fileContent
                     </button>
                   </div>
                 )}
-                {!selectedFileIsPdf && isMarkdownPath(selectedFilePath) && (
+                {!asDiff && !selectedFileIsPdf && isMarkdownPath(selectedFilePath) && (
                   <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs font-semibold">
                     <button
                       type="button"
@@ -160,6 +186,12 @@ export function TaskFilesTab({ task, onTaskChanged, expandedFolders, fileContent
                 next one arrives: swapping it for the loader and back changed
                 the panel's height twice, and the whole page jumped with it.
                 The loader shows only before the first file is in. */}
+            {asDiff ? (
+              // The edits the task's runs recorded of the file, from edge to
+              // edge, each under a line that says whose it is.
+              <FileEdits taskId={id} path={selectedFilePath} showRuns
+                className={fullFile ? 'flex-1 min-h-0 overflow-auto' : 'overflow-x-auto'} />
+            ) : (
             <div className={`${selectedFileIsPdf && pdfViewMode === 'render' ? '' : `p-4 ${SOURCE_EDGE}`} ${fullFile ? 'flex-1 min-h-0 overflow-auto' : ''} overflow-x-auto transition-opacity ${
               fileContentLoading ? 'opacity-50' : ''}`} aria-busy={fileContentLoading || undefined} data-testid="file-preview">
               {fileContentLoading && !selectedFileContent && !selectedFileIsPdf ? (
@@ -183,6 +215,7 @@ export function TaskFilesTab({ task, onTaskChanged, expandedFolders, fileContent
                 <p className="text-sm text-gray-500">{t('taskDetails.selectAFileToPreview')}</p>
               )}
             </div>
+            )}
           </div>
         </div>
       )}

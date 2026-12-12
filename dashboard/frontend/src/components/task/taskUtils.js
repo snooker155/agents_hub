@@ -13,6 +13,11 @@ export function executorLabel(task) {
   const id = ex?.id || task?.assigned_agent_type || '';
   return { kind, id, Icon: EXECUTOR_KIND_ICON[kind] || User };
 }
+// The kind of a recorded file change (`add`, `modify`, `delete`, as a run's
+// file tools report it) under the name the marks of a changed file use
+// (projects/ChangeParts.jsx).
+const EDIT_STATUS = { add: 'added', modify: 'modified', delete: 'deleted' };
+export const editStatus = (op) => EDIT_STATUS[op] || 'modified';
 export const fmtUsd = (n) => `$${(Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const buildFileTree = (paths) => {
   const root = { type: 'dir', children: {} };

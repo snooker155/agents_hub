@@ -607,6 +607,21 @@ def get_run_process(run_id: str) -> Dict[str, Any]:
     return proc
 
 
+@remote_state.hub_call("run:run_id")
+def get_run_artifacts(run_id: str) -> List[Dict[str, Any]]:
+    """The file changes a run recorded (``artifacts`` of its payload), read
+    alone: a page that lists a task's changed files asks for every run of the
+    task, and the rest of a payload (the model's raw answers) is far larger."""
+    row = db.get_conn().execute(
+        "SELECT artifacts FROM run_payloads WHERE run_id = ?", (str(run_id),)).fetchone()
+    if row is None:
+        # A run from before the payload table: the full read knows where it is.
+        found = (get_run_process(run_id) or {}).get("artifacts")
+    else:
+        found = db.loads(row["artifacts"], [])
+    return [a for a in (found or []) if isinstance(a, dict)]
+
+
 def run_exchange(run: Dict[str, Any]) -> Tuple[str, str]:
     """The person's message and the agent's answer of one run, as text.
 

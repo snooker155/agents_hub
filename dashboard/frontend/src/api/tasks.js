@@ -57,3 +57,8 @@ export const getTaskResult = (taskId) => api.get(`/tasks/${taskId}/result`);
 export const setTaskResult = (taskId, result) => api.put(`/tasks/${taskId}/result`, { result });
 export const runDecomposer = (taskId, payload) => api.post(`/tasks/${taskId}/decompose`, payload || {});
 export const getDecomposition = (taskId) => api.get(`/tasks/${taskId}/decompose`);
+// The recorded edits of one file by the task's runs, oldest first, each with
+// its diff (tasks/file_changes.py); `runId` keeps one run's. Empty for a file
+// no file tool wrote.
+export const getTaskFileDiff = (id, path, runId) =>
+  api.get(`/tasks/${id}/file-diff`, { params: { path, ...(runId ? { run_id: runId } : {}) } });

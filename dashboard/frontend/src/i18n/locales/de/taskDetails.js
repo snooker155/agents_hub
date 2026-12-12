@@ -80,6 +80,7 @@ export default {
   errors: {
     createSubtask: 'Fehler beim Erstellen der Teilaufgabe',
     fileContent: 'Dateiinhalt konnte nicht geladen werden',
+    fileDiff: 'Die Änderungen der Datei konnten nicht geladen werden',
     update: 'Aktualisieren fehlgeschlagen',
     assignAgent: 'Fehler beim Zuweisen des Agenten',
     pause: 'Fehler beim Pausieren',
@@ -100,6 +101,9 @@ export default {
   parentTask: 'Übergeordnete Aufgabe',
   dependsOn: 'Hängt ab von',
   changedFiles: 'Geänderte Dateien:',
+  openInFiles: 'Im Tab „Dateien“ öffnen',
+  noRecordedEdits: 'Für diese Datei wurde keine Änderung aufgezeichnet. Ein Diff wird für das gespeichert, was ein Agent mit seinen Datei-Tools schreibt; eine von einem Befehl geänderte Datei hat keinen.',
+  loadingFileDiff: 'Änderungen werden geladen…',
   liveIdle: 'Gerade arbeitet kein Agent an dieser Aufgabe. Läuft einer, erscheint seine Ausgabe hier.',
   liveWaiting: 'Der Agent arbeitet; seine Ausgabe erscheint hier, sobald sie eintrifft.',
   confirmResetToTodo: '„{{title}}“ zurück auf „Zu erledigen“ setzen? Ausführungsverlauf, Ergebnisse und Bewertungen der Aufgabe und ihrer Teilaufgaben werden gelöscht. Dateien im Projektordner bleiben.',

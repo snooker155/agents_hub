@@ -5109,6 +5109,9 @@ export interface ApiPaths {
   "/api/tasks/{task_id}/file-content": {
     get: { response: unknown };
   };
+  "/api/tasks/{task_id}/file-diff": {
+    get: { response: unknown };
+  };
   "/api/tasks/{task_id}/file-raw": {
     get: { response: unknown };
   };

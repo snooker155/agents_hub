@@ -266,6 +266,17 @@ turns that section into the next release.
   and the row says why. `POST /api/system/releases` and
   `/api/system/releases/{id}/start` take `first_run` (docs/releases.md, "The
   first setup of a preview").
+- On a task's page a file a run changed opens its diff: under the run's
+  result, where the list of changed files is, a file shows what the run's
+  file tools recorded of it, with the lines added and removed on its chip
+  and a button that opens it in the Files tab (a click on the file opened
+  the tab at once). The Files tab's open file has two views, File and Diff:
+  the diff is every recorded edit of the file by the task's runs and its
+  subtasks', each under the agent, the time and the run. A file the tools
+  removed is listed with its diff. A file a command changed has no recorded
+  diff and says so. `GET /api/tasks/{id}/result` gives each run's `changes`,
+  and the new `GET /api/tasks/{id}/file-diff?path=` the edits of one file
+  (docs/tasks.md, "The files a run changed").
 - On a phone the Tasks page's toolbar stands in the app's top bar, beside
   the page's name; it took a line of the page under it. Every control there
   is a button with an icon: the search opens its field in a small window,
@@ -824,6 +835,15 @@ turns that section into the next release.
   (`merge --ff-only`). When git refuses, because a file the commit changes
   was edited there, the task's history says that the project does not have
   the commit and gives git's reason, and the next commit brings both.
+- A task's changed files listed git's own files and caches: after a run
+  that committed, the result and the Files tab had `.git/index`,
+  `.git/HEAD`, `.git/objects/…` beside the one file the agent edited, and
+  after one that started Python, `__pycache__/*.pyc`. The list is of files
+  written since the run started, and those are written too. Version
+  control's folders, caches, installed packages and compiled Python are no
+  longer listed, at any depth, and results saved before this leave them out
+  when read. The scan no longer walks into those folders (a `node_modules`
+  was read file by file).
 - An agent in a container could not read a project's graph: a chat or a task
   scoped to a project ended at the first `get_project_graph` call with "the
   database opened in an agent process that has no database". The graph store

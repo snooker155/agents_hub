@@ -235,7 +235,7 @@ export function TaskHistoryTab({
             if (kind === 'result') {
               return (
                 <ResultBlock key={`r-${entry.subtask?.id || ''}${entry.run_id || idx}`}
-                  entry={entry} onOpenFile={onOpenFile} />
+                  entry={entry} taskId={task?.id} onOpenFile={onOpenFile} />
               );
             }
             if (kind === 'comment') {

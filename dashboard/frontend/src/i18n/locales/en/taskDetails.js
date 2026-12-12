@@ -80,6 +80,7 @@ export default {
   errors: {
     createSubtask: 'Error creating subtask',
     fileContent: 'Failed to load file content',
+    fileDiff: 'Could not load the file\'s changes',
     update: 'Failed to update',
     assignAgent: 'Error assigning agent',
     pause: 'Error pausing',
@@ -100,6 +101,9 @@ export default {
   parentTask: 'Parent task',
   dependsOn: 'Depends on',
   changedFiles: 'Changed files:',
+  openInFiles: 'Open in the Files tab',
+  noRecordedEdits: 'No edit of this file was recorded. A diff is kept for what an agent writes with its file tools; a file a command changed has none.',
+  loadingFileDiff: 'Loading the changes…',
   liveIdle: 'No agent is working on this task right now. Its output shows here while one runs.',
   liveWaiting: 'The agent is working; its output shows here as it streams.',
   confirmResetToTodo: 'Move “{{title}}” back to To do? Its execution history, results and gradings are cleared, and its subtasks’ too. Files in the project folder stay.',
