@@ -245,6 +245,13 @@ turns that section into the next release.
   `user` and `password`. A preview recorded with a password opens by a link
   with that password as its token, and starting a preview no longer runs a
   container to hash anything (docs/releases.md, "The link of a preview").
+- An entry of a task's history (a comment, a result, a run of events) has
+  no frame of its own: it runs the card's whole width, with a line across
+  the card between it and the next and between the events of one run, and
+  its bar and text start where the heading "History" does. A comment and a
+  result start with a tinted bar. The tabs of a task's page are as far
+  from the card over them as from the tab's card under them (16 px; it was
+  8 px over them).
 - A preview of a version of the hub opens without the first setup. A
   preview starts on empty data, so every one opened on the first setup (the
   language, the look, a model) and a person looking at one change went

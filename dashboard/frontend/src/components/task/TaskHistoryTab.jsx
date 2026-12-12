@@ -13,7 +13,7 @@ import { PaneTab } from '../PageTabs';
 import { canAdminister, useAuth } from '../auth';
 import { errorDetail, useToast } from '../toast';
 import { ActivityText } from './ActivityEntry';
-import ResultBlock, { HISTORY_TEXT } from './ResultBlock';
+import ResultBlock, { HISTORY_LINE_ROOM, HISTORY_PAD, HISTORY_TEXT, HISTORY_TEXT_ROOM } from './ResultBlock';
 import { entryAgent, historyItems, lastWorkExecutor } from './taskUtils';
 
 const FILTERS = [
@@ -29,10 +29,11 @@ const WAITING = new Set(['awaiting_input', 'awaiting_approval', 'stopped']);
 
 const when = (value) => (value ? new Date(value).toLocaleString() : '');
 
-// Every entry of the list is a block in a frame of its own, inside the
-// card's padding and with a gap to the next: lines alone between entries
-// were too faint to tell them apart.
-const HISTORY_FRAME = 'border border-gray-300 rounded-lg overflow-hidden';
+// Every entry of the list runs the card's whole width, with a line across
+// the card between it and the next; its content starts where the heading
+// "History" does (HISTORY_PAD). No frame around an entry: a comment and a
+// result start with a tinted bar, and a run of events is lines of text.
+const HISTORY_LINES = 'divide-y divide-gray-200';
 
 // The list as blocks: a comment or a result each, and the events that follow
 // one another as one block of lines, so a run of status changes reads as one
@@ -54,8 +55,8 @@ function Comment({ entry, canDelete, onDelete }) {
     // Laid out as an agent's result is (ResultBlock): a header bar with who
     // and when, then the text. The bar is in the brand tint where a result's
     // is gray, so a person's words are told from an agent's at a glance.
-    <section className={`group ${HISTORY_FRAME}`} data-testid="task-comment">
-      <div className="flex items-center gap-2 px-4 py-2 min-w-0 bg-indigo-50 border-b border-indigo-100">
+    <section className="group" data-testid="task-comment">
+      <div className={`flex items-center gap-2 ${HISTORY_PAD} py-2 min-w-0 bg-indigo-50`}>
         <MessageSquare className="w-4 h-4 text-indigo-500 shrink-0" />
         <span className="text-sm font-semibold text-gray-800 truncate">
           {entry.author || t('taskDetails.history.you')}
@@ -73,7 +74,7 @@ function Comment({ entry, canDelete, onDelete }) {
           </button>
         )}
       </div>
-      <p className={`px-4 py-3 text-sm whitespace-pre-wrap break-words ${HISTORY_TEXT}`}>{entry.message}</p>
+      <p className={`${HISTORY_PAD} ${HISTORY_TEXT_ROOM} text-sm whitespace-pre-wrap break-words ${HISTORY_TEXT}`}>{entry.message}</p>
     </section>
   );
 }
@@ -228,7 +229,7 @@ export function TaskHistoryTab({
       </div>
 
       {shown.length > 0 ? (
-        <div className="px-6 pb-6 phone:px-4 phone:pb-4 space-y-3">
+        <div className={`border-t border-gray-200 ${HISTORY_LINES}`} data-testid="task-history-list">
           {historyBlocks(shown).map((block, idx) => {
             const { entry, kind } = block;
             if (kind === 'result') {
@@ -245,10 +246,10 @@ export function TaskHistoryTab({
             }
             return (
               <div key={`e-${block.items[0].entry?.timestamp || ''}-${idx}`}
-                className={`${HISTORY_FRAME} divide-y divide-gray-200`} data-testid="task-events">
+                className={HISTORY_LINES} data-testid="task-events">
                 {block.items.map(({ entry: event }, i) => (
                   <div key={`${event?.timestamp || ''}-${i}`}
-                    className="px-4 py-2 flex items-baseline gap-3 text-sm text-gray-600">
+                    className={`${HISTORY_PAD} ${HISTORY_LINE_ROOM} flex items-baseline gap-3 text-sm text-gray-600`}>
                     <span className="text-xs text-gray-400 shrink-0 w-36 phone:w-auto">
                       {when(event?.timestamp) || t('taskDetails.unknownTime')}
                     </span>

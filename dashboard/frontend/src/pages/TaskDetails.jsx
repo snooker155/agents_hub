@@ -757,8 +757,8 @@ const TaskDetails = () => {
 
       </div>
 
-      {/* Tabs */}
-      <div className={`shrink-0 mt-2 ${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
+      {/* Tabs: as far from the card over them as from the tab's card under them. */}
+      <div className={`shrink-0 mt-4 ${TAB_ROW_GAP} ${PHONE_ROW_BLEED}`}>
         <TabStrip className={`${PAGE_TABS} gap-1 ${PHONE_ROW_PAD}`}>
           {TABS.map(({ id: tid, label, Icon }) => (
             <button
