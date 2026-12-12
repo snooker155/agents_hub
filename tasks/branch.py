@@ -357,7 +357,9 @@ def _commit(task: Any, repo_dir: Path, *, message: str = "", agent_id: str = "",
             _save(root, rec)
             return None
     # Into the project's repository, under the same name: its Repository tab
-    # lists the branch and can push it. Its working copy is not touched.
+    # lists the branch and can push it. Its working copy is not touched,
+    # unless it has this very branch checked out: then the checkout moves
+    # forward with the branch (git_ops.take_branch).
     in_project, why = False, ""
     if source is not None:
         try:
@@ -376,8 +378,14 @@ def _commit(task: Any, repo_dir: Path, *, message: str = "", agent_id: str = "",
     rec["commits"] = [*(rec.get("commits") or []), entry][-MAX_COMMITS:]
     _save(root, rec)
     what = f"{len(files)} file(s)" if files else "the agent's own commit"
-    _log(task, "git_commit", f"Committed {what} to branch {branch} ({sha[:8]})",
-         branch=branch, sha=sha, files=len(files), run_id=run_id, agent=agent_id)
+    # A commit the project's repository did not get is said in the task's
+    # history, with git's reason: the Repository tab and a version built
+    # from the branch would otherwise show the commit before it, silently.
+    missing = "" if in_project or source is None else (
+        f". The project's repository does not have this commit yet: {why or 'git refused'}")
+    _log(task, "git_commit", f"Committed {what} to branch {branch} ({sha[:8]}){missing}",
+         branch=branch, sha=sha, files=len(files), run_id=run_id, agent=agent_id,
+         **({} if in_project or source is None else {"in_project": False, "why": why or "git refused"}))
     return {**entry, "branch": branch, "base": rec.get("base") or "", "in_project": in_project, "why": why}
 
 

@@ -569,10 +569,27 @@ def clone_local(source: Path, dest: Path, *, branch: Optional[str] = None) -> No
 def take_branch(repo_dir: Path, source: Path, name: str) -> None:
     """Bring branch *name* of the repository *source* (another folder of this
     machine) into *repo_dir* under the same name: its commits, and the
-    branch moved up to them. The working tree of *repo_dir* is not touched.
-    Refused by git when that would not be a fast forward, or when *repo_dir*
-    has the branch checked out."""
+    branch moved up to them. Refused by git when that would not be a fast
+    forward.
+
+    The working tree of *repo_dir* is not touched, with one exception: when
+    *repo_dir* has this very branch checked out. Git moves no branch under a
+    checkout, so the new commits would stay out of the repository while
+    somebody looks at the branch there. The checkout is then moved forward
+    with the branch (``merge --ff-only``), which git refuses when a file the
+    new commits change was edited there; that edit is left as it is."""
     ref = f"refs/heads/{name}"
+    if current_branch(repo_dir) == name:
+        result = _run(["git", "fetch", "--quiet", "--no-tags", str(source), ref],
+                      cwd=repo_dir, timeout=FETCH_TIMEOUT)
+        if result.returncode != 0:
+            raise GitOpsError(result.stderr.strip() or f"could not take branch {name!r}")
+        result = _run(["git", "merge", "--ff-only", "--quiet", "FETCH_HEAD"], cwd=repo_dir, timeout=FETCH_TIMEOUT)
+        if result.returncode != 0:
+            raise GitOpsError(
+                f"the branch {name!r} is checked out in the project's repository and could not be moved "
+                f"forward there: {(result.stderr or result.stdout).strip() or 'git refused'}")
+        return
     result = _run(["git", "fetch", "--quiet", "--no-tags", str(source), f"{ref}:{ref}"],
                   cwd=repo_dir, timeout=FETCH_TIMEOUT)
     if result.returncode != 0:

@@ -213,6 +213,7 @@ export default {
     selfBlocked: 'checked its work and could not finish: {{reason}}',
     committed: 'committed its work to the branch {{branch}}: {{count}} file(s), commit {{sha}}',
     committedOwn: 'made a commit of its own, {{sha}}, now on the branch {{branch}}',
+    notInProject: 'The project\'s repository does not have this commit yet: {{why}}',
     ownCopy: 'The task works in a copy of the repository of its own, {{folder}}, made from {{base}}',
     ownCopyRemoved: 'The task\'s copy of the repository was removed: nothing in it was left uncommitted',
     commitsReviewed: 'Review passed for the commits on {{branch}}, up to {{sha}}. Nothing was pushed',

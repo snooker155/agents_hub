@@ -809,6 +809,14 @@ turns that section into the next release.
 
 ### Fixed
 
+- A task's commit did not reach the project's repository while that
+  repository had the task's branch checked out: git moves no branch under a
+  checkout, so the commit stayed in the task's own copy, the Repository tab
+  and the list of branches a version is built from showed the commit before
+  it, and nothing said so. The checkout now moves forward with the branch
+  (`merge --ff-only`). When git refuses, because a file the commit changes
+  was edited there, the task's history says that the project does not have
+  the commit and gives git's reason, and the next commit brings both.
 - An agent in a container could not read a project's graph: a chat or a task
   scoped to a project ended at the first `get_project_graph` call with "the
   database opened in an agent process that has no database". The graph store

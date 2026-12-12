@@ -217,6 +217,59 @@ def test_an_agents_commit_makes_the_branch_and_the_project_gets_it(project):
     assert git_ops.branch_sha(repo, name) == again["sha"] and len(ts.get_task(t.id).git["commits"]) == 2
 
 
+def test_a_commit_reaches_a_project_that_has_the_tasks_branch_checked_out(project):
+    """A person switched the project's copy to the task's branch to look at
+    it. Git moves no branch under a checkout, so the task's next commit
+    stayed out of the project's repository; the checkout now moves forward
+    with the branch."""
+    _, repo = project
+    t = _task(project)
+    first = _work(t, {"flag.py": "FLAG = True\n"})
+    name = first["branch"]
+    _git(repo, "checkout", "-q", name)
+    (repo / "notes.txt").write_text("a person's own file, not committed\n")
+
+    _write(t, {"flag.py": "FLAG = False\n"})
+    second = _commit(t, message="turn it off")
+
+    assert second["in_project"] and git_ops.branch_sha(repo, name) == second["sha"]
+    # The checkout shows the new commit, and the person's own file is as it was.
+    assert git_ops.current_branch(repo) == name and (repo / "flag.py").read_text() == "FLAG = False\n"
+    assert (repo / "notes.txt").read_text() == "a person's own file, not committed\n"
+    assert _git(repo, "status", "--porcelain") == "?? notes.txt"
+
+
+def test_a_commit_the_project_could_not_take_is_said_in_the_tasks_history(project):
+    """The file the commit changes was edited in the project's checkout of
+    the branch: git refuses to move it, the edit stays, and the task's
+    history says the project does not have the commit and why."""
+    _, repo = project
+    t = _task(project)
+    first = _work(t, {"flag.py": "FLAG = True\n"})
+    name = first["branch"]
+    _git(repo, "checkout", "-q", name)
+    (repo / "flag.py").write_text("FLAG = 'a person is trying something'\n")
+
+    _write(t, {"flag.py": "FLAG = False\n"})
+    second = _commit(t, message="turn it off")
+
+    assert second["ok"] and second["committed"] and second["in_project"] is False
+    assert "checked out in the project's repository" in second["note"]
+    assert git_ops.branch_sha(repo, name) == first["sha"]
+    assert (repo / "flag.py").read_text() == "FLAG = 'a person is trying something'\n"
+    entry = [e for e in ts.get_task_activity_log(t.id) if e.get("type") == "git_commit"][-1]
+    assert "does not have this commit yet" in entry["message"] and "checked out" in entry["message"]
+    assert entry["in_project"] is False and "checked out" in entry["why"]
+    assert "in_project" not in [e for e in ts.get_task_activity_log(t.id) if e.get("type") == "git_commit"][0]
+    # The commit is the task's all the same, and the next one brings both once the edit is gone.
+    assert ts.get_task(t.id).git["head"] == second["sha"]
+    _git(repo, "checkout", "-q", "--", "flag.py")
+    _write(t, {"flag.py": "FLAG = None\n"})
+    third = _commit(t, message="no flag")
+    assert third["in_project"] and git_ops.branch_sha(repo, name) == third["sha"]
+    assert (repo / "flag.py").read_text() == "FLAG = None\n"
+
+
 def test_a_commit_with_nothing_changed_makes_no_branch(project):
     _, repo = project
     t = _task(project)

@@ -40,6 +40,16 @@ describe('ActivityText: the branch and the review cycle', () => {
     expect(screen.getByText(/activityEntry\.committed .*"count":3.*"branch":"agent\/x".*"sha":"01234567"/)).toBeTruthy();
   });
 
+  it('says so when the project\'s repository did not get the commit, with git\'s reason', () => {
+    const { unmount } = render(<ActivityText entry={{ type: 'git_commit', branch: 'agent/x', files: 1, sha: '0123456789abcdef',
+      in_project: false, why: 'the branch is checked out there' }} />);
+    expect(screen.getByTestId('commit-not-in-project').textContent)
+      .toMatch(/activityEntry\.notInProject .*"why":"the branch is checked out there"/);
+    unmount();
+    render(<ActivityText entry={{ type: 'git_commit', branch: 'agent/x', files: 1, sha: '0123456789abcdef' }} />);
+    expect(screen.queryByTestId('commit-not-in-project')).toBeNull();
+  });
+
   it('says where the task\'s own copy of the repository is', () => {
     render(<ActivityText entry={{ type: 'git_folder', folder: '.tasks/shop/DEMO-1', base: 'main', message: 'raw' }} />);
     expect(screen.getByText(/activityEntry\.ownCopy .*"folder":"\.tasks\/shop\/DEMO-1".*"base":"main"/)).toBeTruthy();

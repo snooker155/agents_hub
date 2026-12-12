@@ -237,7 +237,8 @@ checks that did not pass, the review passed.
 In a project with a repository, a task that writes code works in a copy of
 the repository of its own and commits to a branch of its own. Tasks of one
 project can then run at the same time, and the project's own working copy
-is never switched or written to by a task.
+is never switched by a task, and written to in one case alone (a checkout
+of the task's own branch moves forward with it, see below).
 
 **The folder.** Before the first run of an agent that can commit (one that
 holds `commit_task_work`; a flow, a team or a loop too), the hub makes the
@@ -272,7 +273,13 @@ the project's `.git` would point outside it.
   on a failed review.
 - Every commit brings the branch into the project's repository under the
   same name, so the Repository tab lists it. The project's working copy is
-  not touched by that.
+  not touched, with one exception: when a person has switched it to the
+  task's own branch, the checkout moves forward with the branch, as a pull
+  would (git moves no branch under a checkout, so the commit would
+  otherwise stay out of the project's repository). Git refuses that when a
+  file the commit changes was edited there; the edit stays, the task's
+  history says the project does not have the commit and why, and the next
+  commit brings both.
 - A run that ends without committing leaves its changes in the task's
   folder. Nobody commits them for it.
 

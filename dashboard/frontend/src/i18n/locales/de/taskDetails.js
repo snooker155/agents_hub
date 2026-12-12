@@ -213,6 +213,7 @@ export default {
     selfBlocked: 'hat die eigene Arbeit geprüft und konnte nicht abschließen: {{reason}}',
     committed: 'hat seine Arbeit in den Branch {{branch}} committet: {{count}} Datei(en), Commit {{sha}}',
     committedOwn: 'hat selbst committet ({{sha}}), jetzt im Branch {{branch}}',
+    notInProject: 'Das Repository des Projekts hat diesen Commit noch nicht: {{why}}',
     ownCopy: 'Die Aufgabe arbeitet in einer eigenen Kopie des Repositorys, {{folder}}, erstellt von {{base}}',
     ownCopyRemoved: 'Die Kopie des Repositorys der Aufgabe wurde entfernt: Nichts darin war uncommittet',
     commitsReviewed: 'Review bestanden für die Commits in {{branch}}, bis {{sha}}. Nichts wurde gepusht',

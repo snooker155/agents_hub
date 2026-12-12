@@ -97,6 +97,19 @@ export function ActivityText({ entry, agent }) {
     const [key, params] = DETAILED[type](entry);
     body = t(`taskDetails.activityEntry.${key}`, params);
     if (!agent) body = body.charAt(0).toUpperCase() + body.slice(1);
+    if (type === 'git_commit' && entry.in_project === false) {
+      // The commit is in the task's own copy, and the project's repository
+      // did not get it (tasks/branch.py): said here with git's reason, or
+      // the Repository tab would show the commit before it with no word why.
+      body = (
+        <>
+          {body}{' '}
+          <span className="text-amber-700" data-testid="commit-not-in-project">
+            {t('taskDetails.activityEntry.notInProject', { why: entry.why || '' })}
+          </span>
+        </>
+      );
+    }
   } else if (SENTENCES[type]) {
     body = t(`taskDetails.activityEntry.${SENTENCES[type]}`);
     // Some sentences go on from the agent's name ("swe_agent took the
