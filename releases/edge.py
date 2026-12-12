@@ -5,7 +5,7 @@ hub's domain and for one subdomain per preview, and sends each to the web
 container of the version it belongs to:
 
     hub.example.com            -> the primary version
-    v-1a2b3c4.hub.example.com  -> that preview (behind a password)
+    v-1a2b3c4.hub.example.com  -> that preview (by its link with a token)
 
 Making a version primary, or rolling back, rewrites the first line and
 reloads the edge. Nothing else about the versions' containers changes, so a
@@ -26,7 +26,7 @@ import os
 from typing import Dict, List, Optional
 
 from . import docker_ops
-from .models import BASE, Registry, Release
+from .models import BASE, TOKEN_RE, Registry, Release
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +45,21 @@ MAINTENANCE_HTML = (
     '<p style="font-size:18px;color:#222">Agents Hub is switching versions.</p>'
     '<p>This page reloads on its own.</p></body></html>'
 )
+
+
+#: A preview opens by its link, ``<url>/?preview_token=<token>``: the edge
+#: answers the link by keeping the token in a cookie of the preview's own
+#: host and sending the browser to the same page without it, and lets in
+#: every request that carries the cookie. No login and no password to type,
+#: and nothing of the token stays in the address bar or the history.
+TOKEN_PARAM = "preview_token"
+TOKEN_COOKIE = "ah_preview"
+#: How long a browser that opened the link keeps the access: thirty days.
+TOKEN_COOKIE_SECONDS = 30 * 24 * 3600
+#: What the edge says to a request without the cookie. No braces: a
+#: Caddyfile reads ``{...}`` as a placeholder.
+NO_TOKEN_TEXT = ("This preview opens by its link. Copy the link on the Deploy tab of the hub "
+                 "that started the preview.")
 
 
 def image() -> str:
@@ -91,6 +106,37 @@ def _maintenance(indent: str = "\t") -> List[str]:
     ]
 
 
+def _refuse(indent: str = "\t") -> List[str]:
+    return [f'{indent}header Content-Type "text/plain; charset=utf-8"',
+            f'{indent}respond "{NO_TOKEN_TEXT}" 401']
+
+
+def _behind_token(token: str, upstream: str, *, secure: bool) -> List[str]:
+    """A preview's site that opens by its link: the link sets the cookie and
+    goes on to the same page, the cookie lets a request through, and
+    anything else is told how the preview opens. A token that is not what
+    the hub makes (``TOKEN_RE``) lets nobody in: it would be written into
+    the configuration as it is."""
+    if not TOKEN_RE.match(token or ""):
+        return _refuse()
+    cookie = (f"{TOKEN_COOKIE}={token}; Path=/; Max-Age={TOKEN_COOKIE_SECONDS}; HttpOnly; SameSite=Lax"
+              + ("; Secure" if secure else ""))
+    return [
+        f"\t@link query {TOKEN_PARAM}={token}",
+        "\thandle @link {",
+        f'\t\theader Set-Cookie "{cookie}"',
+        "\t\tredir {path} 302",
+        "\t}",
+        f"\t@open header Cookie *{TOKEN_COOKIE}={token}*",
+        "\thandle @open {",
+        *[f"\t{line}" for line in _proxy(upstream)],
+        "\t}",
+        "\thandle {",
+        *_refuse("\t\t"),
+        "\t}",
+    ]
+
+
 def render(registry: Registry, *, maintenance: bool = False) -> str:
     """The Caddyfile for the registry as it stands. ``maintenance`` answers
     the hub's own domain with a page that reloads itself, for the minute a
@@ -120,9 +166,11 @@ def render(registry: Registry, *, maintenance: bool = False) -> str:
     for release in sorted(previews(registry), key=lambda r: r.created_at):
         lines.append(f"{_site(release.preview.host, config.tls)} {{")
         lines += tls_line
-        if config.preview_auth and release.preview.password_hash:
-            lines += ["\tbasic_auth {", f"\t\t{release.preview.user} {release.preview.password_hash}", "\t}"]
-        lines += _proxy(f"{release.preview.web_container}:80")
+        upstream_of_preview = f"{release.preview.web_container}:80"
+        if config.preview_auth:
+            lines += _behind_token(release.preview.token, upstream_of_preview, secure=config.tls != "off")
+        else:
+            lines += _proxy(upstream_of_preview)
         lines += ["}", ""]
     return "\n".join(lines)
 
@@ -207,22 +255,10 @@ def leave(network: str) -> None:
     docker_ops.run(["docker", "network", "disconnect", "--force", network, EDGE_NAME], timeout=60)
 
 
-def hash_password(password: str) -> str:
-    """The bcrypt hash Caddy's ``basic_auth`` takes, made by Caddy itself in a
-    one-off container (the password goes in on stdin, not on the command line)."""
-    result = docker_ops.run(["docker", "run", "--rm", "-i", image(), "caddy", "hash-password"],
-                            timeout=300, input=password + "\n")
-    hashed = (result.stdout or "").strip().splitlines()[-1:] if result.returncode == 0 else []
-    if not hashed or not hashed[0].startswith("$"):
-        raise docker_ops.DockerError(
-            "could not hash the preview password: " + ((result.stderr or "").strip()[-300:] or "no output"))
-    return hashed[0]
-
-
 def status() -> Dict[str, object]:
     container_state, _ = docker_ops.state(EDGE_NAME)
     return {"container": EDGE_NAME, "state": container_state, "image": image()}
 
 
-__all__ = ["EDGE_NAME", "apply", "ensure", "hash_password", "image", "leave", "previews",
+__all__ = ["EDGE_NAME", "TOKEN_COOKIE", "TOKEN_PARAM", "apply", "ensure", "image", "leave", "previews",
            "primary_upstream", "render", "status"]

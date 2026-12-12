@@ -233,6 +233,32 @@ turns that section into the next release.
 
 ### Changed
 
+- A preview of a version opens by a link with a token; it asked for a
+  login and a password (HTTP basic authentication). The link is the
+  preview's address with `?preview_token=<token>`: the edge keeps the token
+  in a cookie of the preview's host and sends the browser on without it, so
+  nothing is typed and the token does not stay in the address bar. **Open
+  the preview** opens the link and **Copy the link with the token** copies
+  it; a request without the cookie is answered 401 with a line that says
+  how the preview opens. The setting is now "Open previews by a link with
+  a token only". In the API a version's `preview` has `link` in place of
+  `user` and `password`. A preview recorded with a password opens by a link
+  with that password as its token, and starting a preview no longer runs a
+  container to hash anything (docs/releases.md, "The link of a preview").
+- A preview of a version of the hub opens without the first setup. A
+  preview starts on empty data, so every one opened on the first setup (the
+  language, the look, a model) and a person looking at one change went
+  through it for each version. A preview is now started one of two ways:
+  **without the first setup**, the default, where it opens as a hub already
+  set up, in the language and look of the hub that started it, or **with
+  the first setup**, as a new installation opens. The choice is beside
+  **Build version** and on a stopped preview's two start buttons, and a
+  running preview's row says which it is. The hub asks the started preview
+  through its own `/api/first-run`, so this works for versions built from
+  older commits too; a preview with no model to call keeps its first setup
+  and the row says why. `POST /api/system/releases` and
+  `/api/system/releases/{id}/start` take `first_run` (docs/releases.md, "The
+  first setup of a preview").
 - On a phone the Tasks page's toolbar stands in the app's top bar, beside
   the page's name; it took a line of the page under it. Every control there
   is a button with an icon: the search opens its field in a small window,

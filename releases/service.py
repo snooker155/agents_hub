@@ -21,7 +21,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import docker_ops, edge, registry as reg, topology
 from .models import (
@@ -31,6 +31,15 @@ from .models import (
 log = logging.getLogger(__name__)
 
 BUILD_TIMEOUT = int(os.environ.get("AGENTS_HUB_RELEASE_BUILD_TIMEOUT", "1800"))
+#: The two ways a preview opens (see "The first setup of a preview" below).
+FIRST_RUN_SKIP = "skip"
+FIRST_RUN_SETUP = "setup"
+FIRST_RUN_MODES = (FIRST_RUN_SKIP, FIRST_RUN_SETUP)
+
+#: How long a started preview is waited for before its first setup is left
+#: as it is (the first start of a version migrates an empty database).
+FIRST_RUN_WAIT_SECONDS = 300
+
 #: How long a preview gets to answer before it is shown as not responding.
 PREVIEW_GRACE_SECONDS = int(os.environ.get("AGENTS_HUB_RELEASE_PREVIEW_GRACE", "300"))
 MAX_RELEASES = 20
@@ -141,6 +150,10 @@ def configure(patch: Dict[str, Any]) -> Registry:
         refresh_base(r)
         for release in r.releases.values():
             _set_preview_address(release, updated)
+            # A preview started while previews were open to all has no token:
+            # it gets one before the edge starts asking for it.
+            if updated.preview_auth and not release.preview.token:
+                release.preview.token = new_preview_token()
     registry = reg.mutate(apply)
     if updated.enabled:
         error = edge.apply(registry)
@@ -164,6 +177,19 @@ def _validation_message(exc: Exception) -> str:
         except Exception:  # noqa: BLE001 - fall through to str(exc)
             log.debug("could not format validation errors", exc_info=True)
     return str(exc)
+
+
+def new_preview_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def preview_link(release: Release, config: ReleaseConfig) -> str:
+    """The link a preview opens by: its address with its token, which the
+    edge takes once and keeps in the browser (releases/edge.py). Empty when
+    previews are open to all, or the preview has no address or no token."""
+    if not (config.preview_auth and release.preview.url and release.preview.token):
+        return ""
+    return f"{release.preview.url}/?{edge.TOKEN_PARAM}={release.preview.token}"
 
 
 def _set_preview_address(release: Release, config: ReleaseConfig) -> None:
@@ -243,10 +269,13 @@ def _event(release_id: str, kind: str, detail: str = "") -> None:
     reg.mutate(apply)
 
 
-def create(ref: str, *, by: Optional[str] = None) -> Release:
+def create(ref: str, *, by: Optional[str] = None, first_run: str = FIRST_RUN_SKIP) -> Release:
     """Register a version for a commit of the copy and start building it in
-    the background. Answers at once; the record's status moves on."""
+    the background. Answers at once; the record's status moves on.
+    ``first_run`` is how the preview that follows the build opens
+    (:func:`start_preview`)."""
     _require_controller()
+    first_run = _first_run_mode(first_run)
     ok, reason = docker_ops.available()
     if not ok:
         raise ReleaseError(f"Docker is not available to the hub: {reason}", 409, "no_docker")
@@ -266,6 +295,7 @@ def create(ref: str, *, by: Optional[str] = None) -> Release:
     release.backend_image = f"agents-hub/release-{release.id}-backend:latest"
     release.web_image = f"agents-hub/release-{release.id}-web:latest"
     _set_preview_address(release, registry.config)
+    release.preview.first_run = first_run
     release.add_event("created", f"from {release.ref} at {release.commit[:12]}" + (f" by {by}" if by else ""))
 
     def add(r: Registry) -> None:
@@ -328,7 +358,9 @@ def build(release_id: str, repo: Path) -> Release:
     registry = reg.load()
     if registry.config.enabled and registry.config.domain:
         try:
-            return start_preview(release_id)
+            # As the person asked when they started the build.
+            asked = (registry.release(release_id) or release).preview.first_run
+            return start_preview(release_id, first_run=asked or None)
         except ReleaseError as exc:
             _update(release_id, error=str(exc))
             _event(release_id, "preview_failed", str(exc))
@@ -376,10 +408,156 @@ def _settings_for_preview() -> Dict[str, str]:
         return {}
 
 
-def start_preview(release_id: str) -> Release:
+# The first setup of a preview. A preview starts on empty data, so it opens
+# on the first setup (common/first_run.py), as a new installation does: the
+# language, the look, a model. Somebody who wants to look at one change goes
+# through it for every version. So a start says which of two it is: ``skip``,
+# the preview opens as a hub already set up, or ``setup``, it opens on the
+# first setup. The hub does not write into the preview's data, whose shape
+# is the version's own: once the preview answers it is asked, through its
+# own ``/api/first-run``, to finish the first setup or to start it again.
+# That works for a version built from any commit that has the first setup,
+# with nothing added to it.
+
+#: Run inside the preview's backend container (``python - <mode> <seconds>
+#: <language> <theme>``), standard library only: any version has it. Waits
+#: for the hub to answer, reads where its first setup is and changes it only
+#: when it is not already as asked. Its last line is the outcome, as JSON.
+_FIRST_RUN_SCRIPT = r"""
+import json, os, sys, time, urllib.error, urllib.request
+
+mode, wait = sys.argv[1], float(sys.argv[2])
+language, theme = (sys.argv[3:5] + ["", ""])[:2]
+URL = os.environ.get("AGENTS_HUB_FIRST_RUN_URL") or "http://127.0.0.1:8000/api/first-run"
+HEADERS = {"Content-Type": "application/json"}
+if os.environ.get("AGENTS_HUB_API_TOKEN"):
+    # A hub that asks every caller for its token asks this one too.
+    HEADERS["Authorization"] = "Bearer " + os.environ["AGENTS_HUB_API_TOKEN"]
+
+
+def call(body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(URL, data=data, headers=HEADERS,
+                                     method="POST" if body is not None else "GET")
+    with urllib.request.urlopen(request, timeout=15) as response:
+        return json.loads(response.read().decode() or "{}")
+
+
+def said(error):
+    try:
+        return str(json.loads(error.read().decode()).get("detail") or "") or f"HTTP {error.code}"
+    except Exception:
+        return f"HTTP {error.code}"
+
+
+def end(result, note=""):
+    print(json.dumps({"result": result, "note": note}))
+    sys.exit(0)
+
+
+deadline = time.time() + wait
+while True:
+    try:
+        status = call()
+        break
+    except urllib.error.HTTPError as error:
+        end("failed", f"the preview does not answer about its first setup ({said(error)})")
+    except Exception as error:
+        if time.time() > deadline:
+            end("failed", f"the preview did not answer in time ({error})")
+        time.sleep(1)
+if not status.get("applies"):
+    end("kept", "this preview has no first setup (it signs people in)")
+finished = not status.get("required")
+if (mode == "skip") == finished:
+    end("kept")
+body = {"action": "finish" if mode == "skip" else "restart"}
+if mode == "skip":
+    body.update({k: v for k, v in (("language", language), ("theme", theme)) if v})
+try:
+    call(body)
+except urllib.error.HTTPError as error:
+    end("failed", said(error))
+except Exception as error:
+    end("failed", str(error))
+end("done")
+"""
+
+
+def _first_run_mode(value: Optional[str]) -> str:
+    mode = str(value or "").strip().lower()
+    if mode not in FIRST_RUN_MODES:
+        raise ReleaseError(f"first_run is one of {', '.join(FIRST_RUN_MODES)}", 400, "first_run")
+    return mode
+
+
+def _own_language_and_theme() -> Tuple[str, str]:
+    """What this hub's own first setup chose, for a preview that skips its
+    own to open in the same language and look."""
+    try:
+        from common import first_run
+        doc = first_run.load()
+        language = doc.get("language") if doc.get("language") in first_run.LANGUAGES else ""
+        theme = doc.get("theme") if doc.get("theme") in first_run.THEMES else ""
+        return str(language or ""), str(theme or "")
+    except Exception:  # noqa: BLE001 - a preview without them starts in the defaults
+        log.debug("could not read this hub's language and theme for a preview", exc_info=True)
+        return "", ""
+
+
+def settle_first_run(release_id: str, container: str, mode: str) -> Dict[str, str]:
+    """Ask the started preview to finish its first setup (``skip``) or to
+    start it again (``setup``), and record what became of it on the version.
+    Blocks until the preview answers or :data:`FIRST_RUN_WAIT_SECONDS` pass."""
+    language, theme = _own_language_and_theme() if mode == FIRST_RUN_SKIP else ("", "")
+    outcome = {"result": "failed", "note": ""}
+    try:
+        done = docker_ops.exec_in(
+            container, ["python", "-", mode, str(FIRST_RUN_WAIT_SECONDS), language, theme],
+            input=_FIRST_RUN_SCRIPT, timeout=FIRST_RUN_WAIT_SECONDS + 60)
+        lines = [line for line in (done.stdout or "").strip().splitlines() if line.strip()]
+        try:
+            said = json.loads(lines[-1]) if lines else {}
+        except ValueError:
+            said = {}
+        if isinstance(said, dict) and said.get("result") in ("done", "kept", "failed"):
+            outcome = {"result": str(said["result"]), "note": str(said.get("note") or "")[:500]}
+        else:
+            outcome["note"] = ((done.stderr or done.stdout or "").strip()[-500:]
+                               or "the preview's container gave no answer")
+    except Exception as exc:  # noqa: BLE001 - the preview runs either way; the record says what happened
+        log.debug("release %s: the first setup of its preview was not settled", release_id, exc_info=True)
+        outcome["note"] = str(exc)[:500]
+
+    def apply(r: Registry) -> None:
+        rel = r.release(release_id)
+        # A preview stopped or started again meanwhile is not this start's to describe.
+        if rel is None or rel.preview.backend_container != container or rel.preview.first_run != mode:
+            return
+        rel.preview.first_run_result = outcome["result"]
+        rel.preview.first_run_note = outcome["note"]
+        rel.add_event("first_run", f"{mode}: {outcome['result']}"
+                      + (f" ({outcome['note']})" if outcome["note"] else ""))
+    reg.mutate(apply)
+    return outcome
+
+
+def _settle_first_run_later(release_id: str, container: str, mode: str) -> None:
+    """In a thread of its own: the start answers at once, and the preview
+    takes its time to come up."""
+    threading.Thread(target=settle_first_run, args=(release_id, container, mode),
+                     name=f"release-first-run-{release_id}", daemon=True).start()
+
+
+def start_preview(release_id: str, first_run: Optional[str] = None) -> Release:
     """Run a built version on its own network, its own empty state and its
-    own subdomain. Nothing of the primary is shared but the settings."""
+    own subdomain. Nothing of the primary is shared but the settings.
+
+    ``first_run`` is which of the two previews it is: ``skip``, it opens as
+    a hub already set up; ``setup``, it opens on the first setup. Without it
+    the preview's first setup is left as its data has it."""
     _require_controller()
+    mode = _first_run_mode(first_run) if first_run else ""
     registry = reg.load()
     release = registry.release(release_id)
     if release is None:
@@ -397,22 +575,18 @@ def start_preview(release_id: str) -> Release:
         if not docker_ops.image_exists(image):
             raise ReleaseError(f"The image {image} is gone: build the version again", 409)
 
-    password = release.preview.password or secrets.token_urlsafe(12)
-    password_hash = release.preview.password_hash
-    if config.preview_auth and not password_hash:
-        try:
-            password_hash = edge.hash_password(password)
-        except docker_ops.DockerError as exc:
-            raise ReleaseError(str(exc), 502, "edge") from exc
+    # Kept from one start to the next: a link somebody was given stays good.
+    token = release.preview.token or new_preview_token()
 
     def prepare(r: Registry) -> None:
         rel = r.release(release_id)
         if rel is None:
             return
         _set_preview_address(rel, r.config)
-        rel.preview.password, rel.preview.password_hash = password, password_hash
+        rel.preview.token = token
         rel.preview.network = topology.preview_network(rel.id)
         rel.preview.volume = topology.preview_volume(rel.id)
+        rel.preview.first_run, rel.preview.first_run_result, rel.preview.first_run_note = mode, "", ""
     release = reg.mutate(prepare).release(release_id) or release
 
     backend, web = topology.preview_specs(release, config, _settings_for_preview())
@@ -443,6 +617,8 @@ def start_preview(release_id: str) -> Release:
     if error:
         _event(release_id, "edge_failed", error)
         _update(release_id, error=f"The preview runs, but the edge was not updated: {error}")
+    if mode:
+        _settle_first_run_later(release_id, backend.name, mode)
     return reg.load().release(release_id) or release
 
 
@@ -703,18 +879,20 @@ def logs(release_id: str, source: str = "build", tail: int = 200) -> Dict[str, A
     return {"source": source, "container": name, "text": docker_ops.logs(name, tail) if name else ""}
 
 
-def _public_release(release: Release, *, secrets_visible: bool) -> Dict[str, Any]:
+def public_release(release: Release, config: ReleaseConfig, *, secrets_visible: bool) -> Dict[str, Any]:
+    """A version as the page gets it: never the preview's token by itself,
+    and its link (the address with the token) only for a caller who may
+    manage versions."""
     data = release.model_dump(mode="json")
-    data["preview"].pop("password_hash", None)
-    if not secrets_visible:
-        data["preview"]["password"] = ""
+    data["preview"].pop("token", None)
+    data["preview"]["link"] = preview_link(release, config) if secrets_visible else ""
     data["built"] = release.built
     return data
 
 
 def describe(*, secrets_visible: bool = False, refresh_status: bool = True) -> Dict[str, Any]:
-    """Everything the page shows. The preview passwords only for a caller
-    who may manage versions."""
+    """Everything the page shows. The previews' links, which carry their
+    tokens, only for a caller who may manage versions."""
     if role() == "preview":
         return {"role": "preview", "current": current_version(), "enabled": False,
                 "config": ReleaseConfig().model_dump(mode="json"), "releases": [], "primary": None,
@@ -754,7 +932,7 @@ def describe(*, secrets_visible: bool = False, refresh_status: bool = True) -> D
         "previous": registry.previous,
         "primary_url": config.origin(config.domain) if config.domain else "",
         "base": registry.base.model_dump(mode="json"),
-        "releases": [_public_release(r, secrets_visible=secrets_visible) for r in releases],
+        "releases": [public_release(r, config, secrets_visible=secrets_visible) for r in releases],
         "operation": registry.operation.model_dump(mode="json") if registry.operation else None,
         "history": [h.model_dump(mode="json") for h in reversed(registry.history)][:20],
         "can_switch": not blocked,
@@ -831,6 +1009,7 @@ def on_startup() -> Dict[str, Any]:
 
 __all__ = [
     "ReleaseError", "build", "configure", "create", "current_version", "database_now", "describe",
-    "logs", "on_startup", "probe_build", "refresh", "refresh_base", "refs", "remove",
+    "logs", "new_preview_token", "on_startup", "preview_link", "probe_build", "public_release", "refresh",
+    "refresh_base", "refs", "remove",
     "request_switch", "role", "start_preview", "stop_preview", "switch_plan",
 ]

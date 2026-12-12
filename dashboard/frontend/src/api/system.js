@@ -48,10 +48,15 @@ export const configureReleases = (config) => api.put('/system/releases/config', 
 export const getReleaseRefs = () => api.get('/system/releases/refs');
 
 // Build a version from a branch or a commit and start its preview. Answers
-// at once; the status moves on while the page polls.
-export const createRelease = (ref) => api.post('/system/releases', { ref });
+// at once; the status moves on while the page polls. `firstRun` is how the
+// preview opens: 'skip', as a hub already set up, or 'setup', on the first
+// setup, as a new installation does.
+export const createRelease = (ref, firstRun = 'skip') => api.post('/system/releases', { ref, first_run: firstRun });
 
-export const startReleasePreview = (id) => api.post(`/system/releases/${id}/start`);
+// `firstRun`: 'skip' or 'setup', as above; without it the preview's first
+// setup is left as its data has it.
+export const startReleasePreview = (id, firstRun) =>
+  api.post(`/system/releases/${id}/start`, firstRun ? { first_run: firstRun } : {});
 export const stopReleasePreview = (id) => api.post(`/system/releases/${id}/stop`);
 export const removeRelease = (id) => api.delete(`/system/releases/${id}`);
 

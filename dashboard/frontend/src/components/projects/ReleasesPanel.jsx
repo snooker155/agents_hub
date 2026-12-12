@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageLoader from '../PageLoader';
 import {
   Rocket, Loader, Settings, Hammer, ExternalLink, Copy, Undo2, Square, Play, Terminal, Trash2,
-  AlertTriangle, CheckCircle, History, Crown, RefreshCw, X,
+  AlertTriangle, CheckCircle, History, Crown, RefreshCw, X, ListChecks,
 } from 'lucide-react';
 
 import {
@@ -30,6 +30,18 @@ import { useToast, errorDetail } from '../toast';
 const POLL_ACTIVE_MS = 2500;
 const POLL_IDLE_MS = 10000;
 const BASE = 'base';
+
+// The two ways a preview opens (docs/releases.md, "The first setup of a
+// preview"): as a hub already set up, or on the first setup, as a new
+// installation does. The one a person built with last is offered next time.
+const FIRST_RUN_MODES = ['skip', 'setup'];
+const FIRST_RUN_KEY = 'releases_preview_first_run';
+const readFirstRun = () => {
+  try {
+    const kept = localStorage.getItem(FIRST_RUN_KEY);
+    return FIRST_RUN_MODES.includes(kept) ? kept : 'skip';
+  } catch { return 'skip'; }
+};
 
 const STATUS_STYLE = {
   primary: 'bg-indigo-50 text-indigo-700 border-indigo-200',
@@ -234,6 +246,11 @@ export default function ReleasesPanel() {
   const [unreachable, setUnreachable] = useState(false);
   const [refs, setRefs] = useState([]);
   const [ref, setRef] = useState('');
+  const [firstRun, setFirstRunMode] = useState(readFirstRun);
+  const setFirstRun = (mode) => {
+    setFirstRunMode(mode);
+    try { localStorage.setItem(FIRST_RUN_KEY, mode); } catch { /* storage unavailable */ }
+  };
   const [busy, setBusy] = useState('');
   const [showConfig, setShowConfig] = useState(false);
   const [logsFor, setLogsFor] = useState(null);
@@ -444,8 +461,23 @@ export default function ReleasesPanel() {
                       noMatchText={t('releases.build.noMatch')}
                     />
                   </div>
+                  {/* Which of the two previews follows the build. */}
+                  <div>
+                    <span className={label}>{t('releases.firstRun.label')}</span>
+                    <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden" role="group"
+                      aria-label={t('releases.firstRun.label')} data-testid="rel-first-run">
+                      {FIRST_RUN_MODES.map((mode) => (
+                        <button key={mode} type="button" aria-pressed={firstRun === mode}
+                          title={t(`releases.firstRun.${mode}Hint`)} onClick={() => setFirstRun(mode)}
+                          className={`px-3 py-2 text-sm border-l first:border-l-0 border-gray-300 ${
+                            firstRun === mode ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                          {t(`releases.firstRun.${mode}`)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <button type="button" className={build} disabled={!ref || !!busy || opActive} data-testid="rel-build"
-                    onClick={() => act('build', () => createRelease(ref), t('releases.build.started')).then((ok) => ok && setRef(''))}>
+                    onClick={() => act('build', () => createRelease(ref, firstRun), t('releases.build.started')).then((ok) => ok && setRef(''))}>
                     {busy === 'build' ? <Loader className="w-4 h-4 animate-spin" /> : <Hammer className="w-4 h-4" />}
                     {t('releases.build.button')}
                   </button>
@@ -460,6 +492,7 @@ export default function ReleasesPanel() {
                 )}
               </>
             )}
+            <p className="text-xs text-gray-500">{t(`releases.firstRun.${firstRun}Hint`)}</p>
             <p className="text-xs text-gray-500">{t('releases.build.warning')}</p>
           </div>
 
@@ -506,7 +539,10 @@ export default function ReleasesPanel() {
                       {promotable && switchButton(r.id, wasPrimary(r.id),
                         wasPrimary(r.id) || r.status === 'failed' || r.status === 'unhealthy')}
                       {live && r.preview?.url && (
-                        <a href={r.preview.url} target="_blank" rel="noreferrer" className={ghost}>
+                        // By its link with the token, where the caller is given one:
+                        // the first visit keeps the access in the browser.
+                        <a href={r.preview.link || r.preview.url} target="_blank" rel="noreferrer" className={ghost}
+                          data-testid={`rel-open-${r.id}`}>
                           <ExternalLink className="w-3.5 h-3.5" /> {t('releases.actions.open')}
                         </a>
                       )}
@@ -517,11 +553,22 @@ export default function ReleasesPanel() {
                           <span className="phone:hidden">{t('releases.actions.stopPreview')}</span>
                         </button>
                       )}
+                      {/* The two previews: as a hub already set up, and on the
+                          first setup, as a new installation opens. */}
                       {!live && r.built && !isPrimary && (
-                        <button type="button" className={ghost} disabled={!!busy || opActive} title={t('releases.actions.startPreview')}
-                          onClick={() => act(`start-${r.id}`, () => startReleasePreview(r.id), t('releases.toast.previewStarted'))}>
+                        <button type="button" className={ghost} disabled={!!busy || opActive} title={t('releases.firstRun.skipHint')}
+                          data-testid={`rel-start-${r.id}`}
+                          onClick={() => act(`start-${r.id}`, () => startReleasePreview(r.id, 'skip'), t('releases.toast.previewStarted'))}>
                           {busy === `start-${r.id}` ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                           <span className="phone:hidden">{t('releases.actions.startPreview')}</span>
+                        </button>
+                      )}
+                      {!live && r.built && !isPrimary && (
+                        <button type="button" className={ghost} disabled={!!busy || opActive} title={t('releases.firstRun.setupHint')}
+                          aria-label={t('releases.actions.startPreviewSetup')} data-testid={`rel-start-setup-${r.id}`}
+                          onClick={() => act(`start-setup-${r.id}`, () => startReleasePreview(r.id, 'setup'), t('releases.toast.previewStarted'))}>
+                          {busy === `start-setup-${r.id}` ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <ListChecks className="w-3.5 h-3.5" />}
+                          <span className="phone:hidden">{t('releases.actions.startPreviewSetup')}</span>
                         </button>
                       )}
                       <button type="button" className={ghost} title={t('releases.actions.logs')}
@@ -539,16 +586,28 @@ export default function ReleasesPanel() {
                   {live && r.preview?.url && (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
                       <span className="font-mono break-all">{r.preview.url}</span>
-                      {config.preview_auth !== false && r.preview.password && (
-                        <>
-                          <span>· {t('releases.login', { user: r.preview.user })} · {t('releases.password')}</span>
-                          <code className="px-1.5 py-0.5 bg-gray-100 rounded">{r.preview.password}</code>
-                          <button type="button" className="text-gray-400 hover:text-gray-600" title={t('releases.actions.copyPassword')}
-                            aria-label={t('releases.actions.copyPassword')} onClick={() => copy(r.preview.password)}>
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
-                        </>
+                      {/* A preview opens by its link alone: the address with
+                          a token (docs/releases.md). The token is not written
+                          out; the button copies the whole link. */}
+                      {r.preview.link && (
+                        <button type="button" className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-700"
+                          title={t('releases.linkHint')} data-testid={`rel-copy-link-${r.id}`}
+                          onClick={() => copy(r.preview.link)}>
+                          <Copy className="w-3.5 h-3.5" /> {t('releases.actions.copyLink')}
+                        </button>
                       )}
+                    </div>
+                  )}
+                  {/* Which of the two previews this one is, and what became
+                      of its first setup once it answered. */}
+                  {live && FIRST_RUN_MODES.includes(r.preview?.first_run) && (
+                    <div className={`text-xs ${r.preview.first_run_result === 'failed' ? 'text-amber-700' : 'text-gray-500'}`}
+                      data-testid={`rel-first-run-${r.id}`}>
+                      {r.preview.first_run_result === 'failed'
+                        ? t(`releases.firstRun.failed.${r.preview.first_run}`, { note: r.preview.first_run_note || '' })
+                        : r.preview.first_run_result
+                          ? t(`releases.firstRun.opened.${r.preview.first_run}`)
+                          : t(`releases.firstRun.pending.${r.preview.first_run}`)}
                     </div>
                   )}
                   {r.error && <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2 whitespace-pre-wrap break-words">{r.error}</div>}

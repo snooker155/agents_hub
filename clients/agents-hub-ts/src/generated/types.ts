@@ -1697,6 +1697,11 @@ export type ReleaseConfigIn = {
 
 export type ReleaseCreateIn = {
   "ref": string;
+  "first_run"?: string;
+};
+
+export type ReleaseStartIn = {
+  "first_run"?: string | null;
 };
 
 export type ReleaseSwitchIn = {
@@ -5034,7 +5039,7 @@ export interface ApiPaths {
     get: { response: unknown };
   };
   "/api/system/releases/{release_id}/start": {
-    post: { response: unknown };
+    post: { body: ReleaseStartIn | null; response: unknown };
   };
   "/api/system/releases/{release_id}/stop": {
     post: { response: unknown };

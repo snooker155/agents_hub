@@ -93,6 +93,15 @@ class ReleaseConfigIn(BaseModel):
 
 class ReleaseCreateIn(BaseModel):
     ref: str
+    #: How the preview that follows the build opens: ``skip``, as a hub
+    #: already set up (the default), or ``setup``, on the first setup.
+    first_run: str = "skip"
+
+
+class ReleaseStartIn(BaseModel):
+    #: ``skip`` or ``setup``; without it the preview's first setup is left
+    #: as its data has it.
+    first_run: Optional[str] = None
 
 
 class ReleaseSwitchIn(BaseModel):
@@ -104,7 +113,8 @@ class ReleaseSwitchIn(BaseModel):
 @router.get("")
 async def releases_status(request: Request):
     """The configuration, the versions, which one is primary, the switch in
-    progress and the history. Preview passwords only for an administrator."""
+    progress and the history. The previews' links, which carry their tokens,
+    only for an administrator."""
     _require_enabled()
     return await _call(_service().describe, secrets_visible=_is_admin(request))
 
@@ -132,15 +142,19 @@ async def releases_create(body: ReleaseCreateIn, request: Request):
     preview. Answers at once; the build goes on in the background."""
     _require_enabled()
     _require_admin(request)
-    release = await _call(_service().create, body.ref, by=_by(request))
-    return release.model_dump(mode="json", exclude={"preview": {"password_hash"}})
+    release = await _call(_service().create, body.ref, by=_by(request), first_run=body.first_run)
+    from releases import registry as release_registry
+    return _service().public_release(release, release_registry.load().config, secrets_visible=True)
 
 
 @router.post("/{release_id}/start")
-async def releases_start(release_id: str, request: Request):
+async def releases_start(release_id: str, request: Request, body: Optional[ReleaseStartIn] = None):
+    """Start a built version's preview. ``first_run`` says which of the two
+    it is: ``skip``, it opens as a hub already set up, or ``setup``, on the
+    first setup, as a new installation does."""
     _require_enabled()
     _require_admin(request)
-    await _call(_service().start_preview, release_id)
+    await _call(_service().start_preview, release_id, (body.first_run if body else None) or None)
     return await _call(_service().describe, secrets_visible=True)
 
 

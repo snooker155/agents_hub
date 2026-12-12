@@ -34,7 +34,7 @@ vi.mock('../../toast', () => ({
 const RELEASE = {
   id: 'aaaa1111', label: 'v-abc1234', ref: 'system/2026-12-08-fix', commit: 'abc1234def', subject: 'fix stale runs',
   status: 'preview', built: true, schema_latest: 56, created_at: '2026-12-08T10:00:00Z', error: null,
-  preview: { url: 'https://v-abc1234.hub.example.com', user: 'preview', password: 's3cret' },
+  preview: { url: 'https://v-abc1234.hub.example.com', link: 'https://v-abc1234.hub.example.com/?preview_token=t0ken' },
 };
 
 const STATUS = {
@@ -49,6 +49,7 @@ const ok = (data) => Promise.resolve({ data });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   api.getReleases.mockImplementation(() => ok(STATUS));
   api.getReleaseRefs.mockImplementation(() => ok({ items: [
     { ref: 'system/2026-12-08-fix', kind: 'local', commit: 'abc1234def', subject: 'fix stale runs', system: true },
@@ -58,12 +59,18 @@ beforeEach(() => {
 });
 
 describe('ReleasesPanel', () => {
-  it('shows the versions, the preview address and its password', async () => {
+  it('shows the versions and the preview address, and opens and copies its link with the token', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     render(<ReleasesPanel />);
     await waitFor(() => expect(screen.getByText('v-abc1234')).toBeInTheDocument());
     expect(screen.getByText('releases.base.name')).toBeInTheDocument();
+    // The address is written without the token; the button and the copy carry it.
     expect(screen.getByText('https://v-abc1234.hub.example.com')).toBeInTheDocument();
-    expect(screen.getByText('s3cret')).toBeInTheDocument();
+    expect(screen.queryByText(/t0ken/)).toBeNull();
+    expect(screen.getByTestId('rel-open-aaaa1111')).toHaveAttribute('href', RELEASE.preview.link);
+    fireEvent.click(screen.getByTestId('rel-copy-link-aaaa1111'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(RELEASE.preview.link));
     // The base is the primary, so only the release offers a switch.
     expect(screen.getAllByText('releases.actions.promote')).toHaveLength(1);
     expect(screen.queryByText('releases.actions.rollback')).not.toBeInTheDocument();
@@ -168,7 +175,54 @@ describe('ReleasesPanel', () => {
     expect(select).not.toHaveTextContent('fix stale runs');
     expect(screen.getByTestId('rel-ref-commit')).toHaveTextContent('abc1234fix stale runs');
     fireEvent.click(screen.getByTestId('rel-build'));
-    await waitFor(() => expect(api.createRelease).toHaveBeenCalledWith('system/2026-12-08-fix'));
+    // Its preview opens as a hub already set up unless the first setup is asked for.
+    await waitFor(() => expect(api.createRelease).toHaveBeenCalledWith('system/2026-12-08-fix', 'skip'));
+  });
+
+  it('builds a version whose preview opens on the first setup, and offers that choice next time', async () => {
+    api.createRelease.mockImplementation(() => ok({ id: 'bbbb2222', status: 'building' }));
+    const { unmount } = render(<ReleasesPanel />);
+    const modes = within(await screen.findByTestId('rel-first-run'));
+    expect(modes.getByRole('button', { name: 'releases.firstRun.skip' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('releases.firstRun.skipHint')).toBeInTheDocument();
+    fireEvent.click(modes.getByRole('button', { name: 'releases.firstRun.setup' }));
+    expect(screen.getByText('releases.firstRun.setupHint')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('rel-ref'));
+    fireEvent.click(screen.getAllByRole('option')[1]);
+    fireEvent.click(screen.getByTestId('rel-build'));
+    await waitFor(() => expect(api.createRelease).toHaveBeenCalledWith('main', 'setup'));
+    unmount();
+    render(<ReleasesPanel />);
+    expect(within(await screen.findByTestId('rel-first-run')).getByRole('button', { name: 'releases.firstRun.setup' }))
+      .toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('starts a stopped preview either way: as a hub already set up, or on the first setup', async () => {
+    api.getReleases.mockImplementation(() => ok({ ...STATUS, releases: [{ ...RELEASE, status: 'stopped' }] }));
+    api.startReleasePreview.mockImplementation(() => ok(STATUS));
+    render(<ReleasesPanel />);
+    fireEvent.click(await screen.findByTestId('rel-start-aaaa1111'));
+    await waitFor(() => expect(api.startReleasePreview).toHaveBeenLastCalledWith('aaaa1111', 'skip'));
+    api.getReleases.mockImplementation(() => ok({ ...STATUS, releases: [{ ...RELEASE, status: 'stopped' }] }));
+    fireEvent.click(await screen.findByTestId('rel-start-setup-aaaa1111'));
+    await waitFor(() => expect(api.startReleasePreview).toHaveBeenLastCalledWith('aaaa1111', 'setup'));
+  });
+
+  it('says which of the two a running preview is, and why its first setup was not skipped', async () => {
+    const withPreview = (preview) => ok({ ...STATUS, releases: [{ ...RELEASE, preview: { ...RELEASE.preview, ...preview } }] });
+    api.getReleases.mockImplementation(() => withPreview({ first_run: 'skip', first_run_result: '' }));
+    const { unmount } = render(<ReleasesPanel />);
+    expect(await screen.findByTestId('rel-first-run-aaaa1111')).toHaveTextContent('releases.firstRun.pending.skip');
+    unmount();
+    api.getReleases.mockImplementation(() => withPreview({ first_run: 'skip', first_run_result: 'done' }));
+    const second = render(<ReleasesPanel />);
+    expect(await screen.findByTestId('rel-first-run-aaaa1111')).toHaveTextContent('releases.firstRun.opened.skip');
+    second.unmount();
+    api.getReleases.mockImplementation(() => withPreview(
+      { first_run: 'skip', first_run_result: 'failed', first_run_note: 'connect a model first' }));
+    render(<ReleasesPanel />);
+    expect(await screen.findByTestId('rel-first-run-aaaa1111'))
+      .toHaveTextContent('releases.firstRun.failed.skip {"note":"connect a model first"}');
   });
 
   it('shows the setup form while versions are off, and a preview hub manages nothing', async () => {
@@ -185,5 +239,12 @@ describe('ReleasesPanel', () => {
     render(<ReleasesPanel />);
     await waitFor(() => expect(screen.getByText('releases.previewRole.title')).toBeInTheDocument());
     expect(screen.queryByText('releases.setup')).not.toBeInTheDocument();
+  });
+
+  it('opens a preview by its plain address where no link was given: one open to all, or a caller who may not manage versions', async () => {
+    api.getReleases.mockImplementation(() => ok({ ...STATUS, releases: [{ ...RELEASE, preview: { url: RELEASE.preview.url, link: '' } }] }));
+    render(<ReleasesPanel />);
+    expect(await screen.findByTestId('rel-open-aaaa1111')).toHaveAttribute('href', RELEASE.preview.url);
+    expect(screen.queryByTestId('rel-copy-link-aaaa1111')).toBeNull();
   });
 });

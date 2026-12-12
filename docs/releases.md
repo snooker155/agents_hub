@@ -45,14 +45,16 @@ Open the Deploy tab and fill in **Setup**:
   local certificate authority.
 - **Ports**: where the edge listens on the server, 80 and 443 by default.
   The base installation's own ports (8000 and 8080) stay as they are.
-- **Ask for a password on previews**: on by default, see below.
+- **Open previews by a link with a token only**: on by default, see below.
 
 Saving starts the edge. From then on, reach the hub through the domain and
 not through port 8080: the domain is what follows a switch.
 
 ## Building a version
 
-Choose a branch of the copy and press **Build version**. The list holds the
+Choose a branch of the copy, which of the two previews follows the build
+(see [the first setup of a preview](#the-first-setup-of-a-preview)), and
+press **Build version**. The list holds the
 `system/` branches the maintenance loop left, the copy's default branch and
 what the copy fetched from its origin. Sync the copy on the Health page to
 see new commits.
@@ -69,8 +71,8 @@ preview gets the provider keys. Read what the branch changes first: the
 ## The preview
 
 When the build is done the version starts as a preview and the tab shows
-its address, `https://v-1a2b3c4.hub.example.com`, with a login and a
-password.
+its address, `https://v-1a2b3c4.hub.example.com`, and **Open the preview**
+opens it by its link (see [the link](#the-link-of-a-preview)).
 
 A preview shares the settings of the `.env` file with the primary, so its
 models answer, and nothing else:
@@ -82,12 +84,78 @@ models answer, and nothing else:
   be deployed from it;
 - connectors, schedules and users of the primary do not exist in it.
 
-It starts like a fresh installation, which is why it sits behind a
-password: without one, whoever finds the address is its administrator. The
-edge asks for it (HTTP basic authentication) before the hub is reached.
+It starts like a fresh installation, which is why it opens by its link
+alone: without that, whoever finds the address is its administrator.
 
 **Stop the preview** takes its containers down and keeps its data;
 **Remove** deletes the preview, its data and the images.
+
+### The link of a preview
+
+A preview has a token, made when it first starts and kept from one start to
+the next, and its link is its address with the token:
+`https://v-1a2b3c4.hub.example.com/?preview_token=<token>`. **Open the
+preview** opens the link, and **Copy the link with the token** copies it,
+to send to somebody who should look at the version. There is no login and
+no password to type.
+
+The edge answers the link by keeping the token in a cookie of the preview's
+own host (`ah_preview`, thirty days, not readable by scripts, sent over
+HTTPS alone where the edge has TLS) and sending the browser on to the same
+page without the token, so the token does not stay in the address bar or
+the history. Every request that carries the cookie is let through; any
+other is answered 401 with a line that says the preview opens by its link.
+Whoever has the link can open the preview, so it is given only to somebody
+who may manage versions: the page of anybody else shows the address
+without it. To take a link back, remove the version (its next build has a
+new token).
+
+With **Open previews by a link with a token only** off, a preview answers
+at its address to anyone.
+
+A registry written when previews asked for a login and a password keeps
+working: the password that was recorded is the preview's token.
+
+### The first setup of a preview
+
+A fresh installation opens on the first setup: the language, the look, a
+model ([installation](installation.md)). On empty data every preview would,
+and somebody who builds a version to look at one change would go through it
+for each. So a preview is started one of two ways:
+
+- **Without the first setup** (the default). The preview opens as a hub
+  already set up: its first setup is finished for it, in the language and
+  the look of the hub that started it. Its models answer as the primary's
+  do, since the two share the `.env` settings.
+- **With the first setup.** The preview opens on the first setup, as a new
+  installation does. This is the one to pick for a version that changes the
+  first setup itself. On a preview whose data already has it finished, it
+  starts again.
+
+The choice is beside **Build version**, for the preview that follows the
+build, and the page offers the last one chosen. A stopped preview has two
+buttons, **Start the preview** and **With the first setup**. The row of a
+running preview says which it is.
+
+The hub writes nothing into a preview's data, whose shape is the version's
+own. Once the preview answers, it is asked through its own
+`/api/first-run`, from inside its container, to finish the first setup or
+to start it again, and only when it is not already as asked. So this works
+for a version built from any commit that has the first setup. What the
+preview answered is on its row: a preview with no model to call refuses to
+finish ("connect a model first") and opens on the first setup, and the row
+says why. A preview that signs people in (`multi` mode in the shared
+settings) has no first setup and is left alone.
+
+In the API a version's `preview` has `link` (empty for a caller who may
+not manage versions, or when previews are open to all) and no `user`,
+`password` or token of its own.
+
+API: `POST /api/system/releases` takes `first_run` (`skip` by default, or
+`setup`) beside `ref`; `POST /api/system/releases/{id}/start` takes it in
+its body, and without it leaves the preview's first setup as its data has
+it. A version's `preview` carries `first_run`, `first_run_result` (`done`,
+`kept`, `failed`, empty while the preview is asked) and `first_run_note`.
 
 A preview shows that the version starts and lets you try it. It does not
 show how the version copes with your data: that first happens when it is

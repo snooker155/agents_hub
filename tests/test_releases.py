@@ -41,6 +41,10 @@ class FakeDocker:
         #: Containers that exit as soon as they start.
         self.crash: set = set()
         self.exec_inputs: List[str] = []
+        #: What a preview answers when asked about its first setup (the last
+        #: line the script run in its container prints), and the asks.
+        self.first_run_says: str = json.dumps({"result": "done", "note": ""})
+        self.first_run_asks: List[Dict[str, Any]] = []
 
     # helpers for the tests
     def add_container(self, name: str, *, image: str = "img", running: bool = True,
@@ -128,6 +132,10 @@ class FakeDocker:
         if args[0] == "rm":
             self.containers.pop(args[-1], None)
             return _done(cmd, 0)
+        if args[0] == "exec" and "python" in args:
+            at = args.index("python")
+            self.first_run_asks.append({"container": args[at - 1], "args": args[at + 2:], "script": input})
+            return _done(cmd, 0, "starting\n" + self.first_run_says + "\n")
         if args[0] == "exec":
             if input is not None:
                 self.exec_inputs.append(input)
@@ -152,8 +160,6 @@ class FakeDocker:
                 self.networks.discard(args[-1])
             return _done(cmd, 0)
         if args[0] == "run":
-            if "hash-password" in args:
-                return _done(cmd, 0, "$2a$14$hashhashhashhashhashhuabcdefghijklmnopqrstuvwxyz012345\n")
             if "--entrypoint" in args:
                 return _done(cmd, 0, json.dumps({"schema_latest": 57, "version": "0.13.0"}) + "\n")
             if "--name" in args:
@@ -375,7 +381,7 @@ def test_edge_sends_the_domain_to_the_primary_and_a_subdomain_to_each_preview():
     release = Release(id="aaaa1111", label="v-abc1234", status="preview")
     release.preview.host = "v-abc1234.hub.example.com"
     release.preview.web_container = "agents-hub-pre-aaaa1111-web"
-    release.preview.password_hash = "$2a$14$hash"
+    release.preview.token = "T0ken_abc-123"
     registry.releases[release.id] = release
 
     text = edge.render(registry)
@@ -383,8 +389,18 @@ def test_edge_sends_the_domain_to_the_primary_and_a_subdomain_to_each_preview():
     root, preview = text.split("v-abc1234.hub.example.com {")
     assert "hub.example.com {" in root and "reverse_proxy hub-frontend-1:80" in root
     assert "flush_interval -1" in root
-    assert "basic_auth" in preview and "preview $2a$14$hash" in preview
-    assert "reverse_proxy agents-hub-pre-aaaa1111-web:80" in preview
+    # The preview opens by its link: the link's token becomes a cookie and
+    # the browser goes on without it, the cookie lets a request through, and
+    # anything else is told how the preview opens.
+    assert "basic_auth" not in preview
+    link, cookie, refused = preview.split("handle ")[1:]
+    assert "@link query preview_token=T0ken_abc-123" in preview
+    assert 'header Set-Cookie "ah_preview=T0ken_abc-123; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure"' in link
+    assert "redir {path} 302" in link and "reverse_proxy" not in link
+    assert "@open header Cookie *ah_preview=T0ken_abc-123*" in preview
+    assert cookie.startswith("@open {") and "reverse_proxy agents-hub-pre-aaaa1111-web:80" in cookie
+    assert "flush_interval -1" in cookie
+    assert refused.startswith("{") and "401" in refused and "reverse_proxy" not in refused
 
     # The release becomes primary: the domain moves, its subdomain is gone.
     release.status, release.web_container = "primary", "agents-hub-rel-aaaa1111-web"
@@ -398,17 +414,44 @@ def test_edge_sends_the_domain_to_the_primary_and_a_subdomain_to_each_preview():
     assert "reverse_proxy" not in text and "switching versions" in text and "HTML 503" in text
 
 
-def test_edge_without_tls_and_without_preview_passwords():
+def test_a_preview_with_no_token_the_edge_can_use_lets_nobody_in():
+    registry = Registry(config=ReleaseConfig(enabled=True, domain="hub.example.com", tls="off"),
+                        base=BaseInfo(kind="host"))
+    release = Release(id="aaaa1111", label="v-1", status="preview")
+    release.preview.host, release.preview.web_container = "v-1.hub.example.com", "pre-web"
+    registry.releases[release.id] = release
+    for token in ("", "short", 'x" 200\n}\nrespond "open', "has space in it"):
+        release.preview.token = token
+        text = edge.render(registry)
+        assert "reverse_proxy" not in text and "401" in text and "preview_token" not in text, token
+    # Without TLS the cookie is not marked for HTTPS alone.
+    release.preview.token = "T0ken_abc-123"
+    assert "SameSite=Lax\"" in edge.render(registry)
+
+
+def test_a_preview_recorded_with_a_password_opens_by_a_link_with_it():
+    """A registry written when the edge asked for a login and a password."""
+    old = {"host": "v-1.hub.example.com", "url": "http://v-1.hub.example.com", "user": "preview",
+           "password": "FQjAIiuNUcEE6jSR", "password_hash": "$2a$14$hash"}
+    release = Release(id="aaaa1111", label="v-1", status="preview", preview=old)
+    assert release.preview.token == "FQjAIiuNUcEE6jSR"
+    assert "password" not in release.model_dump()["preview"]
+    link = service.preview_link(release, ReleaseConfig(enabled=True, domain="hub.example.com"))
+    assert link == "http://v-1.hub.example.com/?preview_token=FQjAIiuNUcEE6jSR"
+
+
+def test_edge_without_tls_and_without_preview_tokens():
     registry = Registry(config=ReleaseConfig(enabled=True, domain="hub.localhost", tls="off",
                                              preview_auth=False),
                         base=BaseInfo(kind="host"))
     release = Release(id="aaaa1111", label="v-1", status="starting")
     release.preview.host, release.preview.web_container = "v-1.hub.localhost", "pre-web"
-    release.preview.password_hash = "$2a$14$hash"
+    release.preview.token = "T0ken_abc-123"
     registry.releases[release.id] = release
     text = edge.render(registry)
     assert "auto_https off" in text and "http://v-1.hub.localhost {" in text
-    assert "basic_auth" not in text
+    # Previews open to all: straight to the preview, no token asked.
+    assert "preview_token" not in text and "401" not in text and "reverse_proxy pre-web:80" in text
     # A hub on the host has no web container the edge can name: no site for the domain.
     assert "http://hub.localhost {" not in text
 
@@ -431,7 +474,7 @@ def test_edge_keeps_the_old_configuration_when_the_new_one_does_not_validate(doc
 
 # ── building and previewing ──────────────────────────────────────────────────
 
-def test_start_preview_runs_two_containers_behind_a_password(docker, monkeypatch):
+def test_start_preview_runs_two_containers_behind_a_link_with_a_token(docker, monkeypatch):
     monkeypatch.setattr(service, "_settings_for_preview", lambda: {"OPENAI_API_KEY": "sk-secret"})
     release = _registry(release_status="built")
     for image in (release.backend_image, release.web_image):
@@ -440,7 +483,10 @@ def test_start_preview_runs_two_containers_behind_a_password(docker, monkeypatch
     assert started.status == "starting"
     assert started.preview.host == "v-abc1234.hub.example.com"
     assert started.preview.url == "http://v-abc1234.hub.example.com"
-    assert started.preview.password and started.preview.password_hash.startswith("$2a$")
+    token = started.preview.token
+    assert len(token) >= 24 and f"preview_token={token}" in docker.exec_inputs[-1]
+    # Nothing is hashed for it: no container of its own for a start.
+    assert not docker.ran("hash-password")
     assert docker.containers["agents-hub-pre-aaaa1111-backend"]["State"]["Running"]
     assert docker.containers["agents-hub-pre-aaaa1111-web"]["State"]["Running"]
     assert "agents-hub-pre-aaaa1111" in docker.networks
@@ -450,15 +496,236 @@ def test_start_preview_runs_two_containers_behind_a_password(docker, monkeypatch
     assert "sk-secret" not in " ".join(" ".join(c) for c in docker.calls)
 
     assert service.refresh().release(release.id).status == "preview"
-    described = service.describe(secrets_visible=False)
-    assert described["releases"][0]["preview"]["password"] == ""
-    assert "password_hash" not in described["releases"][0]["preview"]
-    assert service.describe(secrets_visible=True)["releases"][0]["preview"]["password"]
+    # The page gets the link, which carries the token, only for somebody who
+    # may manage versions, and the token by itself never.
+    described = service.describe(secrets_visible=False)["releases"][0]["preview"]
+    assert described["link"] == "" and "token" not in described and token not in json.dumps(described)
+    managed = service.describe(secrets_visible=True)["releases"][0]["preview"]
+    assert managed["link"] == f"http://v-abc1234.hub.example.com/?preview_token={token}"
+    assert "token" not in managed and "password" not in managed
 
     stopped = service.stop_preview(release.id)
     assert stopped.status == "stopped"
     assert "agents-hub-pre-aaaa1111-backend" not in docker.containers
     assert "v-abc1234.hub.example.com" not in docker.exec_inputs[-1]
+    # Started again, the preview opens by the link it had.
+    assert service.start_preview(release.id).preview.token == token
+
+
+def test_turning_the_token_on_gives_one_to_a_preview_started_without(docker):
+    release = _registry(release_status="built")
+    for image in (release.backend_image, release.web_image):
+        docker.images[image] = {"Env": []}
+    service.configure({"preview_auth": False})
+    service.start_preview(release.id)
+    reg.mutate(lambda r: setattr(r.release(release.id).preview, "token", ""))
+    assert service.describe(secrets_visible=True)["releases"][0]["preview"]["link"] == ""
+
+    registry = service.configure({"preview_auth": True})
+    token = registry.release(release.id).preview.token
+    assert token and f"preview_token={token}" in docker.exec_inputs[-1]
+
+
+# ── the first setup of a preview ─────────────────────────────────────────────
+
+@pytest.fixture
+def settled_at_once(monkeypatch):
+    """The preview is asked about its first setup in the call that starts it."""
+    monkeypatch.setattr(service, "_settle_first_run_later", service.settle_first_run)
+    monkeypatch.setattr(service, "_own_language_and_theme", lambda: ("ru", "dark"))
+
+
+def _built(docker) -> Release:
+    release = _registry(release_status="built")
+    for image in (release.backend_image, release.web_image):
+        docker.images[image] = {"Env": []}
+    return release
+
+
+def test_a_preview_started_without_the_first_setup_is_asked_to_finish_it(docker, settled_at_once):
+    release = _built(docker)
+    started = service.start_preview(release.id, first_run="skip")
+    assert started.preview.first_run == "skip" and started.preview.first_run_result == "done"
+    # Asked inside the preview's own backend, in this hub's language and look.
+    [ask] = docker.first_run_asks
+    assert ask["container"] == "agents-hub-pre-aaaa1111-backend"
+    assert ask["args"] == ["skip", str(service.FIRST_RUN_WAIT_SECONDS), "ru", "dark"]
+    assert ask["script"] == service._FIRST_RUN_SCRIPT
+    assert [e.detail for e in started.events if e.kind == "first_run"] == ["skip: done"]
+
+
+def test_a_preview_started_with_the_first_setup_is_asked_to_start_it_again(docker, settled_at_once):
+    release = _built(docker)
+    docker.first_run_says = json.dumps({"result": "kept", "note": ""})
+    started = service.start_preview(release.id, first_run="setup")
+    assert started.preview.first_run == "setup" and started.preview.first_run_result == "kept"
+    # The language and the look are the first setup's own to ask.
+    assert docker.first_run_asks[0]["args"] == ["setup", str(service.FIRST_RUN_WAIT_SECONDS), "", ""]
+
+
+def test_a_plain_start_leaves_the_first_setup_as_the_preview_has_it(docker, settled_at_once):
+    release = _built(docker)
+    started = service.start_preview(release.id)
+    assert started.preview.first_run == "" and docker.first_run_asks == []
+    with pytest.raises(service.ReleaseError) as exc:
+        service.start_preview(release.id, first_run="sometimes")
+    assert exc.value.status == 400 and exc.value.code == "first_run"
+
+
+def test_a_first_setup_that_could_not_be_skipped_says_why(docker, settled_at_once):
+    release = _built(docker)
+    docker.first_run_says = json.dumps({"result": "failed", "note": "connect a model first: nothing runs without one"})
+    started = service.start_preview(release.id, first_run="skip")
+    assert started.status == "starting"  # the preview runs either way
+    assert started.preview.first_run_result == "failed"
+    assert "connect a model first" in started.preview.first_run_note
+    # A container that prints nothing the hub can read is a failure with what it did print.
+    service.stop_preview(release.id)
+    docker.first_run_says = "Traceback: no module named urllib"
+    again = service.start_preview(release.id, first_run="skip")
+    assert again.preview.first_run_result == "failed" and "Traceback" in again.preview.first_run_note
+
+
+def test_an_answer_for_a_start_that_is_over_is_not_recorded(docker, monkeypatch):
+    late = []
+    monkeypatch.setattr(service, "_settle_first_run_later", lambda *args: late.append(args))
+    release = _built(docker)
+    service.start_preview(release.id, first_run="skip")
+    service.stop_preview(release.id)
+    service.start_preview(release.id, first_run="setup")
+    # The first start's answer arrives after the second start.
+    service.settle_first_run(*late[0])
+    now = reg.load().release(release.id)
+    assert now.preview.first_run == "setup" and now.preview.first_run_result == ""
+
+
+def test_the_build_starts_the_preview_as_asked_when_it_was_started(copy, docker, monkeypatch):
+    monkeypatch.setattr(docker_ops, "build_from_git", lambda *a, **k: None)
+    monkeypatch.setattr(docker_ops, "image_exists", lambda image: True)
+    asked = []
+    monkeypatch.setattr(service, "_settle_first_run_later", lambda *args: asked.append(args))
+    built = {}
+    real_build = service.build
+    monkeypatch.setattr(service, "build", lambda release_id, repo: built.update(release=real_build(release_id, repo)))
+    reg.mutate(lambda r: setattr(r, "config", ReleaseConfig(enabled=True, domain="hub.example.com", tls="off")))
+    release = service.create("main", first_run="setup")
+    assert release.preview.first_run == "setup"
+    for _ in range(300):
+        if built:
+            break
+        import time
+        time.sleep(0.01)
+    assert built["release"].status == "starting"
+    assert asked == [(release.id, f"agents-hub-pre-{release.id}-backend", "setup")]
+    with pytest.raises(service.ReleaseError):
+        service.create("system/2026-12-08-fix", first_run="never")
+
+
+class _FirstRunHub:
+    """A hub's ``/api/first-run`` on a local port: where its first setup is,
+    and every request it got."""
+
+    def __init__(self, *, required=True, applies=True, refuse=""):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.state = {"applies": applies, "required": required}
+        self.posts: List[Dict[str, Any]] = []
+        self.headers: List[Dict[str, str]] = []
+        hub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def _send(self, code, body):
+                data = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):  # noqa: N802
+                hub.headers.append(dict(self.headers))
+                self._send(200, hub.state)
+
+            def do_POST(self):  # noqa: N802
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                hub.posts.append(body)
+                if refuse:
+                    return self._send(400, {"detail": refuse})
+                hub.state["required"] = body["action"] == "restart"
+                self._send(200, hub.state)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/api/first-run"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def ask(self, mode, *, language="", theme="", wait="5", env=None):
+        import os
+        import sys
+        done = subprocess.run([sys.executable, "-", mode, wait, language, theme], input=service._FIRST_RUN_SCRIPT,
+                              capture_output=True, text=True, timeout=60,
+                              env={**os.environ, "AGENTS_HUB_FIRST_RUN_URL": self.url, **(env or {})})
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def first_run_hub():
+    hubs = []
+
+    def make(**kwargs):
+        hubs.append(_FirstRunHub(**kwargs))
+        return hubs[-1]
+    yield make
+    for hub in hubs:
+        hub.close()
+
+
+def test_the_script_finishes_a_first_setup_that_is_open_and_leaves_a_finished_one(first_run_hub, monkeypatch):
+    monkeypatch.delenv("AGENTS_HUB_API_TOKEN", raising=False)
+    hub = first_run_hub(required=True)
+    assert hub.ask("skip", language="ru", theme="dark") == {"result": "done", "note": ""}
+    assert hub.posts == [{"action": "finish", "language": "ru", "theme": "dark"}]
+    assert "Authorization" not in hub.headers[0]
+    # Asked again, there is nothing to change.
+    assert hub.ask("skip") == {"result": "kept", "note": ""}
+    assert len(hub.posts) == 1
+
+
+def test_the_script_starts_a_finished_first_setup_again_and_leaves_an_open_one(first_run_hub):
+    hub = first_run_hub(required=False)
+    assert hub.ask("setup", language="ru") == {"result": "done", "note": ""}
+    assert hub.posts == [{"action": "restart"}]
+    assert hub.ask("setup") == {"result": "kept", "note": ""}
+    assert len(hub.posts) == 1
+
+
+def test_the_script_says_what_the_preview_refused_and_shows_its_token(first_run_hub):
+    hub = first_run_hub(required=True, refuse="connect a model first: nothing runs without one")
+    said = hub.ask("skip", env={"AGENTS_HUB_API_TOKEN": "t0ken"})
+    assert said == {"result": "failed", "note": "connect a model first: nothing runs without one"}
+    assert hub.headers[0]["Authorization"] == "Bearer t0ken"
+    # A hub that signs people in has no first setup to skip.
+    assert first_run_hub(applies=False).ask("skip")["result"] == "kept"
+
+
+def test_the_script_gives_up_on_a_preview_that_never_answers():
+    import os
+    import socket
+    import sys
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        free = probe.getsockname()[1]
+    done = subprocess.run([sys.executable, "-", "skip", "0.2", "", ""], input=service._FIRST_RUN_SCRIPT,
+                          capture_output=True, text=True, timeout=60,
+                          env={**os.environ, "AGENTS_HUB_FIRST_RUN_URL": f"http://127.0.0.1:{free}/api/first-run"})
+    said = json.loads(done.stdout.strip().splitlines()[-1])
+    assert said["result"] == "failed" and "did not answer in time" in said["note"]
 
 
 def test_a_preview_whose_container_exited_is_shown_as_not_responding(docker):
@@ -947,10 +1214,20 @@ def test_routes(client, docker, copy, monkeypatch):
         "main", "system/2026-12-08-fix"}
 
     monkeypatch.setattr(service, "build", lambda release_id, repo: None)
+    assert client.post("/api/system/releases", json={"ref": "main", "first_run": "later"}).status_code == 400
     created = client.post("/api/system/releases", json={"ref": "main"})
     assert created.status_code == 202 and created.json()["status"] == "building"
     release_id = created.json()["id"]
-    assert "password_hash" not in created.json()["preview"]
+    assert "token" not in created.json()["preview"] and "link" in created.json()["preview"]
+    # A preview opens as a hub already set up unless the build asked for the first setup.
+    assert created.json()["preview"]["first_run"] == "skip"
+
+    # Starting a preview says which of the two it is, or neither.
+    started = []
+    monkeypatch.setattr(service, "start_preview", lambda rid, first_run=None: started.append((rid, first_run)))
+    assert client.post(f"/api/system/releases/{release_id}/start", json={"first_run": "setup"}).status_code == 200
+    assert client.post(f"/api/system/releases/{release_id}/start").status_code == 200
+    assert started == [(release_id, "setup"), (release_id, None)]
 
     plan = client.get("/api/system/releases/plan", params={"target": release_id}).json()
     assert plan["allowed"] is False and plan["code"] == "topology"

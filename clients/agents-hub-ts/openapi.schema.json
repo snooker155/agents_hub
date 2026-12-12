@@ -10138,6 +10138,11 @@
       },
       "ReleaseCreateIn": {
         "properties": {
+          "first_run": {
+            "default": "skip",
+            "title": "First Run",
+            "type": "string"
+          },
           "ref": {
             "title": "Ref",
             "type": "string"
@@ -10147,6 +10152,23 @@
           "ref"
         ],
         "title": "ReleaseCreateIn",
+        "type": "object"
+      },
+      "ReleaseStartIn": {
+        "properties": {
+          "first_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Run"
+          }
+        },
+        "title": "ReleaseStartIn",
         "type": "object"
       },
       "ReleaseSwitchIn": {
@@ -55896,7 +55918,7 @@
     },
     "/api/system/releases": {
       "get": {
-        "description": "The configuration, the versions, which one is primary, the switch in\nprogress and the history. Preview passwords only for an administrator.",
+        "description": "The configuration, the versions, which one is primary, the switch in\nprogress and the history. The previews' links, which carry their tokens,\nonly for an administrator.",
         "responses": {
           "200": {
             "content": {
@@ -56188,6 +56210,7 @@
     },
     "/api/system/releases/{release_id}/start": {
       "post": {
+        "description": "Start a built version's preview. ``first_run`` says which of the two\nit is: ``skip``, it opens as a hub already set up, or ``setup``, on the\nfirst setup, as a new installation does.",
         "parameters": [
           {
             "in": "path",
@@ -56199,6 +56222,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReleaseStartIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

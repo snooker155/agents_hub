@@ -16,7 +16,7 @@ import secrets
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 BASE = "base"
 
@@ -51,8 +51,9 @@ class ReleaseConfig(BaseModel):
     http_port: int = 80
     https_port: int = 443
     acme_email: str = ""
-    #: Ask for a password on a preview's subdomain (a preview starts on an
-    #: empty state, so without it anyone who finds the address is its admin).
+    #: A preview opens only by its link, the address with a token (a preview
+    #: starts on an empty state, so without it anyone who finds the address
+    #: is its admin).
     preview_auth: bool = True
 
     @field_validator("domain", mode="before")
@@ -146,17 +147,41 @@ class BaseInfo(BaseModel):
     discovered_at: str = Field(default_factory=now_iso)
 
 
+#: What a preview's token is made of (``secrets.token_urlsafe``): it goes
+#: into a link's query, a cookie and the edge's configuration as it is.
+TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,200}$")
+
+
 class Preview(BaseModel):
     host: str = ""
     url: str = ""
-    user: str = "preview"
-    password: str = ""
-    password_hash: str = ""
+    #: The secret of the preview's link (releases/edge.py): whoever opens
+    #: ``<url>/?preview_token=<token>`` once is let in from that browser.
+    token: str = ""
     network: str = ""
     volume: str = ""
     backend_container: str = ""
     web_container: str = ""
     started_at: Optional[str] = None
+    #: How the preview was last started (releases/service.py, "the first
+    #: setup of a preview"): ``skip``, it opens as a hub already set up;
+    #: ``setup``, it opens on the first setup, as a new installation does;
+    #: empty, the start left its first setup as it was.
+    first_run: str = ""
+    #: What became of that: empty while the preview is asked, then ``done``
+    #: (set as asked), ``kept`` (it already was so) or ``failed``, with the
+    #: reason in ``first_run_note``.
+    first_run_result: str = ""
+    first_run_note: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _password_is_the_token(cls, data):
+        """A preview recorded when the edge asked for a login and a password:
+        that password, random as a token is, becomes its token."""
+        if isinstance(data, dict) and not data.get("token") and data.get("password"):
+            data = {**data, "token": data["password"]}
+        return data
 
 
 class ReleaseEvent(BaseModel):
